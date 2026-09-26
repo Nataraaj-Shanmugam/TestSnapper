@@ -42,7 +42,7 @@ TestSnapper is a Chrome browser extension (Manifest V3) that records UI test ses
   - `src/core/privacy-utils.js` — Server-side PII masking backstop applied to every step before it is stored
 
 ### Build System
-- Webpack 5 + Babel (targets Chrome 88+)
+- Webpack 5 + Babel (targets Chrome 88; the manifest requires 105 — see TODO T-30)
 - `cross-env` for Windows/macOS/Linux compatibility
 - CopyPlugin copies non-bundled source files to `dist/`
 - Only background.js is bundled; content scripts and UI are copied as-is
@@ -50,7 +50,7 @@ TestSnapper is a Chrome browser extension (Manifest V3) that records UI test ses
 ## Key Patterns
 
 ### Storage
-- Split-key architecture: `testsnapper_sessions`, `testsnapper_steps_{sessionId}`, `testsnapper_assets_{sessionId}`, `testsnapper_meta`
+- Split-key architecture: `testsnapper_sessions`, `testsnapper_steps_{sessionId}` (gzip), `testsnapper_assetIndex_{sessionId}` + `testsnapper_asset_{sessionId}_{assetId}`, `testsnapper_meta` (legacy `testsnapper_assets_{sessionId}` is migrated on read)
 - `unlimitedStorage` permission for screenshot data (up to 1GB)
 - Image compression via `ImageProcessor` (unified, centralized)
   - OffscreenCanvas for service worker context
@@ -84,10 +84,11 @@ TestSnapper is a Chrome browser extension (Manifest V3) that records UI test ses
 - Pattern consistent between popup.js and review-standalone.js
 
 ### Export
-- CDN fallback for docx and html2pdf libraries with SRI integrity hashes
-- Local libs tried first (`libs/docx.min.js`, `libs/html2pdf.bundle.min.js`)
-- DOCX fallback builds valid ZIP manually (no library needed)
-- CSP on extension pages: `script-src 'self'` — CDN fallback only works on non-extension contexts
+- Libraries are vendored in `libs/` (`docx.min.js`, `jspdf.umd.min.js`), SHA-384 verified by
+  `scripts/download-libs.js`, and loaded with `chrome.runtime.getURL()` — no CDN, no remote code
+- If the docx library fails to load, DOCX export falls back to a Word-compatible HTML `.doc` and
+  both pages warn about it
+- Element selectors are never shown in the UI or written to any export (product decision)
 
 ## Git Branching
 - **Main branch:** `master`
@@ -111,18 +112,21 @@ high/medium severity issues:
   - MED-007: Theme duplication resolved (theme.js)
   - MED-008: Console logging abstraction added (Logger)
 
-A later full-repo review (Observations/, 65 findings) has also been worked through; see that folder for
-current fix status per item.
+Later reviews (July–September 2026) were consolidated into `TODO.md`, the single list of open bugs and
+enhancements. Add new findings there, reference the `T-` id in commits, and delete an item once it's
+fixed.
 
 ## Documentation
 - **Inline JSDoc Coverage:** ~95% (150+ methods documented across 7 core files)
 - **Project Documentation:**
-  - `README.md` — Main project documentation with features, installation, usage
+  - `README.md` — Features, installation, usage, permissions, privacy
+  - `QUICK_START.md` — Five-minute user guide
+  - `DEVELOPER_GUIDE.md` — Recording flow, data model, messages, build and test
+  - `onboard.md` — Onboarding guide for new developers
+  - `PRIVACY_POLICY.md` — Published privacy policy; keep it in step with permissions and features
+  - `RELEASE_GUIDE.md` — Packaging and Chrome Web Store upload
+  - `TODO.md` — Open bugs and enhancements (the only backlog)
   - `CLAUDE.md` — Developer project instructions and architecture (this file)
-  - `onboard.md` — Comprehensive onboarding guide for new developers (generated)
-  - `CONTRIBUTING.md` — Contribution guidelines and code style (generated)
-  - `API.md` — Complete API reference with examples (generated)
-  - `DEVELOPER_GUIDE.md` — Detailed development setup and workflow
 - **Documentation Format:** JSDoc with @param, @returns, @throws, @example tags
 - **Code Examples:** All major modules include usage examples
 
