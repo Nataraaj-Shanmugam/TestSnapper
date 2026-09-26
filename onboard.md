@@ -2,13 +2,13 @@
 
 **Project type**: Chrome Extension (Manifest V3)
 **Primary language**: JavaScript
-**Date generated**: 2026-03-21
+**Date generated**: 2026-03-21 · **Updated for**: 1.1.8 (2026-09-26)
 
 ---
 
 ## Project Overview
 
-TestSnapper is a Chrome browser extension that records UI test sessions with automated field name detection, multi-strategy CSS/XPath selector generation, screenshot capture, and export to JSON, CSV, Markdown, DOCX, and PDF. The architecture is split across three isolated JavaScript environments — a service worker (background), content scripts (page context), and extension UI pages (popup/review) — each with different capabilities dictated by Chrome's security sandbox rules. Recording state is persisted to `chrome.storage.local` during a session, then optionally flushed to disk via the File System Access API when recording stops.
+TestSnapper is a Chrome browser extension that records UI test sessions with automated field name detection, multi-strategy selector generation (used internally — selectors are not shown or exported), screenshot capture, and export to JSON, CSV, Markdown, DOCX, and PDF. The architecture is split across three isolated JavaScript environments — a service worker (background), content scripts (page context), and extension UI pages (popup/review) — each with different capabilities dictated by Chrome's security sandbox rules. Recording state is persisted to `chrome.storage.local` during a session, then optionally flushed to disk via the File System Access API when recording stops.
 
 ---
 
@@ -36,8 +36,8 @@ TestSnapper is a Chrome browser extension that records UI test sessions with aut
 |------|---------|-----|----------------|
 | Node.js | >= 18 (LTS recommended) | Runs webpack, babel, vitest, download scripts | https://nodejs.org or `brew install node` |
 | npm | >= 9 (bundled with Node 18+) | Package management and all script commands | Bundled with Node.js |
-| Google Chrome | >= 88 | Required to load and test the extension; minimum version set in `manifest.json` | https://www.google.com/chrome |
-| zip (CLI) | Any | Used by `create-release-zip.sh` to package for Chrome Web Store | Pre-installed on macOS; `sudo apt install zip` on Ubuntu |
+| Google Chrome | >= 105 | Required to load and test the extension; minimum version set in `manifest.json` | https://www.google.com/chrome |
+| zip (CLI) | Any | Used by `release/create-release-zip.sh` to package for Chrome Web Store | Pre-installed on macOS; `sudo apt install zip` on Ubuntu; not in Git Bash — use `release\create-release-zip.bat` on Windows |
 | git | Any | Version control | `brew install git` or https://git-scm.com |
 
 No Docker, no databases, no cloud accounts, and no environment variables are required.
@@ -57,7 +57,7 @@ npm run setup
 # 2a. Install npm dependencies
 npm install
 
-# 2b. Download third-party libs (docx 7.8.2 and html2pdf.js 0.10.1) into libs/
+# 2b. Download third-party libs (docx 7.8.2 and jsPDF 2.5.1) into libs/
 #     libs/ is gitignored — must be run on every fresh clone
 npm run setup-libs
 
@@ -99,11 +99,11 @@ No environment variables are required. The only variable used at build time is `
 |-----------|---------|-----------|
 | `src/background/` | Service worker — recording orchestration, chrome API calls, session recovery | `background.js` |
 | `src/content/` | Scripts injected into every recorded web page; use globals, not ES imports | `content.js`, `selector.js`, `field-name-resolver.js`, `redactor.js` |
-| `src/core/` | Shared business logic; can use ES modules; imported by background and UI pages (not content scripts) | `storage.js`, `fs-storage.js`, `export-service.js`, `file-sync.js`, `image-processor.js`, `compression.js`, `utils.js`, `dom-utils.js`, `logger.js`, `quota-monitor.js`, `schema-migrator.js`, `flush-utils.js`, `step-utils.js` |
+| `src/core/` | Shared business logic; can use ES modules; imported by background and UI pages (not content scripts) | `storage.js`, `fs-storage.js`, `export-service.js`, `file-sync.js`, `image-processor.js`, `compression.js`, `utils.js`, `logger.js`, `quota-monitor.js`, `schema-migrator.js`, `orphan-cleaner.js`, `flush-utils.js`, `privacy-utils.js`, `recorder-utils.js`, `step-utils.js` |
 | `src/ui/popup/` | Small popup that appears on extension icon click — start/stop/pause controls | `popup.js`, `popup.html` |
 | `src/ui/review/` | Full browser tab opened after recording stops — step editing, reordering, export | `review-standalone.js`, `review-standalone.html` |
 | `src/ui/` | Shared UI helpers | `theme.js` |
-| `libs/` | Vendored `docx.min.js` and `html2pdf.bundle.min.js` — required because CSP blocks CDN on extension pages | `docx.min.js`, `html2pdf.bundle.min.js` |
+| `libs/` | Vendored `docx.min.js` and `jspdf.umd.min.js` — required because extension pages may only run their own scripts | `docx.min.js`, `jspdf.umd.min.js` |
 | `scripts/` | Build-time helper that downloads vendored libs from unpkg | `download-libs.js` |
 | `dist/` | Build output — load this folder in Chrome; not committed to git | — |
 | `tests/` | Unit tests (`content/`, `core/`, `export/`, `ui/`) and e2e tests (`e2e/`) | — |
@@ -193,13 +193,13 @@ This is not a web app — there is no dev server. The loop is:
 | `npm run build:dev` | Unminified build with source maps to `dist/` | One-off dev builds when you need readable output |
 | `npm run dev` | Watch mode — rebuilds `dist/` on every file save | Active development session |
 | `npm run clean` | Deletes `dist/` entirely | Clean slate before rebuilding |
-| `npm run setup-libs` | Downloads `docx.min.js` and `html2pdf.bundle.min.js` into `libs/` | After a fresh clone, or if `libs/` is deleted |
+| `npm run setup-libs` | Downloads `docx.min.js` and `jspdf.umd.min.js` into `libs/` (SHA-384 verified) | After a fresh clone, or if `libs/` is deleted |
 | `npm test` | Runs all unit tests once and exits | Pre-commit checks, CI |
 | `npm run test:watch` | Runs unit tests in watch mode | Active TDD development |
 | `npm run test:coverage` | Runs unit tests with v8 coverage report | Reviewing test coverage |
 | `npm run test:e2e` | Runs Playwright e2e tests against the built extension in Chrome | Integration testing after a build |
 | `npm run test:e2e:report` | Opens the HTML report from the last Playwright run | Reviewing e2e test results |
-| `bash create-release-zip.sh` | Verifies `dist/` and zips it into `testsnapper-v{version}-{timestamp}.zip` | Packaging a release for Chrome Web Store |
+| `bash release/create-release-zip.sh` (or `release\create-release-zip.bat` on Windows) | Verifies `dist/` and zips it into `testsnapper-v{version}-{timestamp}.zip` | Packaging a release for Chrome Web Store |
 
 ### Testing
 
@@ -232,7 +232,7 @@ No CI/CD configuration is present. There are no `.github/workflows/`, `.gitlab-c
 npm run build
 
 # 3. Package for Chrome Web Store
-bash create-release-zip.sh
+bash release/create-release-zip.sh
 # Outputs: testsnapper-vX.Y.Z-YYYYMMDD-HHMMSS.zip in project root
 
 # 4. Upload at https://chrome.google.com/webstore/devconsole
@@ -344,7 +344,7 @@ bash create-release-zip.sh
 | `copy-webpack-plugin` | Copies `src/content/`, `src/ui/`, `src/core/`, `libs/`, `docs/` into `dist/` unchanged. |
 | `cross-env` | Makes `NODE_ENV=production` work on Windows, macOS, and Linux in npm scripts. |
 | `libs/docx.min.js` (vendored) | Generates `.docx` files in the browser. Must be local — extension CSP blocks CDN scripts. Downloaded via `npm run setup-libs`. |
-| `libs/html2pdf.bundle.min.js` (vendored) | Generates PDF files from HTML in the browser. Same CSP constraint. |
+| `libs/jspdf.umd.min.js` (vendored) | Generates PDF files in the browser. Same CSP constraint. |
 | `vitest` + `jsdom` | Unit test runner for `src/core/` utilities. Does not test chrome API interactions. |
 | `@playwright/test` | End-to-end tests against the real extension in Chrome. |
 
@@ -354,21 +354,21 @@ bash create-release-zip.sh
 
 1. **Using `let` or `const` at the top level of content scripts causes a silent SyntaxError on re-injection.** Content scripts can be injected multiple times. Always use `var` for top-level declarations in `src/content/`.
 
-2. **Never import `dom-utils.js` in `background.js`.** `DomUtils.downloadFile` and `DomUtils.showMessage` both reference `document`, which does not exist in the service worker. This throws at module evaluation time.
+2. **Only call the pure helpers of `utils.js` from `background.js`.** `dom-utils.js` was merged into `utils.js` (FUNC-021), so it now holds both pure helpers (`generateUUID`, `escapeHtml`, `generateStepDescription`) and DOM helpers (`showMessage`, `downloadFile`). Importing it in the service worker is fine; calling a DOM helper there throws, because `document` does not exist.
 
 3. **Screenshot assets must be stored as `dataUrl` strings, never as `Blob` objects.** `Blob` objects do not survive `chrome.storage.local` JSON serialization — they come back as `{}`. Always write `{ dataUrl: '...' }` to storage.
 
 4. **Never store a regex with the `/g` flag on an instance property.** In `src/content/redactor.js`, PII patterns are stored without `/g`. Use `new RegExp(pattern.source, 'g')` inline — storing `/g` on a reused regex causes `lastIndex` to advance, producing false negatives on every second call.
 
-5. **CDN fallback for DOCX and PDF libraries only works on regular web pages, not extension pages.** CSP blocks external scripts on extension pages. If `libs/docx.min.js` is missing from `dist/libs/`, the CDN fallback will silently fail. Always run `npm run setup-libs` before loading the extension.
+5. **There is no CDN fallback for the DOCX and PDF libraries.** Extension pages may only run their own scripts, and the extension makes no network requests. If `libs/docx.min.js` is missing from `dist/libs/`, Word export degrades to a basic HTML `.doc` (with a warning); if `jspdf.umd.min.js` is missing, PDF export fails. Run `npm run setup-libs` before building.
 
-6. **Content scripts load in injection order and `content.js` must come last.** The manifest declares: `selector.js` → `field-name-resolver.js` → `redactor.js` → `content.js`. `content.js` calls `new window.SelectorEngine()` etc. in `initModules()`. New content script dependencies must appear before `content.js` in the manifest.
+6. **Content scripts load in injection order and `content.js` must come last.** The manifest declares: `logger.js` → `selector.js` → `field-name-resolver.js` → `redactor.js` → `content.js`. `content.js` calls `new window.SelectorEngine()` etc. in `initModules()`. New content script dependencies must appear before `content.js` in the manifest.
 
 7. **The extension loads from `dist/`, not `src/`.** Editing files in `src/` has no effect until you rebuild. Run `npm run dev` for watch mode or `npm run build:dev` for a one-off dev build.
 
 8. **Never call `new StorageManager()` outside of `storage.js`.** Use the exported `storageManager` singleton in `background.js`, or `FSStorageManager` in popup/review page.
 
-9. **Consecutive duplicate detection runs in two separate places.** `_isConsecutiveDuplicate` in `background.js` suppresses duplicates at capture time; `deduplicateConsecutiveSteps` in `src/core/step-utils.js` runs at display time. `screenshot` and `navigate` actions are excluded from deduplication in both layers.
+9. **Duplicate detection happens at capture time, in two layers.** `isDuplicateInteraction` in `content.js` drops the same event on the same element within a short window (300ms for clicks, 800ms for typing); `_isConsecutiveDuplicate` in `src/core/recorder-utils.js`, called from `background.js`, compares against the last stored step — repeated identical clicks count as duplicates only within `CLICK_REPEAT_WINDOW_MS` (500ms). `deduplicateConsecutiveSteps` in `src/core/step-utils.js` is currently used only by tests.
 
 10. **Theme state uses `document.body.dataset.theme`, not `classList`.** Checking `classList.contains('dark-mode')` will produce invisible UI bugs. The canonical check is `document.body.dataset.theme === 'dark'`.
 

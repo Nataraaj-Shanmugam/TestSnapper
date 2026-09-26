@@ -1,323 +1,257 @@
-# 📐 System Architecture Overview
+# TestSnapper Developer Guide
 
-TestSnapper is structured as a modular Chrome Extension with the following layers:
-
-```
-src/background/background.js       → Service worker (session engine, messaging, screenshot capture)
-src/content/content.js             → DOM event listeners, step builder
-src/content/selector.js            → Multi-strategy selector extraction
-src/content/redactor.js            → Sensitive data masking
-src/storage.js                     → IndexedDB storage layer
-src/core/export-service.js         → Export engine (DOCX / JSON / CSV)
-src/ui/popup/popup.js             → Popup event handling & UI state
-src/ui/review/review-standalone.js → Session editor page logic
-```
-
-### High-Level Flow
-
-```
-Popup UI → Background → Content Scripts → Background → Storage → Export → Review UI
-```
+How the extension is put together, how a recording flows through it, and how to change it safely.
+For a first-day walkthrough see [onboard.md](onboard.md); for user-facing behaviour see
+[README.md](README.md).
 
 ---
 
-# 🔄 Recording Lifecycle
+## 1. Layout
 
-## 1. Start Recording
-
-When the user clicks **Start** in the popup, popup.js sends:
-
-```json
-{ "action": "startRecording", "tabInfo": { "url": "...", "title": "...", "width": 1920, "height": 1080 } }
+```
+src/background/background.js   Service worker — the only owner of recording state
+src/content/*.js               Classic scripts injected into every frame
+src/core/*.js                  ES modules shared by the worker and the extension pages
+src/ui/popup/                  Toolbar popup (ES module page)
+src/ui/review/                 Review & export page (ES module page)
+src/ui/theme.js, theme-init.js Shared light/dark theme
+libs/                          Vendored docx.min.js and jspdf.umd.min.js
+tests/                         Vitest unit tests; tests/e2e = Playwright against dist/
 ```
 
-### Background actions:
+Only `background.js` is bundled by Webpack. Everything else is copied to `dist/` unchanged by
+CopyPlugin, so extension pages import `src/core/*.js` directly and content scripts are loaded in the
+order listed in `manifest.json`: `logger.js → selector.js → field-name-resolver.js → redactor.js →
+content.js`.
 
-* Create a new session
-* Generate `sessionId`
-* Initialize metadata (title, createdAt, step count)
-* Set global state to `recording`
+### Constraints that shape the code
 
----
-
-## 2. Content Script Activation
-
-`content.js` attaches event listeners:
-
-* `click`
-* `input`
-* `change`
-* `keydown`
-* Navigation events (`hashchange`, `popstate`, history API)
-
-Each event is translated into a structured **Step Object**.
+| Where | Constraint | Consequence |
+|---|---|---|
+| Content scripts | Can be injected more than once into the same frame | Top-level `var`, class definitions wrapped in `if (!window.X)`, `__testSnapperInitialized` / `__testSnapperListenerBound` guards |
+| Service worker | No `document`, `window`, `FileReader` or DOM canvas; can be killed at any time | State is persisted on every change (`activeRecording` key) and restored on wake; images use `OffscreenCanvas` |
+| Extension pages | CSP `script-src 'self'`, no remote code | Libraries are vendored in `libs/` and loaded with `chrome.runtime.getURL()` |
+| Everywhere | No network egress | No web fonts, analytics or CDN fallbacks |
 
 ---
 
-## 3. Step Construction (content.js)
+## 2. A recording, end to end
 
-Every recorded event becomes:
+```
+Popup ──startRecording──▶ Background ──startRecording──▶ Content script (recorded tab, all frames)
+                             ▲                               │ click / input / change / submit / keydown
+                             │◀──────────── addStep ─────────┘
+                             │  dedup → sequence → sanitise → storage.addStep
+Popup ──stopRecording──▶ Background ──flushPendingInputs──▶ Content (commits debounced typing)
+                             │──stopRecording──▶ Content (tears down listeners, panel, timers)
+                             └── opens review page
+```
 
-```json
+### Start
+`startRecording` (popup → background) creates a session (`StorageManager.createSession`), stores
+`{ sessionId, tabId, state }` in the `StateManager`, persists it as `activeRecording`, sets the
+badge, optionally attaches API capture, and messages the tab. If the content script isn't there
+(the tab predates the install), the worker injects it with `chrome.scripting`.
+
+### Capture (content.js)
+Listeners are attached with `{ capture: true, signal }` so an `AbortController` removes them all on
+stop:
+
+| Event | Handler | Records |
+|---|---|---|
+| `click` | `handleClick` | `click` — skips inputs whose `change` will be recorded |
+| `input` | `handleInput` | debounced 800ms per element, then `commitInput` → `type` |
+| `change` | `handleChange` | `select`, `check`, `uncheck` (radios and checkboxes) |
+| `submit` | `handleSubmit` | `submit` |
+| `keydown` | `handleKeydown` | Enter outside a form → commits pending text first, then `keypress` |
+
+Navigation is detected by polling `location.href` (SPAs included) and recorded as `navigate`.
+
+For each event the content script:
+1. resolves a field name with `FieldNameResolver` (strategies, in order: explicit `<label>`, ARIA,
+   placeholder, form-group label, meaningful attributes, button context, element text, nearby text,
+   shadow-DOM labels, frame context). A `null` verdict means "no reliable name" and opens the
+   field-name prompt; *Name later* keeps the step as "Unnamed field" with `needsName: true`;
+2. generates selectors with `SelectorEngine` (used for duplicate detection; never shown or exported);
+3. masks the value with `Redactor.maskValue` (see §4);
+4. sends `addStep` and, for `type`, awaits the reply so ordering is guaranteed.
+
+### addStep (background)
+1. Rejects steps from any tab other than the recorded one (`Wrong tab`).
+2. Drops consecutive duplicates (`recorder-utils._isConsecutiveDuplicate`), unless *Smart Duplicate
+   Detection* is off. Repeated identical clicks count as duplicates only within
+   `CLICK_REPEAT_WINDOW_MS` (500ms).
+3. Assigns `id`, `sessionId`, `sequence` and (if enabled) `timestamp`.
+4. Runs `sanitizeStepForStorage` — URL token stripping and the PII backstop from `privacy-utils.js`.
+5. Writes the step, updates the session, persists `activeRecording`.
+
+### Screenshots
+`captureScreenshot(tabId, isManual, trigger)` in the worker: rate-limited to one per second unless
+manual; skipped when the content script reports a sensitive field is focused
+(`isSensitiveFieldActive`); hides TestSnapper's own UI (`beforeScreenshot` / `afterScreenshot`);
+calls `chrome.tabs.captureVisibleTab` in the chosen format; stores a `screenshot` step plus an asset.
+
+### Stop
+`stopRecording` first asks the tab to `flushPendingInputs` (bounded to 1.5s) so text typed inside the
+debounce window is kept, re-checks that another stop didn't win meanwhile, then stamps `endTime`,
+clears state and badge, stops API capture, tells the content script to tear down, applies
+*Keep recordings after stopping*, and opens the review page.
+
+### Recovery
+On worker start, `activeRecording` is read back. If the tab still exists the content script is sent
+`restoreRecording`; otherwise the session is marked `incomplete: true` (shown as *Ended
+unexpectedly*) and a notification is raised.
+
+---
+
+## 3. Data model
+
+### Storage keys (`chrome.storage.local`)
+
+| Key | Contents |
+|---|---|
+| `testsnapper_sessions` | Array of session metadata |
+| `testsnapper_steps_{sessionId}` | Steps for one session, GZIP-compressed |
+| `testsnapper_assetIndex_{sessionId}` | Asset ids for the session |
+| `testsnapper_asset_{sessionId}_{assetId}` | One screenshot (data URL) |
+| `testsnapper_meta` | Schema version, last orphan-cleanup time |
+| `testsnapper_pending_index` | Sessions not yet flushed to the sync folder |
+| `testsnapper_export_config`, `testsnapper_view` | Review-page preferences |
+| `testsnapper_filesync` | Folder-sync state |
+| `settings`, `activeRecording` | Settings; live recording state for recovery |
+
+Legacy keys (`testsnapper_data`, `testsnapper_assets_{id}`) are migrated on first read by
+`SchemaMigrator` and `StorageManager`. The migrator also strips pre-1.1.8 `"[INCOMPLETE] "` name
+prefixes on every init.
+
+### Session
+```js
 {
-  "id": "uuid",
-  "type": "click | input | navigation | screenshot | manual | api",
-  "timestamp": 1234567890,
-  "selector": { ... },
-  "fieldName": "Email",
-  "value": "john@example.com",
-  "meta": {},
-  "screenshotId": null
+  sessionId, sessionName, author, createdAt, startTime, endTime,
+  tabId,
+  env: { url, title, ua, viewport: { width, height } },
+  stepCount,
+  incomplete                    // true when recording ended without a clean stop
 }
 ```
 
-### The step builder performs:
-
-* Selector extraction (selector.js)
-* Field name extraction
-* Value redaction (redactor.js)
-* Metadata attachment
-* Transmission to background.js
-
----
-
-# 🎯 Selector Engine (selector.js)
-
-Selectors are generated using a **multi-strategy scoring model**.
-
-### Strategy Priority
-
-1. **ID selectors** (if stable and unique)
-2. **Class selectors**
-3. **`<label for>` association**
-4. **Parent `<label>` wrapper detection**
-5. **ARIA attributes** (`aria-label`, `aria-labelledby`)
-6. **Placeholder-based selectors**
-7. **Visible text selectors** (`button:contains("Submit")`)
-8. **XPath fallback**
-9. **Position-based CSS nth-child fallback**
-
-### Output Example
-
-```json
+### Step
+```js
 {
-  "best": "input[name='email']",
-  "all": {
-    "css": "input[name='email']",
-    "xpath": "//input[@name='email']",
-    "text": "Email"
-  }
+  id, sessionId, sequence, timestamp,
+  action,        // click | type | select | check | uncheck | submit | keypress | navigate | screenshot | apicall | custom
+  fieldName, targetLabel, value, url,
+  selector,      // internal only — stripped from JSON export, never shown
+  isSensitive, needsName, isManual,
+  hasScreenshot, screenshotTrigger,   // screenshot steps: manual | auto | navigation
+  apiStatus                           // apicall steps (value holds the HTTP method)
 }
 ```
 
+### Folder sync (optional)
+`FSStorageManager` (`fs-storage.js`) wraps `StorageManager` in a Proxy. In the worker it is a
+pass-through. In extension pages it reads a session from the chosen folder (via `FileSync`, the File
+System Access API wrapper) unless the session is still in `testsnapper_pending_index`, in which case
+`chrome.storage` is authoritative. `flush-utils.js` owns that index.
+
 ---
 
-# 🧬 Field Name Extraction Logic
+## 4. Privacy layers
 
-Defined and refined from FIELD_NAMES_AND_LOCATORS.md.
+1. **In the page** — `Redactor.shouldIgnoreField(element)` treats a field as sensitive by
+   `type=password`, `data-sensitive`, standard `autocomplete` tokens (`cc-*`, `*-password`,
+   `one-time-code`, `bday*`), birth-date `type=date` inputs, and name/id/placeholder/label patterns.
+   Sensitive fields become `••••••••`. Every other value still goes through the pattern masks
+   (Luhn-checked cards, SSN, phone, email, dates, and 9-digit numbers in bank fields).
+2. **In the worker** — `sanitizeStepForStorage` re-applies `maskGenericPII` and `sanitizeUrl` to
+   every step before storage, so a content-script bug can't write clear text.
+3. **Screenshots** are skipped while a sensitive field is focused but are never redacted; the
+   review page's Privacy Audit flags masked steps that also have a screenshot.
 
-### Priority Order
+Keep `redactor.js` and `privacy-utils.js` in step when adding patterns.
 
-1. `<label for="id">Text</label>`
-2. Parent `<label>` wrapping
-3. `aria-label`
-4. Placeholder attribute
-5. `name` attribute
-6. `id` attribute
-7. Nearby text nodes
-8. Fallback: `"Element"`
+---
 
-### Example
+## 5. Export (`export-service.js`)
 
-```html
-<label for="email">Email Address</label>
-<input id="email">
+The popup and the review page each create their own `ExportService`; the worker has no export path.
+
+`exportSession(sessionId, format, onProgress, options)`:
+1. loads the session, steps and asset index (documents are built 50 steps at a time);
+2. resolves image options from *Export Image Quality* and the screenshot count (more than 25
+   screenshots → JPEG 1280×720 cap), then applies the review page's size cap (800/400px);
+3. builds the document — `_exportDOCX` (docx library, or a basic HTML `.doc` if the library fails to
+   load), `_exportPDF` (jsPDF), `_exportCSV`, `_exportJSON`, `_exportMarkdown`;
+4. returns `{ content | blob, filename, mimeType }` — `application/msword` means the `.doc` fallback
+   was used, and the popup and review page both warn about it.
+
+`cancelExport(sessionId)` stops between chunks; callers must call `resetCancellation(sessionId)`
+afterwards. Step numbers come from `step.sequence` in every format, so omitted steps leave gaps rather
+than renumbering. CSV cells are protected against formula injection; Markdown values are escaped.
+
+---
+
+## 6. UI pages
+
+- **Popup** (`popup.js`) — Recording, Export and Settings tabs. Gets live state with `getState`
+  (other tabs get `idle`). Settings are validated against `SETTINGS_SCHEMA` on import.
+- **Review** (`review-standalone.js`) — renders every step card once; search and filters toggle
+  `.is-filtered-out` rather than re-rendering, and move-button state is recomputed against the visible
+  cards. Every mutation calls `saveToHistory()` for undo/redo, then `updateAllSteps`.
+- **Theme** — `theme-init.js` sets `data-theme` before first paint; `theme.js` handles the toggle.
+  State lives in `document.body.dataset.theme`, with `light-mode` / `dark-mode` classes kept in sync.
+
+Accessibility rules the pages follow: dialogs are `inert`-isolated and focus their first control on
+open; errors and warnings persist and are announced through `#a11yAlerts`; colour pairs are checked
+for WCAG AA in both themes. Green is reserved for the live *Recording* indicator.
+
+---
+
+## 7. Messages
+
+**To the background** (`chrome.runtime.sendMessage`): `startRecording`, `pauseRecording`,
+`resumeRecording`, `stopRecording`, `getState`, `addStep`, `captureScreenshot`, `getSettings`,
+`saveSettings`, `getAllSessions`, `getSession`, `getSessionSteps`, `updateAllSteps`,
+`updateSessionName`, `deleteSession`, `clearAllSessions`, `getStorageUsage`, `exportAllData`,
+`importAllData`, `getBufferedSession`, `getPendingFlush`, `clearBuffer`, `getFrameLabel`.
+
+**To content scripts** (`chrome.tabs.sendMessage`): `startRecording`, `restoreRecording`,
+`pauseRecording`, `resumeRecording`, `stopRecording`, `flushPendingInputs`, `beforeScreenshot`,
+`afterScreenshot`, `isSensitiveFieldActive`, `screenshotBlockedSensitive`, `screenshotRateLimited`,
+`getIframeLabel`.
+
+Content-script senders are always identified by `sender.tab.id`; a `tabId` in the message is honoured
+only from the extension's own pages.
+
+---
+
+## 8. Build and test
+
+```bash
+npm run setup          # first time: install, download libs, build
+npm run build          # production build → dist/
+npm run dev            # watch
+npm test               # Vitest unit tests
+npm run test:e2e       # Playwright: launches Chromium with dist/ loaded (build first)
 ```
 
-Extracted name:
+- Unit tests stub `chrome.*`; see `tests/core/schema-migrator.test.js` for the in-memory storage mock.
+- E2E tests drive the real extension on routed pages (`http://testsnapper-e2e.test/...`) and read
+  steps back through the background — see `tests/e2e/defect-regressions.spec.js` for the pattern.
+- New behaviour gets a test that fails without the change.
 
-```
-Email Address
-```
-
----
-
-# 🧼 Redaction Layer (redactor.js)
-
-To ensure no sensitive data leaks into storage or exports.
-
-### Masked Categories
-
-* Password fields
-* Credit card numbers
-* CVV / OTP patterns
-* Financial numbers
-* `input[type=password]`
-* Regex-based PII patterns
-
-### Example Transformation
-
-```
-Password123 → ************
-4111 1111 1111 1111 → **** **** **** 1111
-```
+### Releasing
+1. Bump `version` in `package.json` and `manifest.json` (the build copies the manifest; keep both equal).
+2. `npm run clean && npm run build`, then `npm test` and `npm run test:e2e`.
+3. `release/create-release-zip.sh` (or `.bat`) → upload the zip in the Chrome Web Store dashboard.
+4. Store images and listing text: `release/store-assets/`. Full checklist: [RELEASE_GUIDE.md](RELEASE_GUIDE.md).
 
 ---
 
-# 📸 Screenshot Capture
+## 9. Conventions
 
-Screenshots are stored as **compressed Blobs** inside IndexedDB.
-
-### Manual Screenshot
-
-Triggered from popup:
-
-```
-chrome.tabs.captureVisibleTab()
-```
-
-Creates a `screenshot` step & asset.
-
-### Auto Screenshot
-
-Configured in popup settings:
-
-* `autoScreenshot: true`
-* `screenshotSeconds: X`
-
-Background triggers screenshot at intervals during recording.
-
-### Screenshot Asset Structure
-
-```json
-{
-  "id": "uuid",
-  "blob": "<binary>",
-  "createdAt": 1234567
-}
-```
-
----
-
-# 💾 Storage System (IndexedDB)
-
-All persistent data goes through `storage.js`.
-
-### Databases
-
-* `sessions` → session metadata
-* `steps:{sessionId}` → event steps
-* `assets:{sessionId}` → screenshot blobs
-
-### Step Model
-
-```json
-{
-  "id": "uuid",
-  "type": "click|input|navigation|screenshot|manual",
-  "fieldName": "Username",
-  "value": "John",
-  "selector": { ... },
-  "meta": {},
-  "screenshotId": null
-}
-```
-
-### Session Model
-
-```json
-{
-  "sessionId": "uuid",
-  "sessionName": "Login Flow",
-  "createdAt": 12345678,
-  "updatedAt": 12345999,
-  "stepCount": 12
-}
-```
-
----
-
-# 📤 Export Engine (export-service.js)
-
-Supports **DOCX**, **CSV**, and **JSON**.
-
----
-
-## JSON Export
-
-* Raw dump of session + steps + selectors
-* Perfect for replay systems or automation scripts
-
----
-
-## CSV Export
-
-Columns include:
-
-* Step number
-* Action type
-* Field name
-* Selector (best)
-* Value (masked)
-
----
-
-## DOCX Export
-
-DOCX includes:
-
-* Title page
-* Steps in numbered format
-* Screenshot blocks
-* Compressed images (resized to ~500px)
-* Session metadata
-
-DOCX is generated through:
-
-* `jspdf.umd.min.js` (embedded in web accessible resources)
-* Canvas downscaling
-* Blob embedding
-
----
-
-# 🎨 Review UI (review-standalone.js)
-
-A complete session editor rendered outside the popup.
-
-### Features
-
-* Step renaming & editing
-* Inline editing
-* Drag-and-drop reordering
-* Insert step between existing steps
-* Delete step
-* Screenshot preview + toggle
-* Screenshot replacement
-* Session name editing
-* Auto-save after edits
-
-Supports large sessions with smooth scrolling & virtualization.
-
----
-
-# 🗺 Roadmap
-
-### Short-Term
-
-* Playwright/Cypress code export
-* Dark mode for review UI
-* Screenshot diffing
-* Better test grouping
-
-### Long-Term
-
-* Cloud sync for recorded sessions
-* Multi-user team collaboration
-* Versioned session history
-* Video recording integration
-
----
-
-# 🏁 End of Developer Guide
-
-This file now contains the complete, clean, and updated `DEVELOPER_GUIDE.md` mapped directly to your current codebase.
+- Logging goes through `Logger` (`src/core/logger.js`, or `window.Logger` in content scripts) — no
+  raw `console.*` in shipped code.
+- Comments explain *why*; tag fixes with their finding id (e.g. `// Q-2:`) so history is traceable.
+- Branches: `fix/…` or a feature prefix off `master`; version branches are named `V1.1.x`.
+- Never commit `node_modules/`, `dist/` or release zips.

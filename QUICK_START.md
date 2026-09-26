@@ -1,386 +1,144 @@
-# TestSnapper Quick Start Guide
+# TestSnapper Quick Start
 
-**Get recording UI tests in 5 minutes.** This guide gets you from zero to your first exported test case with screenshots and auto-generated selectors.
+From install to your first exported test document in about five minutes.
 
 ---
 
-## 🚀 Installation (2 minutes)
+## 1. Install
 
-### Step 1: Build the Extension
+**From the Chrome Web Store** — open
+[TestSnapper](https://chromewebstore.google.com/detail/testsnapper/bmfadpkojaocmadfomifleaghfnipala),
+click **Add to Chrome**, then pin the icon from the puzzle-piece menu.
+
+**From source**
 ```bash
-npm install
-npm run setup        # First time only
-npm run build        # Creates dist/ folder
+npm run setup        # install, download libs, build → dist/
 ```
-
-### Step 2: Load in Chrome
-1. Open Chrome and navigate to `chrome://extensions`
-2. Enable **Developer mode** (top-right toggle)
-3. Click **Load unpacked**
-4. Select the `dist/` folder from your project
-5. Pin the TestSnapper icon to your toolbar
-
-**Done!** The extension icon appears in your Chrome toolbar.
+Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and pick `dist/`.
 
 ---
 
-## 🎬 Your First Recording (3 minutes)
+## 2. Record
 
-### Start Recording
-1. Click the TestSnapper icon in your toolbar
-2. Click the **Start Recording** button
-3. The indicator turns **red** — you're recording!
+1. Open the site you want to test.
+2. Click the TestSnapper icon and press **Start**.
+   The status turns **green — Recording**, and a small floating panel appears on the page with
+   Pause, Stop and Screenshot buttons.
+3. Test as normal. TestSnapper records:
+   - clicks on buttons, links and other controls
+   - what you type (recorded once you pause typing, or press Enter)
+   - dropdown choices, checkboxes and radio buttons
+   - form submits and page changes
+4. Take a screenshot whenever the screen shows something worth keeping: **Capture Screenshot** in the
+   popup, the camera button on the floating panel, or `Ctrl+Shift+S`.
+5. If TestSnapper can't find a field's name it asks you. Type a name, or choose **Name later** to keep
+   the step as "Unnamed field" and fix it on the review page.
 
-### Interact with Your Application
-Navigate to any website and perform actions:
-- **Click** buttons, links, or elements
-- **Type** into input fields (you'll be prompted to name each field)
-- **Select** from dropdowns
-- **Check/uncheck** checkboxes or radio buttons
-- **Navigate** to different pages
-- **Capture screenshots** manually or enable auto-capture
-
-### Stop and Review
-1. Click the TestSnapper icon
-2. Click **Stop Recording**
-3. Click **View Steps** to see your recorded session
-
-**Result:** A complete test case with automated selectors, field names, and screenshots.
+Need to do something you don't want recorded (logging in, setting up data)? Press **Pause**, do it,
+then **Resume**.
 
 ---
 
-## ⌨️ Keyboard Shortcuts
+## 3. Stop and review
 
-| Action | Shortcut | Context |
-|--------|----------|---------|
-| **Take Screenshot** | `Ctrl+Shift+S` (Windows/Linux)<br>`Cmd+Shift+S` (Mac) | During recording |
-| **Pause Recording** | Click popup button | Any time |
-| **Theme Toggle** | Moon/Sun icon | Review page |
+Press **Stop** (popup, floating panel, or `Ctrl+Shift+E`). The review page opens.
 
----
+- **Top panel** — session name, author, start and end time, export format and options.
+- **Steps** — edit a field name or value in place; drag the `⋮⋮` handle or use ▲/▼ to reorder;
+  the **+** between steps adds one there; tick several and **Delete Selection**.
+- **Undo / redo** any edit, addition, deletion or reorder.
+- **Search and filters** narrow the list by text or action type; **Cards / Table** switches the view.
+- **Privacy Audit** lists every value that was masked and flags masked steps that also have a
+  screenshot — screenshots themselves are not redacted.
 
-## 💼 Common Use Cases
-
-### 1. Bug Reports
-**Scenario:** Developer needs to report a login bug
-
-1. Start recording
-2. Navigate to login page
-3. Enter invalid credentials
-4. Capture screenshot of error message (`Ctrl+Shift+S`)
-5. Stop recording
-6. Export as **DOCX** with screenshots
-7. Attach to bug tracker
-
-**Time saved:** 10-15 minutes per bug report
+Changes save as you go. You can reopen any session later from the popup's **Export** tab → **View Steps**.
 
 ---
 
-### 2. Test Case Documentation
-**Scenario:** QA needs to document regression tests
+## 4. Export
 
-1. Start recording
-2. Execute test flow (e.g., checkout process)
-3. Enable **Auto Screenshot** (Settings → every 3 seconds)
-4. Stop recording
-5. Review steps, add descriptions where needed
-6. Export as **Markdown** or **PDF**
-7. Store in test documentation repository
+Choose a format in the top panel and press **Export Documentation**.
 
-**Benefit:** Automated selector generation eliminates manual XPath/CSS creation
+| Format | Good for |
+|---|---|
+| **Word (.docx)** | Test cases, bug reports, anything you'll edit further |
+| **PDF** | Sharing and archiving a fixed copy |
+| **CSV** | Spreadsheets and test-management imports (*Step, Action, Field Name, Value, URL*) |
+| **JSON** | Processing steps in your own tools |
+| **Markdown** | Wikis, tickets and pull requests |
 
----
+Under **Configure Export** you can leave screenshots out or shrink them (Full, 800px, 400px), and
+**Preview** shows the first five steps as they'll appear. Files are named after the session.
 
-### 3. Training & Onboarding
-**Scenario:** Train new team members on complex workflows
-
-1. Record the workflow once with clear field names
-2. Export as **PDF** with full-width screenshots
-3. Share with team as visual guide
-
-**Result:** Self-documenting tutorials with real UI screenshots
+You can also export from the popup: **Export** tab → pick a session → choose a format → **Export Session**.
 
 ---
 
-### 4. Test Automation Scripts
-**Scenario:** Generate Selenium/Playwright selectors
+## Keyboard shortcuts
 
-1. Record user flow
-2. Export as **JSON**
-3. Use the `selector` and `xpath` fields in automation code:
+| Action | Windows / Linux | macOS |
+|---|---|---|
+| Capture screenshot | `Ctrl+Shift+S` | `Cmd+Shift+S` |
+| Pause / resume | `Ctrl+Shift+U` | `Cmd+Shift+U` |
+| Stop recording | `Ctrl+Shift+E` | `Cmd+Shift+E` |
 
-```javascript
-// From exported JSON
-{
-  "action": "click",
-  "selector": "button[data-testid='submit-btn']",
-  "xpath": "//button[@data-testid='submit-btn']"
-}
-```
-
-**Benefit:** Multi-strategy selectors (ID, data-testid, ARIA, XPath, framework-specific) for resilient automation
+The keyboard icon in the popup header lists them; change them at `chrome://extensions/shortcuts`.
 
 ---
 
-## ⚙️ Essential Settings
+## Settings worth knowing
 
-Access settings from the popup:
+Popup → **Settings**:
 
-| Setting | Purpose | Recommended |
-|---------|---------|-------------|
-| **Auto Screenshot** | Capture screenshots at intervals | **ON** for testing, **OFF** for automation |
-| **Screenshot Interval** | Time between auto captures | **3-5 seconds** |
-| **Privacy Mode** | Redact sensitive data | **ON** for demos with real data |
-| **Field Name Prompts** | Ask for input field names | **ON** for readable test cases |
+| Setting | What it does |
+|---|---|
+| **Profile** | *Fast* (fewest screenshots), *Documentation* (most evidence) or *Custom* |
+| **Auto-Capture Screenshots** | A screenshot every 1–60 seconds while recording |
+| **Screenshot Before Navigation** | Captures each page as you leave it |
+| **Smart Duplicate Detection** | Drops events that fire twice; deliberate repeat clicks are kept |
+| **Screenshot Capture Format** | PNG (sharpest) or JPEG (smaller) |
+| **API Call Capture** | Records method, URL and status of the tab's XHR/fetch calls — all, or failures only |
+| **Keep recordings after stopping** | Turn off to discard each recording when you press Stop |
+| **Delete oldest recordings beyond** | Keep 10, 25, 50 or 100 sessions |
+| **Export Image Quality** | Auto, High or Standard for Word/PDF screenshots |
 
----
-
-## 🎨 Theme Toggle
-
-TestSnapper offers two distinct themes:
-
-### Professional Light Mode
-- **Purpose:** Age-friendly, accessible design (WCAG AAA)
-- **Colors:** Refined blue (#4f7cbb), high contrast (13.8:1)
-- **Best for:** Client presentations, enterprise documentation, users 50+ years
-- **Toggle:** Click sun icon (top-right in Review page)
-
-### Terminal Dark Mode
-- **Purpose:** Developer-focused aesthetic
-- **Colors:** Neon cyan (#00ffcc), sharp corners, scanline overlay
-- **Best for:** Late-night testing, developer workflows
-- **Toggle:** Click moon icon (top-right in Review page)
-
-Both themes persist across sessions via `chrome.storage.local`.
+Settings can be exported and imported as a file (**Export** / **Import** next to *Profile*), and
+**Backup All Data** saves every session to one file.
 
 ---
 
-## 📤 Export Formats Guide
+## Privacy in one paragraph
 
-| Format | Best For | Features |
-|--------|----------|----------|
-| **DOCX** | Bug reports, test documentation | Full-width screenshots (1200px), professional layout, editable in Word |
-| **PDF** | Archival, compliance, sharing | Non-editable, universal compatibility |
-| **Markdown** | GitHub issues, wikis, READMEs | Code-friendly, version control compatible |
-| **JSON** | Test automation, data analysis | Complete data with selectors, XPaths, framework-specific attributes |
-| **CSV** | Excel analysis, filtering | Spreadsheet-friendly, import into tools |
-
-### Export Options
-- **Include Screenshots:** Toggle in export dialog
-- **GZIP Compression:** Automatic for step data (40-60% size reduction)
-- **Cancellation:** Cancel long exports mid-process
+Everything stays in your browser; TestSnapper makes no network requests. Passwords, card numbers,
+SSNs, security codes, dates of birth, phone numbers and email addresses are masked **before** they
+are saved, and tokens are stripped from URLs. Screenshots are pictures of the screen and are **not**
+masked, so check them — the Privacy Audit shows which ones to look at. See
+[PRIVACY_POLICY.md](PRIVACY_POLICY.md).
 
 ---
 
-## 🔒 Privacy & Security
+## Troubleshooting
 
-### Data Storage
-- **Location:** Local only (`chrome.storage.local`)
-- **No cloud sync:** All data stays on your machine
-- **Permissions:** Extension requires `unlimitedStorage` for screenshot data
-
-### Sensitive Data Redaction
-Enable **Privacy Mode** in settings to:
-- Redact password fields (shown as `••••••••`)
-- Mask credit card numbers
-- Hide email addresses
-- Obfuscate phone numbers
-
-### Manual Cleanup
-- Delete individual sessions from Export tab
-- Delete individual steps from Review page
-- Clear all data: Chrome → Extensions → TestSnapper → Remove
+| Problem | Try |
+|---|---|
+| Nothing is recorded | Reload the page and start again. `chrome://` pages and the Chrome Web Store can't be recorded. |
+| Local `file://` page doesn't record | `chrome://extensions` → TestSnapper → Details → **Allow access to file URLs** |
+| A screenshot is missing | Keep the recorded tab in front; screenshots are skipped while a password or payment field is focused |
+| Word file has no formatting | The docx library didn't load and a basic `.doc` was produced — reinstall, or run `npm run setup-libs` and rebuild |
+| Storage warning in the popup | Export what you need, then *Clean up > 30 days*, *Delete Selected* or *Clear All*; or switch screenshots to JPEG |
 
 ---
 
-## ⚠️ Troubleshooting
+## Tips
 
-### 1. No steps are being recorded
-**Cause:** Content scripts not injected
-
-**Solution:**
-- Reload the page after starting recording
-- Check if the page is an extension page or chrome:// URL (not supported)
-- Verify extension is enabled in `chrome://extensions`
+- **Name fields clearly** when prompted — "Billing ZIP code", not "input1". It's what readers see.
+- **Record one flow per session** ("Login", "Checkout") and give it a name on the review page.
+- **Pause for setup** so the document contains only the steps you're describing.
+- **Take screenshots at checkpoints** — the result of an action is usually more useful than the action.
 
 ---
 
-### 2. Field name modal not appearing
-**Cause:** Modal queue system blocked
+More: [README.md](README.md) · [PRIVACY_POLICY.md](PRIVACY_POLICY.md) ·
+[Report an issue](https://github.com/Nataraaj-Shanmugam/TestSnapper/issues)
 
-**Solution:**
-- Check browser console for errors
-- Ensure "Field Name Prompts" is enabled in settings
-- Reload page and try again
-
----
-
-### 3. Screenshots are blank
-**Cause:** CSP or DRM restrictions on page
-
-**Solution:**
-- Test on a different domain (e.g., https://example.com)
-- Disable DRM on Netflix/Spotify pages
-- Use manual screenshot (`Ctrl+Shift+S`) instead of auto
-
----
-
-### 4. Export fails with "Quota Exceeded"
-**Cause:** Too many sessions with screenshots
-
-**Solution:**
-- Delete old sessions from Export tab
-- Disable auto-screenshots for long recordings
-- Export without screenshots (toggle off in export dialog)
-
----
-
-### 5. DOCX export shows "fallback mode"
-**Cause:** Libraries not loaded or CSP blocked CDN
-
-**Solution:**
-- Ensure `npm run setup-libs` was run during build
-- Check `dist/libs/docx.min.js` exists
-- Fallback mode creates valid DOCX manually (no quality loss)
-
----
-
-## 💡 Pro Tips
-
-### 1. Use Descriptive Field Names
-When prompted for input field names, use clear descriptions:
-- ✅ "Email Address"
-- ✅ "Billing ZIP Code"
-- ❌ "input1"
-- ❌ "field"
-
-**Why:** Makes exported test cases readable without context
-
----
-
-### 2. Pause Recording for Setup
-If you need to prepare data or navigate privately:
-1. Click **Pause**
-2. Perform setup actions
-3. Click **Resume**
-
-**Result:** Cleaner test cases without noise
-
----
-
-### 3. Leverage Auto-Screenshots
-Enable auto-screenshots with 3-5 second intervals for:
-- Visual regression testing
-- Step-by-step tutorials
-- Bug reports with state changes
-
-**Avoid:** Very long recordings (quota limits)
-
----
-
-### 4. Reorder Steps with Drag-and-Drop
-The Review page supports drag-and-drop reordering:
-1. Open **View Steps**
-2. Drag steps using the `⋮⋮` handle
-3. Changes save automatically
-
-**Use case:** Reorganize out-of-order manual screenshots
-
----
-
-### 5. Bulk Delete Unwanted Steps
-Select multiple steps in Review page:
-1. Check boxes next to steps
-2. Click **Delete Selection** (top header)
-3. Confirm deletion
-
-**Faster than:** Deleting steps one-by-one
-
----
-
-### 6. Use JSON Export for Automation
-Export to JSON and parse selectors programmatically:
-
-```javascript
-// Example: Convert to Playwright
-const steps = require('./testsnapper-export.json').steps;
-steps.forEach(step => {
-  if (step.action === 'click') {
-    console.log(`await page.click('${step.selector}')`);
-  }
-});
-```
-
----
-
-### 7. Name Your Sessions
-During export, the filename includes:
-- Session date/time
-- Export format
-- Timestamp
-
-**Tip:** Create sessions for specific features (e.g., "Login Flow", "Checkout Process") by recording focused workflows
-
----
-
-## 📋 Quick Reference Card
-
-```
-╔══════════════════════════════════════════════════════════╗
-║              TESTSNAPPER QUICK REFERENCE                 ║
-╠══════════════════════════════════════════════════════════╣
-║  START        → Click icon → Start Recording             ║
-║  PAUSE        → Click icon → Pause                       ║
-║  SCREENSHOT   → Ctrl+Shift+S (Cmd+Shift+S on Mac)        ║
-║  STOP         → Click icon → Stop Recording              ║
-║  REVIEW       → Popup → View Steps                       ║
-║  EXPORT       → Popup → Export tab → Choose format       ║
-║  THEME        → Review page → Moon/Sun icon (top-right)  ║
-║  DELETE       → Export tab → Select session → Delete     ║
-╠══════════════════════════════════════════════════════════╣
-║  SUPPORTED ACTIONS:                                      ║
-║    • Click            • Type          • Select           ║
-║    • Checkbox         • Radio         • Navigate         ║
-║    • Screenshot       • Redaction                        ║
-╠══════════════════════════════════════════════════════════╣
-║  EXPORT FORMATS:                                         ║
-║    DOCX   → Bug reports, test docs                       ║
-║    PDF    → Archival, compliance                         ║
-║    JSON   → Automation, analysis                         ║
-║    CSV    → Excel, filtering                             ║
-║    MD     → GitHub, wikis                                ║
-╠══════════════════════════════════════════════════════════╣
-║  SELECTORS GENERATED:                                    ║
-║    ID, data-testid, name, ARIA, placeholder,             ║
-║    React/Vue/Angular/Svelte/Solid, CSS, XPath            ║
-╚══════════════════════════════════════════════════════════╝
-```
-
----
-
-## 🔗 Additional Resources
-
-- **Full Documentation:** [README.md](README.md)
-- **Bug Reports:** [BUG_ENHANCEMENT_REPORT.md](BUG_ENHANCEMENT_REPORT.md)
-- **Developer Guide:** [CLAUDE.md](CLAUDE.md)
-- **Architecture:** README.md → Architecture Section
-- **Contributing:** GitHub Issues
-
----
-
-## ✅ What's Next?
-
-You're now ready to record professional UI tests. Here's what to try:
-
-1. **Record a complex workflow** (5+ steps) with auto-screenshots
-2. **Export to DOCX** and review the professional formatting
-3. **Try both themes** (light for presentations, dark for dev work)
-4. **Use JSON export** to generate automation selectors
-5. **Enable Privacy Mode** if working with sensitive data
-
-**Questions?** Check [README.md](README.md) for comprehensive documentation.
-
----
-
-**TestSnapper v1.1.3** — Professional UI Test Recording for Chrome
-Built with Manifest V3 | MIT License | Made with ❤️ for QA Engineers
+*TestSnapper 1.1.8*
