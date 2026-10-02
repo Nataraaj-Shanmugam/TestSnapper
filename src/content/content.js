@@ -648,8 +648,10 @@ async function processStepWithManualEntry(element, action, stepData) {
     // an embedded iframe (payment widget, CRM pane) that blacked out the
     // iframe — often off screen — while the top-frame panel kept reading
     // Recording. Keep the step and let the review page ask for the name.
-    if (window !== window.top) {
-      window.Logger?.debug('⏭️ Field name not detected in a sub-frame — keeping step as "Unnamed field"');
+    // E-6: the user can also choose not to be interrupted at all, and name
+    // fields afterwards (review page → filter "Needs a name").
+    if (window !== window.top || (sessionSettings && sessionSettings.askFieldNames === false)) {
+      window.Logger?.debug('⏭️ Field name not detected — keeping step as "Unnamed field" to name later');
       stepData.fieldName = 'Unnamed field';
       stepData.needsName = true;
       return stepData;
@@ -1045,10 +1047,126 @@ var ENTER_IGNORED_TYPES = ['checkbox', 'radio', 'button', 'submit', 'reset',
  * excluded (Enter there is a newline, not an action), as are modified presses
  * and IME composition.
  */
+/**
+ * E-5: Escape usually closes a dialog, menu or popover — an interaction a
+ * reader of the steps needs to see, so it is recorded like Enter.
+ */
+function recordEscape(target) {
+  try {
+    var element = (target && target.nodeType === 1) ? resolveInteractiveTarget(target) : document.body;
+    if (element && element.id && element.id.indexOf('testsnapper-') === 0) return;
+    if (isDuplicateInteraction(element, 'keypress', 'Escape')) return;
+    var onPage = element === document.body || element === document.documentElement;
+    var stepData = {
+      action: 'keypress',
+      selector: onPage ? null : selectorEngine.generateSelector(element),
+      fieldName: onPage ? 'Page' : getEnhancedFieldName(element),
+      targetLabel: onPage ? '' : selectorEngine.getElementText(element),
+      url: window.location.href,
+      value: 'Escape',
+      isSensitive: false
+    };
+    updateLastInteraction(element, 'keypress', 'Escape');
+    sendStepToBackground(stepData);
+  } catch (error) {
+    window.Logger?.error('❌ Error capturing Escape:', error);
+  }
+}
+
+/** E-5: right-click on an element (context menus are common in admin UIs). */
+async function handleContextMenu(event) {
+  if (!isRecording || !selectorEngine || !redactor || isModalOpen) return;
+  if (!event.isTrusted) return;
+  try {
+    var element = resolveInteractiveTarget(event.target);
+    if (element.id && element.id.indexOf('testsnapper-') === 0) return;
+    if (isDuplicateInteraction(element, 'rightclick')) return;
+    var stepData = {
+      action: 'rightclick',
+      selector: selectorEngine.generateSelector(element),
+      fieldName: getEnhancedFieldName(element),
+      targetLabel: selectorEngine.getElementText(element),
+      url: window.location.href,
+      value: null,
+      isSensitive: false
+    };
+    updateLastInteraction(element, 'rightclick', null);
+    sendStepToBackground(stepData);
+  } catch (error) {
+    window.Logger?.error('❌ Error capturing right-click:', error);
+  }
+}
+
+// E-5: drag-and-drop is one step — "Drag X to Y" — recorded on drop.
+var dragSource = null;
+
+function handleDragStart(event) {
+  if (!isRecording || !event.isTrusted) return;
+  dragSource = event.target && event.target.nodeType === 1 ? resolveInteractiveTarget(event.target) : null;
+}
+
+function handleDrop(event) {
+  if (!isRecording || !selectorEngine || !redactor || isModalOpen) return;
+  if (!event.isTrusted || !dragSource) return;
+  var source = dragSource;
+  dragSource = null;
+  try {
+    var target = resolveInteractiveTarget(event.target);
+    var targetName = getEnhancedFieldName(target) || selectorEngine.getElementText(target) || 'drop area';
+    var stepData = {
+      action: 'drag',
+      selector: selectorEngine.generateSelector(source),
+      fieldName: getEnhancedFieldName(source),
+      targetLabel: selectorEngine.getElementText(source),
+      url: window.location.href,
+      value: targetName,
+      isSensitive: false
+    };
+    updateLastInteraction(source, 'drag', targetName);
+    sendStepToBackground(stepData);
+  } catch (error) {
+    window.Logger?.error('❌ Error capturing drag and drop:', error);
+  }
+}
+
+/**
+ * E-4: black out every visible field that holds a sensitive value (password,
+ * card, ID — and names/addresses when that option is on) so the screenshot
+ * does not show what the step text masks. Returns the cover elements; the
+ * afterScreenshot handler removes them. Text shown outside form fields is not
+ * detected — the Privacy Audit still asks the user to check screenshots.
+ */
+function coverSensitiveFields() {
+  var masks = [];
+  if (!redactor) return masks;
+  var fields = document.querySelectorAll('input, textarea, select');
+  for (var i = 0; i < fields.length; i++) {
+    var el = fields[i];
+    if (el.type === 'hidden' || el.type === 'checkbox' || el.type === 'radio' || !el.value) continue;
+    if (!redactor.shouldIgnoreField(el)) continue;
+    var r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.right < 0 || r.top > window.innerHeight || r.left > window.innerWidth) continue;
+    var mask = document.createElement('div');
+    mask.setAttribute('aria-hidden', 'true');
+    mask.style.cssText = 'all:initial;position:fixed;z-index:2147483646;box-sizing:border-box;' +
+      'left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px;' +
+      'background:#1f2937;border-radius:4px;display:flex;align-items:center;justify-content:center;' +
+      'color:#e5e7eb;font:600 11px system-ui,sans-serif;pointer-events:none;overflow:hidden;white-space:nowrap;';
+    mask.textContent = r.width > 110 ? 'Hidden by TestSnapper' : '•••';
+    document.documentElement.appendChild(mask);
+    masks.push(mask);
+  }
+  return masks;
+}
+
 async function handleKeydown(event) {
   if (!isRecording || !selectorEngine || !redactor || isModalOpen) return;
   // T-25: ignore events a page script dispatched; only real user input is recorded.
   if (!event.isTrusted) return;
+  if (event.key === 'Escape' && !event.isComposing) {
+    recordEscape(event.target);
+    return;
+  }
   if (event.key !== 'Enter' || event.isComposing ||
       event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
 
@@ -1370,6 +1488,10 @@ function _finishStartRecording(sessionId, isRestoring, startTime) {
   document.addEventListener('change', handleChange, { capture: true, signal: signal });
   document.addEventListener('submit', handleSubmit, { capture: true, signal: signal });
   document.addEventListener('keydown', handleKeydown, { capture: true, signal: signal });
+  // E-5: right-click and drag-and-drop.
+  document.addEventListener('contextmenu', handleContextMenu, { capture: true, signal: signal });
+  document.addEventListener('dragstart', handleDragStart, { capture: true, signal: signal });
+  document.addEventListener('drop', handleDrop, { capture: true, signal: signal });
 
   // Pre-fetch iframe label context for cross-frame field name resolution (MED-010)
   if (fieldNameResolver && typeof fieldNameResolver.initFrameContext === 'function') {
@@ -1444,6 +1566,8 @@ function startRecording(sessionId, isRestoring, startTimeStr, settings) {
   isPaused = false;
   currentSessionId = sessionId;
   sessionSettings = settings || {};
+  // E-7: names and addresses are masked only when the user opts in.
+  if (redactor) redactor.maskPersonalData = sessionSettings.maskPersonalData === true;
 
   if (isRestoring) {
     // Empty lastNavigationUrl lets the restore-path captureNavigation() record
@@ -1981,6 +2105,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         el.style.display = 'none';
       });
       window.__testSnapperHiddenEls = hiddenEls;
+      // E-4: cover sensitive fields that hold a value. Created after the
+      // hide pass above, so they stay visible for the capture.
+      window.__testSnapperMasks = (!sessionSettings || sessionSettings.hideSensitiveInScreenshots !== false)
+        ? coverSensitiveFields()
+        : [];
       sendResponse({ success: true });
       break;
     }
@@ -1991,6 +2120,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         entry.el.style.display = entry.display;
       });
       window.__testSnapperHiddenEls = [];
+      (window.__testSnapperMasks || []).forEach(function(mask) { mask.remove(); });
+      window.__testSnapperMasks = [];
       sendResponse({ success: true });
       break;
     }
@@ -2103,13 +2234,15 @@ chrome.storage.local.get('activeRecording').then(function(stored) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     commitInput, flushPendingInputs, handleClick, handleKeydown, handleChange, handleSubmit, testSnapperFocusState,
+    handleContextMenu, handleDragStart, handleDrop, coverSensitiveFields,
     placePanel, processStepWithManualEntry, getEnhancedFieldName,
     state: {
       get isRecording() { return isRecording; }, set isRecording(v) { isRecording = v; },
       get isModalOpen() { return isModalOpen; }, set isModalOpen(v) { isModalOpen = v; },
       get currentSessionId() { return currentSessionId; }, set currentSessionId(v) { currentSessionId = v; },
       get lastInteraction() { return lastInteraction; }, set lastInteraction(v) { lastInteraction = v; },
-      get pendingInputs() { return pendingInputs; }
+      get pendingInputs() { return pendingInputs; },
+      get sessionSettings() { return sessionSettings; }, set sessionSettings(v) { sessionSettings = v; }
     }
   };
 }

@@ -811,6 +811,20 @@ export class FSStorageManager {
    * @param {string} stepId - Step identifier
    * @returns {Promise<Array>} Array of asset objects for the step
    */
+  /**
+   * E-4: overwrite a screenshot. In the folder the file is named after its
+   * step, so writing it again through addAsset() replaces it.
+   * @async
+   * @param {Object} asset
+   * @returns {Promise<Object>}
+   */
+  async replaceAsset(asset) {
+    if (this._isServiceWorker || await this.isInBuffer(asset.sessionId) || !(await this.isFilesystemReady())) {
+      return await this._buffer.replaceAsset(asset);
+    }
+    return await this.addAsset(asset);
+  }
+
   async getAssetsByStepId(stepId, sessionId = null) {
     // T-34: callers pass the sessionId (the review page always does); it was
     // dropped here, so the folder path read every session's assets to find one.

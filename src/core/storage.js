@@ -1105,6 +1105,24 @@ class StorageManager {
   }
 
   /**
+   * E-4: overwrite an existing screenshot (the review page's "Hide an area").
+   * addAsset() treats a known id as already stored and does nothing, and
+   * _writeAsset() appends to the index, so this writes the asset key only.
+   * @async
+   * @param {Object} asset - { id, sessionId, stepId, dataUrl, ... }
+   * @returns {Promise<Object>} the stored asset
+   */
+  async replaceAsset(asset) {
+    return this._enqueue(() => this._retryOperation(async () => {
+      const ids = await this._readAssetIndex(asset.sessionId);
+      if (!ids.includes(asset.id)) throw new Error(`Screenshot ${asset.id} not found`);
+      const stored = { ...asset, format: this._detectImageFormat(asset.dataUrl), originalSize: asset.dataUrl.length };
+      await chrome.storage.local.set({ [this._assetKey(asset.sessionId, asset.id)]: stored });
+      return stored;
+    }, 'replaceAsset'));
+  }
+
+  /**
    * Detect image format from data URL prefix
    * @private
    * @param {string} dataUrl - Data URL string

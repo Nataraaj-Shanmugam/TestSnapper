@@ -43,6 +43,14 @@ import { sanitizeUrl, sanitizeSessionEnv } from './privacy-utils.js';
  * "Export failed" error.
  * @returns {Error}
  */
+/** E-2: optional session fields shown in every report header, in this order. */
+export const REPORT_FIELDS = [
+  ['Test Case ID', 'testCaseId'],
+  ['Build', 'buildVersion'],
+  ['Environment', 'testEnvironment'],
+  ['Ticket', 'ticketRef']
+];
+
 export function exportCancelledError() {
   const error = new Error('Export cancelled');
   error.name = 'ExportCancelled';
@@ -157,7 +165,7 @@ export class ExportService {
     });
 
     const exportData = {
-      session: this._formatSessionData(session, steps.length),
+      session: { ...this._formatSessionData(session, steps.length), results: this._resultCounts(steps) },
       steps: steps
     };
 
@@ -271,6 +279,58 @@ export class ExportService {
     return opts;
   }
 
+  /**
+   * E-2: rows for the report header shared by every document format —
+   * author and times, then the optional test-evidence fields the review page
+   * collects, then the pass/fail summary (E-1) when any step has a verdict.
+   * @param {Object} session - formatted session (see _formatSessionData)
+   * @param {Array} steps
+   * @returns {Array<[string, string]>}
+   */
+  _reportHeaderRows(session, steps = []) {
+    const rows = [
+      ['Author', session.author || 'N/A'],
+      ['Start Time', this._formatExportTime(session.startTime)],
+      ['End Time', this._formatExportTime(session.endTime)]
+    ];
+    for (const [label, key] of REPORT_FIELDS) {
+      if (session[key]) rows.push([label, session[key]]);
+    }
+    const summary = this._resultSummary(steps);
+    if (summary) rows.push(['Result', summary]);
+    return rows;
+  }
+
+  /**
+   * E-1: verdict counts over the steps that can have one (not screenshots).
+   * @returns {{passed: number, failed: number, notChecked: number}}
+   */
+  _resultCounts(steps = []) {
+    const counts = { passed: 0, failed: 0, notChecked: 0 };
+    for (const step of steps) {
+      if (step.action === 'screenshot') continue;
+      if (step.verdict === 'pass') counts.passed++;
+      else if (step.verdict === 'fail') counts.failed++;
+      else counts.notChecked++;
+    }
+    return counts;
+  }
+
+  /** E-1: "FAILED — 3 passed, 1 failed, 2 not checked", or '' when nothing was checked. */
+  _resultSummary(steps = []) {
+    const { passed, failed, notChecked } = this._resultCounts(steps);
+    if (!passed && !failed) return '';
+    const overall = failed ? 'FAILED' : (notChecked ? 'IN PROGRESS' : 'PASSED');
+    return `${overall} — ${passed} passed, ${failed} failed, ${notChecked} not checked`;
+  }
+
+  /** E-1: "PASS", "FAIL — actual result: …", or '' for a step without a verdict. */
+  _verdictText(step) {
+    if (step.verdict === 'pass') return 'PASS';
+    if (step.verdict === 'fail') return step.actualResult ? `FAIL — actual result: ${step.actualResult}` : 'FAIL';
+    return '';
+  }
+
   _formatSessionData(session, stepCount) {
     return {
       id: session.sessionId,
@@ -283,6 +343,11 @@ export class ExportService {
       startTime: session.startTime || session.createdAt,
       endTime: session.endTime || '',
       environment: sanitizeSessionEnv(session).env, // T-02: also covers sessions stored before the fix
+      // E-2: test-evidence fields from the review page's session panel.
+      testCaseId: session.testCaseId || '',
+      buildVersion: session.buildVersion || '',
+      testEnvironment: session.testEnvironment || '',
+      ticketRef: session.ticketRef || '',
       stepCount
     };
   }
@@ -422,14 +487,10 @@ export class ExportService {
 
     // Metadata preamble (Author / Start Time / End Time), then a blank line,
     // then the step table. Every value is run through _csvSafeCell (CWE-1236).
-    const metaRows = [
-      ['Author', session.author || 'N/A'],
-      ['Start Time', this._formatExportTime(session.startTime)],
-      ['End Time', this._formatExportTime(session.endTime)]
-    ];
+    const metaRows = this._reportHeaderRows(session, steps); // E-2
 
     // Unified export: no locator column (matches the Word doc).
-    const headers = ['Step', 'Action', 'Field Name', 'Value', 'URL'];
+    const headers = ['Step', 'Action', 'Field Name', 'Value', 'URL', 'Result', 'Actual Result'];
     const rows = steps
       .filter(s => s.action !== 'screenshot')
       .map((step, index) => {
@@ -446,7 +507,10 @@ export class ExportService {
           step.action,
           step.fieldName || 'N/A',
           safeValue,
-          safeUrl
+          safeUrl,
+          // E-1
+          step.verdict === 'pass' ? 'PASS' : step.verdict === 'fail' ? 'FAIL' : '',
+          step.verdict === 'fail' ? (step.actualResult || '') : ''
         ];
       });
 
@@ -506,9 +570,7 @@ export class ExportService {
     const lines = [
       `# ${this._mdText(sessionName)}`,
       '',
-      `**Author:** ${this._mdText(session.author || 'N/A')}  `,
-      `**Start Time:** ${this._mdText(this._formatExportTime(session.startTime))}  `,
-      `**End Time:** ${this._mdText(this._formatExportTime(session.endTime))}  `,
+      ...this._reportHeaderRows(session, steps).map(([label, value]) => `**${label}:** ${this._mdText(value)}  `), // E-2
       `**Steps:** ${steps.length}`,
       '',
       '---',
@@ -524,6 +586,8 @@ export class ExportService {
       // Unified export: no locator line (matches the Word doc).
       // URLs go in a code span so page-controlled text cannot form a link.
       if (safeUrl)        lines.push(`- **URL:** ${this._mdCode(safeUrl)}`);
+      const verdict = this._verdictText(step); // E-1
+      if (verdict)        lines.push(`- **Result:** ${this._mdText(verdict)}`);
       lines.push('');
     });
 
@@ -633,18 +697,16 @@ export class ExportService {
     }
     screenshotAssets.length = 0;
 
-    const automatedScreenshots = [];
-    const regularSteps = [];
-    steps.forEach(step => {
-      if (step.action === 'screenshot' && !step.isManual) automatedScreenshots.push(step);
-      else regularSteps.push(step);
-    });
+    // Q-9: automatic screenshots used to be moved into an "Automated
+    // Screenshots" appendix, away from the steps they show. Every step,
+    // screenshots included, now stays in recorded order (as in the PDF).
+    const regularSteps = steps;
 
     const children = [];
     children.push(new Paragraph({ text: `${session.name || 'Untitled Session'} - Test Document`, heading: HeadingLevel.HEADING_1 }));
-    children.push(new Paragraph({ children: [new TextRun({ text: 'Author: ', bold: true }), new TextRun(session.author || 'N/A')] }));
-    children.push(new Paragraph({ children: [new TextRun({ text: 'Start Time: ', bold: true }), new TextRun(this._formatExportTime(session.startTime))] }));
-    children.push(new Paragraph({ children: [new TextRun({ text: 'End Time: ', bold: true }), new TextRun(this._formatExportTime(session.endTime))] }));
+    for (const [label, value] of this._reportHeaderRows(session, steps)) { // E-2
+      children.push(new Paragraph({ children: [new TextRun({ text: `${label}: `, bold: true }), new TextRun(String(value))] }));
+    }
     children.push(new Paragraph({ children: [new TextRun({ text: 'Total Steps: ', bold: true }), new TextRun(String(session.stepCount))] }));
     children.push(new Paragraph({ text: 'Test Execution Steps', heading: HeadingLevel.HEADING_2 }));
 
@@ -660,7 +722,8 @@ export class ExportService {
 
       let text;
       if (step.action === 'screenshot') {
-        text = `${shownNumber}. Manual screenshot`;
+        const when = step.timestamp ? ` (${new Date(step.timestamp).toLocaleTimeString()})` : '';
+        text = step.isManual ? `${shownNumber}. Manual screenshot` : `${shownNumber}. Automatic screenshot${when}`;
       } else if (step.description) {
         text = `${shownNumber}. ${step.description}`;
       } else {
@@ -670,6 +733,12 @@ export class ExportService {
         if (step.action === 'navigate') text += ` to ${this._sanitizeUrl(step.value || step.url)}`;
       }
       children.push(new Paragraph({ children: [new TextRun(text)], spacing: { before: 120 } }));
+      if (step.verdict === 'pass' || step.verdict === 'fail') { // E-1
+        const failed = step.verdict === 'fail';
+        const runs = [new TextRun({ text: failed ? 'FAIL' : 'PASS', bold: true, color: failed ? 'B91C1C' : '15803D' })];
+        if (failed && step.actualResult) runs.push(new TextRun(` — actual result: ${step.actualResult}`));
+        children.push(new Paragraph({ children: runs, indent: { left: 360 } }));
+      }
 
       const imgPara = await this._docxImageParagraph(assetIndex.get(step.id), this._imgOptsMap.get(sessionId));
       if (imgPara) children.push(imgPara);
@@ -677,18 +746,6 @@ export class ExportService {
 
       if (stepNumber % 10 === 0) {
         notify({ percent: 30 + Math.floor((stepNumber / Math.max(total, 1)) * 55), status: `Processing step ${stepNumber}/${total}...` });
-      }
-    }
-
-    if (automatedScreenshots.length > 0) {
-      children.push(new Paragraph({ text: 'Automated Screenshots', heading: HeadingLevel.HEADING_2 }));
-      for (let i = 0; i < automatedScreenshots.length; i++) {
-        if (this._isCancelled(session.id)) { this._clearCancellation(session.id); throw exportCancelledError(); }
-        const shot = automatedScreenshots[i];
-        children.push(new Paragraph({ children: [new TextRun({ text: `Auto Screenshot ${i + 1}`, bold: true }), new TextRun(` - ${new Date(shot.timestamp).toLocaleTimeString()}`)] }));
-        const imgPara = await this._docxImageParagraph(assetIndex.get(shot.id), this._imgOptsMap.get(sessionId));
-        if (imgPara) children.push(imgPara);
-        assetIndex.delete(shot.id);
       }
     }
 
@@ -794,9 +851,7 @@ export class ExportService {
   <h1>${this._escapeHtml(session.name)} - Test Document</h1>
 
   <div class='info'>
-    <p><b>Author:</b> ${this._escapeHtml(session.author || 'N/A')}</p>
-    <p><b>Start Time:</b> ${this._formatExportTime(session.startTime)}</p>
-    <p><b>End Time:</b> ${this._formatExportTime(session.endTime)}</p>
+    ${this._reportHeaderRows(session, steps).map(([label, value]) => `<p><b>${this._escapeHtml(label)}:</b> ${this._escapeHtml(value)}</p>`).join('\n    ')}
     <p><b>Total Steps:</b> ${session.stepCount}</p>
   </div>
 
@@ -898,7 +953,8 @@ export class ExportService {
             }
           }
 
-          html += `<li>${oneliner}</li>`;
+          const verdict = this._verdictText(step); // E-1
+          html += `<li>${oneliner}${verdict ? ` <b>[${this._escapeHtml(verdict)}]</b>` : ''}</li>`;
         }
 
         processedCount++;
@@ -1036,12 +1092,10 @@ export class ExportService {
 
     doc.setFontSize(10);
     doc.setFont('helvetica', 'normal');
-    doc.text(`Author: ${session.author || 'N/A'}`, margin, yPosition);
-    yPosition += 6;
-    doc.text(`Start Time: ${this._formatExportTime(session.startTime)}`, margin, yPosition);
-    yPosition += 6;
-    doc.text(`End Time: ${this._formatExportTime(session.endTime)}`, margin, yPosition);
-    yPosition += 6;
+    for (const [label, value] of this._reportHeaderRows(session, steps)) { // E-2
+      doc.text(`${label}: ${value}`, margin, yPosition);
+      yPosition += 6;
+    }
     doc.text(`Total Steps: ${session.stepCount}`, margin, yPosition);
     yPosition += 15;
 
@@ -1097,6 +1151,18 @@ export class ExportService {
         doc.text(line, margin, yPosition);
         yPosition += 5;
       });
+
+      const verdict = this._verdictText(step); // E-1
+      if (verdict) {
+        doc.setFontSize(9);
+        doc.setFont('helvetica', 'bold');
+        if (step.verdict === 'fail') doc.setTextColor(185, 28, 28); else doc.setTextColor(21, 128, 61);
+        doc.splitTextToSize(verdict, contentWidth - 5).forEach(line => {
+          doc.text(line, margin + 5, yPosition);
+          yPosition += 4.5;
+        });
+        doc.setTextColor(0, 0, 0);
+      }
 
       // Metadata (selector / URL) for action steps only
       if (!isScreenshot) {

@@ -76,6 +76,23 @@
                         <label for="sessionEndTime">End Time</label>
                         <input type="datetime-local" id="sessionEndTime" class="input-styled">
                     </div>
+                    <!-- E-2: test-evidence fields, carried into every export header. -->
+                    <div class="field-group">
+                        <label for="sessionTestCaseId">Test case ID</label>
+                        <input type="text" id="sessionTestCaseId" class="input-styled" placeholder="e.g. TC-142" autocomplete="off">
+                    </div>
+                    <div class="field-group">
+                        <label for="sessionBuild">Build / version</label>
+                        <input type="text" id="sessionBuild" class="input-styled" placeholder="e.g. 2.4.1 (build 318)" autocomplete="off">
+                    </div>
+                    <div class="field-group">
+                        <label for="sessionTestEnvironment">Environment</label>
+                        <input type="text" id="sessionTestEnvironment" class="input-styled" placeholder="e.g. Staging, Chrome 130" autocomplete="off">
+                    </div>
+                    <div class="field-group">
+                        <label for="sessionTicket">Ticket</label>
+                        <input type="text" id="sessionTicket" class="input-styled" placeholder="e.g. QA-2281" autocomplete="off">
+                    </div>
                     <div class="session-panel-meta">
                         <div class="meta-item">
                             <span class="meta-label">Created:</span>
@@ -84,6 +101,11 @@
                         <div class="meta-item">
                             <span class="meta-label">Steps:</span>
                             <span id="sessionStepCount" class="meta-value">-</span>
+                        </div>
+                        <!-- E-1 -->
+                        <div class="meta-item">
+                            <span class="meta-label">Result:</span>
+                            <span id="sessionResult" class="meta-value" role="status" aria-live="polite">Not checked</span>
                         </div>
                     </div>
                 </div>
@@ -144,7 +166,11 @@
                     <option value="check">Check</option>
                     <option value="submit">Submit</option>
                     <option value="keypress">Key press</option>
+                    <option value="rightclick">Right-click</option>
+                    <option value="drag">Drag</option>
                     <option value="screenshot">Screenshot</option>
+                    <option value="failed">Failed steps</option>
+                    <option value="needs-name">Needs a name</option>
                 </select>
                 <button id="clearFiltersBtn" class="btn btn-secondary">Clear</button>
                 <!-- R-001: Cards / Table view toggle -->
@@ -156,6 +182,8 @@
                      saveFieldNameMemory handler that does not exist in the current
                      background script, then reported success regardless. Field-name
                      memory needs content-script + background work to be real. -->
+                <!-- E-3 -->
+                <button id="copyStepsBtn" type="button" class="btn btn-secondary" title="Copy the steps as a numbered list for a ticket">Copy steps</button>
                 <button id="privacyAuditBtn" type="button" class="btn btn-secondary" title="View privacy audit report">Privacy Audit</button>
             </section>
 
@@ -251,7 +279,18 @@
                 <h3 id="screenshotViewerTitle">Screenshot</h3>
                 <button id="closeScreenshotViewer" type="button" class="icon-btn" aria-label="Close screenshot">×</button>
             </div>
-            <img id="screenshotViewerImg" alt="" hidden>
+            <!-- E-4: draw boxes over anything that should not be in the export. -->
+            <div id="screenshotStage" class="screenshot-stage">
+                <img id="screenshotViewerImg" alt="" hidden>
+                <div id="redactLayer" class="redact-layer" hidden></div>
+            </div>
+            <div class="redact-toolbar">
+                <button type="button" id="redactStartBtn" class="btn btn-secondary">Hide an area</button>
+                <span id="redactHint" class="redact-hint" hidden>Drag over anything to hide, then save.</span>
+                <button type="button" id="redactUndoBtn" class="btn btn-secondary" hidden>Remove last box</button>
+                <button type="button" id="redactCancelBtn" class="btn btn-secondary" hidden>Cancel</button>
+                <button type="button" id="redactSaveBtn" class="btn btn-primary" hidden>Save screenshot</button>
+            </div>
         </div>
     </div>
 

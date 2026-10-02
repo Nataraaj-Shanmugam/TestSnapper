@@ -144,6 +144,10 @@ class Redactor {
       return true;
     }
 
+    // E-7: names and postal addresses, only when the user opted in — test
+    // documents usually want the (test) name typed into "Full name" visible.
+    if (this.maskPersonalData && this._isPersonalField(element, autocomplete)) return true;
+
     // Concatenate labeling attributes only — class names excluded to avoid
     // false positives on utility classes like "auth-button" or "token-input-wrapper"
     const attributes = [
@@ -154,6 +158,35 @@ class Redactor {
     ].filter(Boolean).join(' ');
 
     return this.sensitivePatterns.some(pattern => pattern.test(attributes));
+  }
+
+  /**
+   * E-7: does this field hold a person's name or postal address?
+   * The standard autocomplete tokens decide when present; otherwise the
+   * field's name, id, placeholder, aria-label and label text are checked.
+   * Email fields are excluded (their values are partially masked anyway).
+   * @param {Element} element
+   * @param {string} autocomplete - lower-cased autocomplete attribute
+   * @returns {boolean}
+   */
+  _isPersonalField(element, autocomplete) {
+    const PERSONAL_AUTOCOMPLETE = new Set([
+      'name', 'given-name', 'additional-name', 'family-name', 'honorific-prefix', 'honorific-suffix',
+      'nickname', 'street-address', 'address-line1', 'address-line2', 'address-line3',
+      'address-level1', 'address-level2', 'address-level3', 'address-level4', 'postal-code'
+    ]);
+    const token = (autocomplete || '').split(/\s+/).pop();
+    if (token && PERSONAL_AUTOCOMPLETE.has(token)) return true;
+    if (element.type === 'email') return false;
+    const texts = [
+      element.name, element.id, element.placeholder,
+      element.getAttribute && element.getAttribute('aria-label'),
+      element.labels && element.labels[0] && element.labels[0].textContent
+    ].filter(Boolean).map((t) => String(t).trim());
+    if (texts.some((t) => /mail/i.test(t))) return false;
+    const NAME = /^(?:your\s+)?(?:full[_\s-]?|first[_\s-]?|last[_\s-]?|middle[_\s-]?|given[_\s-]?|family[_\s-]?|sur)?name$/i;
+    const ADDRESS = /address|street|post[_\s-]?code|postal[_\s-]?code|\bzip\b|\bcity\b|\btown\b/i;
+    return texts.some((t) => NAME.test(t.replace(/[*:]/g, '').trim()) || ADDRESS.test(t));
   }
 
   /**

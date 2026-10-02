@@ -35,12 +35,6 @@ _Nothing open._
 Ranked by value for the target user (a tester whose deliverable is a Word/PDF document with
 screenshots).
 
-- **E-1 · Pass/fail per step** — a verdict and an optional "actual result" note on each step, shown
-  in every export. Turns a walkthrough into test evidence.
-- **E-2 · Report header** — Test ID, build/version, environment and ticket reference alongside
-  Author / Start / End, carried into every format.
-- **E-3 · Copy repro steps** — one click on the review page puts a numbered plain-text/Markdown list
-  on the clipboard for pasting into a ticket.
 - **E-4 · Screenshot redaction and annotation** `[CONS-53, SEC-4]` — blur or box sensitive fields
   before capture (the `beforeScreenshot` hook already hides TestSnapper's own UI), plus manual
   blur/arrows on the review page. Closes the biggest privacy gap.

@@ -239,3 +239,52 @@ describe('ExportService.exportSession — late cancellation', () => {
     expect(result.filename).toMatch(/\.json$/);
   });
 });
+
+describe('ExportService — E-1 verdicts and E-2 report header', () => {
+  const service = new ExportService({});
+  const session = {
+    name: 'Checkout', author: 'QA', startTime: '2026-10-01T10:00:00Z', endTime: '',
+    testCaseId: 'TC-142', buildVersion: '2.4.1', testEnvironment: '', ticketRef: 'QA-2281', stepCount: 3
+  };
+  const steps = [
+    { id: 'a', sequence: 1, action: 'click', fieldName: 'Save', verdict: 'pass', url: 'https://app.test/' },
+    { id: 'b', sequence: 2, action: 'type', fieldName: 'Card', value: '••••', verdict: 'fail', actualResult: 'Declined', url: 'https://app.test/' },
+    { id: 'c', sequence: 3, action: 'screenshot', url: 'https://app.test/' },
+    { id: 'd', sequence: 4, action: 'click', fieldName: 'Back', url: 'https://app.test/' }
+  ];
+
+  it('header rows include the filled-in report fields and a result summary', () => {
+    const rows = Object.fromEntries(service._reportHeaderRows(session, steps));
+    expect(rows['Test Case ID']).toBe('TC-142');
+    expect(rows.Build).toBe('2.4.1');
+    expect(rows.Ticket).toBe('QA-2281');
+    expect(rows).not.toHaveProperty('Environment'); // empty fields are left out
+    expect(rows.Result).toBe('FAILED — 1 passed, 1 failed, 1 not checked');
+  });
+
+  it('no result row when nothing has a verdict', () => {
+    const rows = Object.fromEntries(service._reportHeaderRows(session, [{ action: 'click' }]));
+    expect(rows).not.toHaveProperty('Result');
+  });
+
+  it('CSV has Result and Actual Result columns', () => {
+    const { content } = service._exportCSV({ session, steps }, 's1');
+    expect(content).toContain('"Result","Actual Result"');
+    expect(content).toContain('"PASS",""');
+    expect(content).toContain('"FAIL","Declined"');
+    expect(content).toContain('"Test Case ID","TC-142"');
+  });
+
+  it('Markdown shows the header fields and each verdict', () => {
+    const { content } = service._exportMarkdown({ session, steps }, 's1');
+    expect(content).toContain('**Test Case ID:** TC-142');
+    expect(content).toContain('- **Result:** PASS');
+    expect(content).toContain('- **Result:** FAIL — actual result: Declined');
+  });
+
+  it('JSON carries the report fields and result counts', () => {
+    const formatted = { ...service._formatSessionData({ sessionId: 's1', sessionName: 'Checkout', testCaseId: 'TC-142' }, 4), results: service._resultCounts(steps) };
+    expect(formatted.testCaseId).toBe('TC-142');
+    expect(formatted.results).toEqual({ passed: 1, failed: 1, notChecked: 1 });
+  });
+});

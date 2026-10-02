@@ -276,7 +276,10 @@ const SETTINGS_SCHEMA = {
   captureApiCalls: 'boolean',
   captureFailedCalls: 'boolean',
   captureAllCalls: 'boolean',
-  includeTimestamp: 'boolean'
+  includeTimestamp: 'boolean',
+  askFieldNames: 'boolean',
+  hideSensitiveInScreenshots: 'boolean',
+  maskPersonalData: 'boolean'
 };
 
 /** Read the Settings form into a settings object. */
@@ -294,7 +297,10 @@ function readSettingsForm() {
     captureApiCalls: captureApiCalls?.checked || false,
     captureFailedCalls: captureFailedCalls?.checked || false,
     captureAllCalls: captureAllCalls?.checked || false,
-    includeTimestamp: includeTimestamp?.checked !== false
+    includeTimestamp: includeTimestamp?.checked !== false,
+    askFieldNames: val('askFieldNames')?.checked !== false,
+    hideSensitiveInScreenshots: val('hideSensitiveInScreenshots')?.checked !== false,
+    maskPersonalData: val('maskPersonalData')?.checked === true
   };
 }
 
@@ -311,6 +317,9 @@ function applySettingsToForm(s) {
   const byId = (id) => document.getElementById(id);
   if (byId('captureOnNavigation')) byId('captureOnNavigation').checked = s.captureOnNavigation !== false;
   if (byId('smartDedup')) byId('smartDedup').checked = s.smartDedup !== false;
+  if (byId('askFieldNames')) byId('askFieldNames').checked = s.askFieldNames !== false;
+  if (byId('hideSensitiveInScreenshots')) byId('hideSensitiveInScreenshots').checked = s.hideSensitiveInScreenshots !== false;
+  if (byId('maskPersonalData')) byId('maskPersonalData').checked = s.maskPersonalData === true;
   if (byId('screenshotFormat')) byId('screenshotFormat').value = s.screenshotFormat || 'png';
   if (byId('exportImageQuality')) byId('exportImageQuality').value = s.exportImageQuality || 'auto';
   if (apiCallsOptions) apiCallsOptions.style.display = captureApiCalls?.checked ? "block" : "none";

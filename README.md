@@ -115,8 +115,12 @@ Change them at `chrome://extensions/shortcuts`.
 - Skipped automatically while a password or payment field is focused.
 
 ### Review page
-- Session details and export options in a panel at the top: name, author, start and end time.
-- **Card and table views**, search, and filters by action type.
+- Session details and export options in a panel at the top: name, author, start and end time, and
+  optional **test case ID, build, environment and ticket** — all carried into every export.
+- **Pass / Fail per step**, with an "actual result" note on failures; the panel shows the totals
+  (e.g. *3 passed · 1 failed · 6 not checked*) and every export includes them.
+- **Copy steps** puts a numbered list (with results) on the clipboard, ready to paste into a ticket.
+- **Card and table views**, search, and filters by action type, failed steps, or steps that need a name.
 - Edit field names and values inline; drag and drop or use the move buttons to reorder.
 - Add a manual step anywhere, with an optional uploaded image.
 - Select several steps and delete them together; **undo and redo** for edits, additions, deletions and reordering.
@@ -127,10 +131,10 @@ Change them at `chrome://extensions/shortcuts`.
 ### Export
 | Format | Contents |
 |---|---|
-| **Word (.docx)** | Title, author, start/end time, numbered steps with full-width screenshots |
+| **Word (.docx)** | Title, report details, pass/fail summary, numbered steps with their results and full-width screenshots in step order |
 | **PDF** | The same layout as Word, generated locally with jsPDF |
-| **CSV** | Author/time header, then *Step, Action, Field Name, Value, URL* — safe against spreadsheet formula injection |
-| **JSON** | Session metadata and every step (action, field name, value, URL, timestamp) |
+| **CSV** | Report-details header, then *Step, Action, Field Name, Value, URL, Result, Actual Result* — safe against spreadsheet formula injection |
+| **JSON** | Session metadata (with report fields and result counts) and every step (action, field name, value, URL, timestamp, verdict) |
 | **Markdown** | A readable step list, with values escaped so they can't break the formatting |
 
 Export options: include or leave out screenshots, screenshot size (full, 800px or 400px), and image

@@ -260,6 +260,33 @@
           </label>
         </div>
 
+        <!-- E-6 -->
+        <div class="setting-group">
+          <label class="checkbox-label">
+            <input type="checkbox" id="askFieldNames" checked aria-describedby="askFieldNamesHint">
+            <span>Ask for missing field names while recording</span>
+          </label>
+          <p id="askFieldNamesHint" class="setting-hint">Off: keep recording and name them later — filter the review page by "Needs a name".</p>
+        </div>
+
+        <!-- E-4 -->
+        <div class="setting-group">
+          <label class="checkbox-label">
+            <input type="checkbox" id="hideSensitiveInScreenshots" checked aria-describedby="hideSensitiveHint">
+            <span>Cover sensitive fields in screenshots</span>
+          </label>
+          <p id="hideSensitiveHint" class="setting-hint">Password, card and ID fields that hold a value are blacked out in every screenshot.</p>
+        </div>
+
+        <!-- E-7 -->
+        <div class="setting-group">
+          <label class="checkbox-label">
+            <input type="checkbox" id="maskPersonalData" aria-describedby="maskPersonalHint">
+            <span>Also mask names and addresses</span>
+          </label>
+          <p id="maskPersonalHint" class="setting-hint">Masks name, address and postcode fields in steps (and covers them in screenshots when the option above is on).</p>
+        </div>
+
         <div class="form-group">
           <label for="screenshotFormat">Screenshot Capture Format</label>
           <select id="screenshotFormat" class="select">

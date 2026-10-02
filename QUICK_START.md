@@ -43,7 +43,11 @@ then **Resume**.
 
 Press **Stop** (popup, floating panel, or `Ctrl+Shift+E`). The review page opens.
 
-- **Top panel** — session name, author, start and end time, export format and options.
+- **Top panel** — session name, author, start and end time, and optional test case ID, build,
+  environment and ticket; export format and options.
+- **Pass / Fail** — mark each step; a failed step gets a box for what actually happened. The
+  panel totals them, and the exports include them.
+- **Copy steps** — a numbered list for pasting into a ticket.
 - **Steps** — edit a field name or value in place; drag the `⋮⋮` handle or use ▲/▼ to reorder;
   the **+** between steps adds one there; tick several and **Delete Selection**.
 - **Undo / redo** any edit, addition, deletion or reorder.

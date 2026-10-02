@@ -194,6 +194,10 @@ export function validateSettings(raw, defaults) {
   if (raw.smartDedup !== undefined) {
     validated.smartDedup = Boolean(raw.smartDedup);
   }
+  // E-6 / E-4 / E-7
+  for (const key of ['askFieldNames', 'hideSensitiveInScreenshots', 'maskPersonalData']) {
+    if (raw[key] !== undefined) validated[key] = Boolean(raw[key]);
+  }
 
   // Validate screenshotFormat (enum)
   if (raw.screenshotFormat !== undefined) {

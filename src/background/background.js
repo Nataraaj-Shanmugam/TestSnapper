@@ -178,6 +178,9 @@ class SettingsManager {
       autoScreenshot: false,
       captureOnNavigation: true,
       smartDedup: true,
+      askFieldNames: true,               // E-6
+      hideSensitiveInScreenshots: true,  // E-4
+      maskPersonalData: false,           // E-7
       imageQuality: 0.92,
       screenshotFormat: 'png',
       exportImageQuality: 'auto'
