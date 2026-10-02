@@ -546,7 +546,7 @@
         /* Export Formats */
         .export-grid {
             display: grid;
-            grid-template-columns: repeat(4, 1fr);
+            grid-template-columns: repeat(5, 1fr);
             gap: 1.5rem;
         }
 
@@ -1024,20 +1024,20 @@
     <section class="stats">
         <div class="stats-container">
             <div class="stat-item">
-                <div class="stat-number">5K+</div>
-                <div class="stat-label">Lines of Code</div>
-            </div>
-            <div class="stat-item">
-                <div class="stat-number">10+</div>
-                <div class="stat-label">Core Modules</div>
-            </div>
-            <div class="stat-item">
-                <div class="stat-number">4</div>
+                <div class="stat-number">5</div>
                 <div class="stat-label">Export Formats</div>
             </div>
             <div class="stat-item">
-                <div class="stat-number">95%</div>
-                <div class="stat-label">Screenshot Quality</div>
+                <div class="stat-number">0</div>
+                <div class="stat-label">Servers Contacted</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-number">100%</div>
+                <div class="stat-label">On Your Computer</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-number">MV3</div>
+                <div class="stat-label">Manifest V3</div>
             </div>
         </div>
     </section>
@@ -1081,9 +1081,9 @@
                     <h3>High-Quality Screenshots</h3>
                     <p>Crystal-clear documentation visuals with automated overlay cleanup</p>
                     <ul>
-                        <li>95% JPEG quality capture</li>
-                        <li>1200px high-resolution export</li>
-                        <li>Auto-capture on every step</li>
+                        <li>Lossless PNG or high-quality JPEG</li>
+                        <li>Sized for documents (up to 1920px)</li>
+                        <li>Timed and before-navigation capture</li>
                         <li>Manual snap (Ctrl+Shift+S)</li>
                     </ul>
                 </div>
@@ -1105,10 +1105,10 @@
                     <h3>Multi-Format Export</h3>
                     <p>Export to your preferred format with professional formatting</p>
                     <ul>
-                        <li>DOCX with full-width images</li>
-                        <li>JSON for automation tools</li>
+                        <li>Word and PDF with full-width images</li>
                         <li>CSV for spreadsheets</li>
-                        <li>TXT for simple notes</li>
+                        <li>JSON for your own tools</li>
+                        <li>Markdown for wikis and tickets</li>
                     </ul>
                 </div>
 
@@ -1117,10 +1117,10 @@
                     <h3>Privacy First</h3>
                     <p>100% client-side processing with zero cloud dependencies</p>
                     <ul>
-                        <li>Local IndexedDB storage</li>
-                        <li>No data leaves your browser</li>
-                        <li>Auto-redacts passwords</li>
-                        <li>Sensitive field masking</li>
+                        <li>Stored locally in your browser</li>
+                        <li>No data leaves your computer</li>
+                        <li>Passwords, cards and IDs masked</li>
+                        <li>Privacy Audit before you share</li>
                     </ul>
                 </div>
             </div>
@@ -1158,7 +1158,7 @@
                 <div class="workflow-step">
                     <div class="step-number">4</div>
                     <h3>Export</h3>
-                    <p>Download in DOCX, JSON, CSV, or TXT format</p>
+                    <p>Download as Word, PDF, CSV, JSON or Markdown</p>
                 </div>
             </div>
         </div>
@@ -1177,13 +1177,19 @@
                 <div class="export-card">
                     <div class="export-icon">📄</div>
                     <h4>DOCX</h4>
-                    <p>Word documents with full-width 1200px screenshots</p>
+                    <p>Word documents with full-width screenshots</p>
+                </div>
+
+                <div class="export-card">
+                    <div class="export-icon">🗂️</div>
+                    <h4>PDF</h4>
+                    <p>A fixed copy to share or archive</p>
                 </div>
 
                 <div class="export-card">
                     <div class="export-icon">📊</div>
                     <h4>JSON</h4>
-                    <p>Structured data for automation frameworks</p>
+                    <p>Structured data for your own tools</p>
                 </div>
 
                 <div class="export-card">
@@ -1194,8 +1200,8 @@
 
                 <div class="export-card">
                     <div class="export-icon">📝</div>
-                    <h4>TXT</h4>
-                    <p>Simple text summaries for quick notes</p>
+                    <h4>Markdown</h4>
+                    <p>Readable step lists for wikis and tickets</p>
                 </div>
             </div>
         </div>
@@ -1223,8 +1229,8 @@
                 </div>
                 <div class="tech-item">
                     <div class="tech-item-icon">💾</div>
-                    <h4>IndexedDB</h4>
-                    <p>Client-side Storage</p>
+                    <h4>chrome.storage</h4>
+                    <p>Local, compressed storage</p>
                 </div>
                 <div class="tech-item">
                     <div class="tech-item-icon">🎨</div>
@@ -1295,10 +1301,10 @@
                     <ol>
                         <li>Clone from <a href="https://github.com/Nataraaj-Shanmugam/TestSnapper"
                                 style="color: var(--primary);" target="_blank">GitHub Repository</a></li>
+                        <li>Run <code>npm run setup</code> (installs, downloads the libraries, builds)</li>
                         <li>Navigate to <code>chrome://extensions</code> in Chrome</li>
                         <li>Enable <strong>Developer Mode</strong> (top right)</li>
-                        <li>Click <strong>Load Unpacked</strong> button</li>
-                        <li>Select the <code>TestSnapper</code> root folder</li>
+                        <li>Click <strong>Load Unpacked</strong> and select the <code>dist</code> folder</li>
                     </ol>
                 </div>
             </div>

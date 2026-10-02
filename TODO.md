@@ -14,14 +14,6 @@ When you pick something up, put its `T-` id in the commit message. When it's don
 
 ## P1 — Fix before the next release
 
-### T-11 · Release paperwork is out of date
-- `RELEASE_GUIDE.md` still describes 1.1.3 and html2pdf; `release/RELEASE_GUIDE.md` is an identical
-  copy — keep one.
-- `docs/index.html` (project site) claims IndexedDB storage, a TXT export and 95% JPEG screenshots,
-  and says to load the repository root instead of `dist/`.
-- No `LICENSE` file, although the README and the site say MIT and `package.json` has no `license`
-  field. Needs an owner decision.
-
 ### T-12 · Chrome Web Store assets for 1.1.8
 Put in `release/store-assets/` (the README and developer guide already point there):
 - store icon: 128×128 PNG with ~16px transparent padding (`icon128.png` fills the whole square);

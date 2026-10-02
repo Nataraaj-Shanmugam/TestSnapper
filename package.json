@@ -2,6 +2,12 @@
   "name": "testsnapper-extension",
   "version": "1.1.8",
   "description": "TestSnapper Browser Extension - Record UI test sessions with automated field detection and multi-format export",
+  "license": "MIT",
+  "author": "Nataraaj Shanmugam",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Nataraaj-Shanmugam/TestSnapper.git"
+  },
   "scripts": {
     "build": "cross-env NODE_ENV=production webpack --mode=production",
     "build:dev": "cross-env NODE_ENV=development webpack --mode=development",
