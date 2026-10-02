@@ -328,9 +328,25 @@ Selected* or *Clear All*, or switch screenshots to JPEG in Settings.
 - Search, filters and table view no longer lose edits or reorder the wrong step
 - Consistent step numbering across formats; Markdown escaping; screenshot-size options; reliable cancel
 
+**Privacy and permissions**
+- `webRequest` is now optional — asked for only when you turn on API call capture
+- The recorder is attached to pages only while a recording runs (no content script on everyday browsing)
+- Screenshots are blocked while a card or password field is focused inside an iframe too
+- Tokens are stripped from the session's start URL; masked values no longer reveal their length
+- The uninstall page link (a dead Google Forms URL) is removed
+
+**Reliability**
+- Settings no longer reset to defaults after the extension's background worker restarts
+- A full storage pauses the recording and says so, instead of silently dropping steps
+- A failed screenshot no longer hides the floating panel; exports can be cancelled at any point
+- Faster long sessions: no per-step re-compression, screenshots stored at up to 1920px
+- Buttons and links are named by their visible text; labels keep the page's own casing
+
 **Code**
 - Restores the v1.1.6 refactor (storage, selector and redaction performance work; Logger throughout)
   that the v1.1.7 store-package sync had reverted
+- jsPDF 4.2.1 (from 2.5.1); vendored libraries ship byte-identical to their pinned hashes
+- GitHub Actions CI runs unit tests, the build and the end-to-end suite
 
 ### v1.1.7
 The version published to the Chrome Web Store before 1.1.8.

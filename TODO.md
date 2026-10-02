@@ -14,14 +14,7 @@ When you pick something up, put its `T-` id in the commit message. When it's don
 
 ## P1 — Fix before the next release
 
-### T-12 · Chrome Web Store assets for 1.1.8
-Put in `release/store-assets/` (the README and developer guide already point there):
-- store icon: 128×128 PNG with ~16px transparent padding (`icon128.png` fills the whole square);
-- up to five 1280×800 screenshots with realistic demo data (recording with the floating panel,
-  popup, review page, export options, dark theme);
-- small promo tile 440×280 (and optionally a 1400×560 marquee);
-- listing text: summary (≤132 characters), description, a justification for each permission —
-  `webRequest` especially — matching `PRIVACY_POLICY.md`.
+_Nothing open._
 
 ---
 

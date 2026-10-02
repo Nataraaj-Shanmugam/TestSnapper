@@ -144,9 +144,17 @@ describe('FieldNameResolver._cleanFieldName', () => {
     expect(resolver._cleanFieldName('First   Name')).toBe('First Name');
   });
 
-  it('title-cases each word', () => {
+  it('title-cases identifiers and shouted labels', () => {
     expect(resolver._cleanFieldName('FIRST NAME')).toBe('First Name');
-    expect(resolver._cleanFieldName('first name')).toBe('First Name');
+    expect(resolver._cleanFieldName('first_name')).toBe('First Name');
+    expect(resolver._cleanFieldName('workEmail')).toBe('Work Email');
+  });
+
+  it('keeps the casing of a label written as words, capitalising the first letter', () => {
+    expect(resolver._cleanFieldName('first name')).toBe('First name');
+    expect(resolver._cleanFieldName('I agree to the terms of sale')).toBe('I agree to the terms of sale');
+    expect(resolver._cleanFieldName('Full Name')).toBe('Full Name');
+    expect(resolver._cleanFieldName('enter your ssn')).toBe('Enter your SSN');
   });
 
   it('handles mixed camelCase with underscores', () => {
@@ -200,7 +208,7 @@ describe('FieldNameResolver.resolve — placeholder (Strategy 3)', () => {
     const input = document.createElement('input');
     input.placeholder = 'Enter your email';
     document.body.appendChild(input);
-    expect(resolver.resolve(input)).toBe('Enter Your Email');
+    expect(resolver.resolve(input)).toBe('Enter your email');
   });
 
   it('does not return placeholder when aria-label is present (aria wins)', () => {
@@ -350,5 +358,20 @@ describe('FieldNameResolver.clearCache', () => {
   it('does not throw when called on a fresh instance', () => {
     const resolver = new FieldNameResolver();
     expect(() => resolver.clearCache()).not.toThrow();
+  });
+});
+
+describe('FieldNameResolver.resolve — buttons are named like assistive tech names them (T-46)', () => {
+  it('uses the button text, not a nearby form label', () => {
+    document.body.innerHTML = `<form><label><input type="checkbox"> I agree to the terms</label>
+      <button type="submit" id="continue">Continue to payment</button></form>`;
+    const resolver = new FieldNameResolver();
+    expect(resolver.resolve(document.getElementById('continue'))).toBe('Continue to payment');
+  });
+
+  it('prefers aria-label over the text', () => {
+    document.body.innerHTML = '<button aria-label="Close dialog">×</button>';
+    const resolver = new FieldNameResolver();
+    expect(resolver.resolve(document.querySelector('button'))).toBe('Close dialog');
   });
 });

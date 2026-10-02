@@ -2064,3 +2064,11 @@ td.table-editable:focus {
 .add-between:focus-within {
     opacity: 1;
 }
+
+/* Table view hides the card list with the `hidden` attribute, but the
+   container's own `display` beat the browser's [hidden] rule, so opening the
+   page in table view left "Loading session…" on screen above the table. */
+.steps-container[hidden],
+.table-container[hidden] {
+    display: none;
+}

@@ -341,7 +341,7 @@ test('T-25: clicks dispatched by page script are not recorded', async () => {
     }
   );
   const clicks = steps.filter((s) => s.action === 'click').map((s) => s.fieldName);
-  expect(clicks).toEqual(['Real Button']);
+  expect(clicks).toEqual(['Real button']);
 });
 
 test('T-22: typing a field name does not reach the page\'s keyboard shortcuts', async () => {

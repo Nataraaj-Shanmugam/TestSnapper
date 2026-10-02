@@ -102,13 +102,24 @@ var FieldNameResolver = (function () {
       this._fromFrameContext
     ];
 
-    // T-46: for a button or link, the text on it is what a reader of the
-    // exported document will look for — <button id="done">Finish</button>
-    // was recorded as "Done". Try the visible text before name/id there.
+    // T-46: a button or link is named the way assistive tech names it —
+    // aria-label, then its own text — and that is what a reader of the
+    // exported document will look for. Form-group and name/id strategies came
+    // first, so <button id="done">Finish</button> was recorded as "Done" and a
+    // "Continue to payment" button was named after the checkbox label beside it.
     var tag = element.tagName ? element.tagName.toLowerCase() : '';
     if (tag === 'button' || tag === 'a') {
-      strategies.splice(strategies.indexOf(this._fromButtonContext), 1);
-      strategies.splice(strategies.indexOf(this._fromMeaningfulAttributes), 0, this._fromButtonContext);
+      strategies = [
+        this._fromAriaAttributes,
+        this._fromButtonContext,
+        this._fromExplicitLabel,
+        this._fromElementText,
+        this._fromMeaningfulAttributes,
+        this._fromFormGroup,
+        this._fromProximityText,
+        this._fromShadowDOMLabels,
+        this._fromFrameContext
+      ];
     }
 
     for (var i = 0; i < strategies.length; i++) {
@@ -549,6 +560,18 @@ var FieldNameResolver = (function () {
       'BSB', 'NIF', 'API', 'OTP', 'IP', 'PAN', 'UPI', 'IFSC', 'SWIFT', 'BIC'
     ];
     var isAllCapsInput = cleaned === cleaned.toUpperCase();
+
+    // Text the page author wrote as words ("I agree to the terms of sale",
+    // "Email address") keeps its own casing — Title Casing every word turned
+    // labels into "I Agree To The Terms Of Sale". Identifiers (workEmail,
+    // first_name) and shouted labels (FIRST NAME) are still Title Cased.
+    var authoredAsWords = /\s/.test(String(text).trim()) && !isAllCapsInput;
+    if (authoredAsWords) {
+      var words = cleaned.split(' ').map(function (word) {
+        return KNOWN_ACRONYMS.indexOf(word.toUpperCase()) !== -1 ? word.toUpperCase() : word;
+      }).join(' ');
+      return words.charAt(0).toUpperCase() + words.slice(1);
+    }
 
     return cleaned
       .split(' ')
