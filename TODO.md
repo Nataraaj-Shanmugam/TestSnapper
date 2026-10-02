@@ -14,38 +14,11 @@ When you pick something up, put its `T-` id in the commit message. When it's don
 
 ## P1 — Fix before the next release
 
-### T-01 · Uninstall opens a Google Forms link that probably doesn't exist `[CONS-78]`
-`background.js` → `chrome.runtime.setUninstallURL('https://forms.gle/testsnapper-feedback')`.
-It isn't a real short link format, so uninstalling likely opens a 404, and the privacy policy says
-the extension makes no network requests.
-**Fix:** remove the call, or point it at a real page on the project site and mention it in
-`PRIVACY_POLICY.md`.
-
-### T-02 · The session's start URL keeps tokens and is exported `[CONS-32]`
-`background.js` → `createSession()` stores `env.url: tabInfo.url` raw, and
-`export-service.js` → `_formatSessionData()` exports it as `environment` in JSON. Every step URL goes
-through `sanitizeUrl`; the start URL doesn't.
-**Fix:** `sanitizeUrl(tabInfo.url)` in `createSession`, and sanitise `env.url` in `exportAllData` for
-sessions already stored.
-
-### T-03 · The "sensitive field focused" screenshot guard is answered by the wrong frame `[CONS-37]`
-`background.js` → `captureScreenshot()` asks `isSensitiveFieldActive` with `chrome.tabs.sendMessage`,
-which goes to every frame; the first reply wins. On a page with an embedded payment iframe the top
-frame answers "not sensitive" (its `activeElement` is the `<iframe>`), so the card form is captured.
-**Fix:** in `content.js`, reply only from the frame where `document.hasFocus()` is true (other frames
-`return false` without responding); treat "no reply" as not sensitive.
-
 ### T-04 · When storage fills up, steps are dropped while the UI still says Recording `[CONS-02]`
 `storage.addStep()` throws `StorageQuotaExceeded`; `background.addStep` returns `{ success: false }`;
 `content.js` → `sendStepToBackground()` only handles `No active session` and `Wrong tab`, so it logs
 and carries on.
 **Fix:** on a quota error, pause the recording, show a toast in the page and a banner in the popup.
-
-### T-05 · A failed screenshot leaves the floating panel hidden for the rest of the recording `[CONS-03]`
-`background.js` → `captureScreenshot()` sends `beforeScreenshot` (hides TestSnapper's UI), but
-`afterScreenshot` is sent only after `captureVisibleTab` succeeds. If capture throws (rate limit,
-tab closed, protected page) the panel — and its Stop button — never comes back.
-**Fix:** send `afterScreenshot` in a `finally`.
 
 ### T-06 · The field-name prompt opens inside iframes `[CONS-04]`
 `content.js` → `processStepWithManualEntry()` → `showManualEntryModalInternal()` runs in whichever
@@ -60,11 +33,6 @@ when nothing is being recorded. Each message starts the MV3 worker, so it stays 
 browsing.
 **Fix:** read `activeRecording` from `chrome.storage.local` first (content scripts can) and only
 message the background when a recording exists.
-
-### T-08 · Popup export progress never moves `[CONS-23]`
-`popup.js` → `handleExport` passes `(pct) => { if (typeof pct === 'number') … }`, but
-`ExportService` always reports `{ percent, status }`. The popup shows no progress for any export.
-**Fix:** read `progress.percent` / `progress.status`, as the review page does.
 
 ### T-09 · PDF export can't be cancelled and shows no progress `[CONS-48]`
 `export-service.js` → `_exportPDF(exportData, sessionId)` takes no progress callback and never calls

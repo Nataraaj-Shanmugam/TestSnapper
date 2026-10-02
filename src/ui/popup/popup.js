@@ -803,11 +803,14 @@ async function handleExport() {
   showExportProgress("Exporting...");
 
   try {
-    const result = await exportService.exportSession(sessionId, format, (pct) => {
-      // Progress callback: update the status message with percentage if provided
-      if (typeof pct === 'number') {
-        showExportProgress(`Exporting... ${Math.round(pct * 100)}%`);
-      }
+    // T-08: ExportService reports { percent: 0–100, status }. This callback
+    // expected a bare 0–1 number, so the check never matched and the popup sat
+    // on "Exporting..." for the whole export.
+    const result = await exportService.exportSession(sessionId, format, (progress) => {
+      const percent = Math.round(progress?.percent ?? 0);
+      showExportProgress(progress?.status
+        ? `Exporting... ${percent}% — ${progress.status}`
+        : `Exporting... ${percent}%`);
     });
 
     let downloadUrl;

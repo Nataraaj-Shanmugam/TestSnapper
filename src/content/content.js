@@ -1787,6 +1787,23 @@ function removeRecordingIndicator() {
 if (!window.__testSnapperListenerBound) {
   window.__testSnapperListenerBound = true;
 
+/**
+ * T-03: this frame's focus state, for the background's screenshot guard.
+ * The background reads it from EVERY frame at once (scripting.executeScript
+ * with allFrames, which runs in this same isolated world) instead of messaging
+ * the tab: a tab message is answered by whichever frame replies first, which
+ * was usually the top frame — whose activeElement is the <iframe> holding the
+ * card form, so "not sensitive" won and the payment form was photographed.
+ * @returns {{ sensitive: boolean, focused: boolean }}
+ */
+var testSnapperFocusState = function() {
+  var el = document.activeElement;
+  return {
+    sensitive: !!(el && redactor && redactor.shouldIgnoreField(el)),
+    focused: document.hasFocus()
+  };
+};
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   window.Logger?.debug('Content script received message:', message.action);
 
@@ -1845,12 +1862,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return true; // keep the channel open for the async response
 
     // Background queries before auto-capturing to skip sensitive pages
-    case 'isSensitiveFieldActive': {
-      var activeEl = document.activeElement;
-      var isSensitive = !!(activeEl && redactor && redactor.shouldIgnoreField(activeEl));
-      sendResponse({ sensitive: isSensitive });
+    case 'isSensitiveFieldActive':
+      sendResponse({ sensitive: testSnapperFocusState().sensitive });
       break;
-    }
 
     case 'beforeScreenshot': {
       // P1-3 belt-and-braces: if a snapshot is already outstanding, do not take

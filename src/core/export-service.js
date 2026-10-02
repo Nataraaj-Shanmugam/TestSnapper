@@ -34,7 +34,7 @@
 
 import { ImageProcessor } from './image-processor.js';
 import { Logger } from './logger.js';
-import { sanitizeUrl } from './privacy-utils.js';
+import { sanitizeUrl, sanitizeSessionEnv } from './privacy-utils.js';
 
 export class ExportService {
   constructor(storage) {
@@ -261,7 +261,7 @@ export class ExportService {
       author: session.author || '',
       startTime: session.startTime || session.createdAt,
       endTime: session.endTime || '',
-      environment: session.env,
+      environment: sanitizeSessionEnv(session).env, // T-02: also covers sessions stored before the fix
       stepCount
     };
   }

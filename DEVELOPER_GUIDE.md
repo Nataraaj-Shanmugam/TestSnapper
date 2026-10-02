@@ -87,9 +87,11 @@ For each event the content script:
 
 ### Screenshots
 `captureScreenshot(tabId, isManual, trigger)` in the worker: rate-limited to one per second unless
-manual; skipped when the content script reports a sensitive field is focused
-(`isSensitiveFieldActive`); hides TestSnapper's own UI (`beforeScreenshot` / `afterScreenshot`);
-calls `chrome.tabs.captureVisibleTab` in the chosen format; stores a `screenshot` step plus an asset.
+manual; skipped when a sensitive field is focused in any frame (`isSensitiveFieldFocused` reads
+`testSnapperFocusState()` from every frame with `chrome.scripting.executeScript({ allFrames })` —
+the frame that has focus decides, so card forms in iframes count); hides TestSnapper's own UI with
+`beforeScreenshot` and always restores it with `afterScreenshot`, even when the capture fails; calls
+`chrome.tabs.captureVisibleTab` in the chosen format; stores a `screenshot` step plus an asset.
 
 ### Stop
 `stopRecording` first asks the tab to `flushPendingInputs` (bounded to 1.5s) so text typed inside the

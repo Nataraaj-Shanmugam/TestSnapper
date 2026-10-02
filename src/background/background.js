@@ -296,8 +296,12 @@ const CONTENT_SCRIPT_FILES = [
 ];
 
 chrome.runtime.onInstalled.addListener((details) => {
-  // Opens a voluntary feedback form on uninstall — no data is sent automatically.
-  chrome.runtime.setUninstallURL('https://forms.gle/testsnapper-feedback');
+  // T-01: earlier versions pointed this at forms.gle/testsnapper-feedback, a
+  // short link that was never provisioned, so uninstalling opened a dead page
+  // — and the privacy policy says the extension contacts no server. Chrome
+  // keeps an uninstall URL across updates, so it has to be cleared explicitly;
+  // removing the call would leave existing installs with the old link.
+  chrome.runtime.setUninstallURL('');
 
   if (details.reason === 'install') {
     Logger.info('✅ TestSnapper installed successfully');
@@ -568,7 +572,7 @@ async function createSession(tabInfo) {
     startTime: new Date().toISOString(),
     author: '',
     env: {
-      url: tabInfo.url,
+      url: sanitizeUrl(tabInfo.url), // T-02: the start URL skipped the SEC-1 sanitiser
       title: tabInfo.title,
       ua: navigator.userAgent,
       viewport: {
@@ -642,17 +646,12 @@ async function captureScreenshot(tabId, isManual = true, forceAnyTab = false, tr
   // the plaintext value on-screen just as unredacted as an auto one. Manual
   // captures still get a clear toast explaining the skip, since silently
   // doing nothing to an explicit user action reads as broken.
-  try {
-    const sensitiveCheck = await chrome.tabs.sendMessage(tabId, { action: 'isSensitiveFieldActive' });
-    if (sensitiveCheck?.sensitive) {
-      Logger.debug(`🔒 ${isManual ? 'Manual' : 'Auto'}-screenshot suppressed — sensitive field is active`);
-      if (isManual) {
-        chrome.tabs.sendMessage(tabId, { action: 'screenshotBlockedSensitive' }).catch(() => {});
-      }
-      return { success: false, error: 'Sensitive field active' };
+  if (await isSensitiveFieldFocused(tabId)) {
+    Logger.debug(`🔒 ${isManual ? 'Manual' : 'Auto'}-screenshot suppressed — sensitive field is active`);
+    if (isManual) {
+      chrome.tabs.sendMessage(tabId, { action: 'screenshotBlockedSensitive' }).catch(() => {});
     }
-  } catch (_) {
-    // Content script not yet ready; allow capture to proceed
+    return { success: false, error: 'Sensitive field active' };
   }
 
   try {
@@ -674,22 +673,32 @@ async function captureScreenshot(tabId, isManual = true, forceAnyTab = false, tr
     }
 
     await chrome.tabs.sendMessage(tabId, { action: 'beforeScreenshot' }).catch(() => { });
-    await new Promise(resolve => setTimeout(resolve, 150));
 
-    const settings = await settingsManager.get();
+    // T-05: beforeScreenshot hides the floating panel. afterScreenshot used to
+    // be sent only after a successful capture, so any failure in between
+    // (Chrome's captures-per-second limit, the tab closing, a protected page)
+    // left the panel — and its Stop button — hidden for the rest of the
+    // recording. Always restore it.
+    let settings;
+    let dataUrl;
+    try {
+      await new Promise(resolve => setTimeout(resolve, 150));
 
-    // Smart capture: PNG (lossless) by default, JPEG-high as user option
-    let captureOptions;
-    if (settings.screenshotFormat === 'jpeg-high') {
-      const quality = Math.round((settings.imageQuality || 0.92) * 100);
-      captureOptions = { format: 'jpeg', quality: quality };
-    } else {
-      captureOptions = { format: 'png' };
+      settings = await settingsManager.get();
+
+      // Smart capture: PNG (lossless) by default, JPEG-high as user option
+      let captureOptions;
+      if (settings.screenshotFormat === 'jpeg-high') {
+        const quality = Math.round((settings.imageQuality || 0.92) * 100);
+        captureOptions = { format: 'jpeg', quality: quality };
+      } else {
+        captureOptions = { format: 'png' };
+      }
+
+      dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, captureOptions);
+    } finally {
+      chrome.tabs.sendMessage(tabId, { action: 'afterScreenshot' }).catch(() => { });
     }
-
-    const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, captureOptions);
-
-    chrome.tabs.sendMessage(tabId, { action: 'afterScreenshot' }).catch(() => { });
 
     // Validate screenshot data URL format
     if (!dataUrl || !dataUrl.startsWith('data:image/')) {
@@ -1005,6 +1014,40 @@ async function flushPendingInputs(tabId) {
     // "Receiving end does not exist" / "message port closed": nothing pending.
     Logger.debug('flushPendingInputs: no pending input to commit', err?.message);
   }
+}
+
+/**
+ * T-03: is a password/payment field focused anywhere in the tab, including
+ * inside iframes (embedded card forms)?
+ *
+ * Every frame reports { sensitive, focused } via testSnapperFocusState().
+ * When the page has keyboard focus, only the focused frame chain reports
+ * `focused`, and only its innermost frame's activeElement is a real field —
+ * so that frame decides. When no frame has focus (e.g. the popup does), fall
+ * back to "any frame with a sensitive field selected": it may skip a capture
+ * that would have been safe, which is the right way to be wrong here.
+ * @param {number} tabId
+ * @returns {Promise<boolean>}
+ */
+async function isSensitiveFieldFocused(tabId) {
+  let states;
+  try {
+    const results = await chrome.scripting.executeScript({
+      target: { tabId, allFrames: true },
+      func: () => (typeof testSnapperFocusState === 'function' ? testSnapperFocusState() : null)
+    });
+    states = results.map(r => r.result).filter(Boolean);
+  } catch (err) {
+    // Page we can't script (chrome://, Web Store) — fall back to asking the tab.
+    try {
+      const reply = await chrome.tabs.sendMessage(tabId, { action: 'isSensitiveFieldActive' });
+      return !!reply?.sensitive;
+    } catch (_) {
+      return false; // no content script at all: nothing we could have masked either
+    }
+  }
+  const focused = states.filter(s => s.focused);
+  return (focused.length ? focused : states).some(s => s.sensitive);
 }
 
 async function stopRecording(tabId) {

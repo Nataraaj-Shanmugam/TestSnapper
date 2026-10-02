@@ -25,7 +25,7 @@ import { FileSync } from './file-sync.js';
 import { StorageManager } from './storage.js';
 import { getPendingFlush, addPendingFlush, removePendingFlush } from './flush-utils.js';
 import { Logger } from './logger.js';
-import { sanitizeUrl } from './privacy-utils.js';
+import { sanitizeUrl, sanitizeSessionEnv } from './privacy-utils.js';
 import { normalizeLegacyIncompleteName } from './schema-migrator.js';
 
 /**
@@ -925,7 +925,7 @@ export class FSStorageManager {
       return {
         meta: { version: 2, sessionCount: allData.length },
         sessions: allData.map(data => ({
-          ...data.session,
+          ...sanitizeSessionEnv(data.session), // T-02
           steps: (data.steps || []).map(s => {
             // Strip on-disk-only fields from exported data
             const { screenshotFile, screenshot, ...stepData } = s;
@@ -944,7 +944,7 @@ export class FSStorageManager {
     for (const session of allSessions) {
       const steps = (await this._buffer.getSteps(session.sessionId)).map(sanitizeStepUrlsForExport); // SEC-1
       const assets = await this._buffer.getAllAssets(session.sessionId);
-      const payload = { ...session, steps, assets };
+      const payload = { ...sanitizeSessionEnv(session), steps, assets }; // T-02
       const serialized = JSON.stringify(payload);
       estimatedSize += serialized.length;
 

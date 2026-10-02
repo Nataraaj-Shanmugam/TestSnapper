@@ -38,7 +38,7 @@ import { QuotaMonitor } from './quota-monitor.js';
 import { SchemaMigrator } from './schema-migrator.js';
 import { OrphanCleaner } from './orphan-cleaner.js';
 import { Logger } from './logger.js';
-import { sanitizeUrl } from './privacy-utils.js';
+import { sanitizeUrl, sanitizeSessionEnv } from './privacy-utils.js';
 
 const META_KEY = 'testsnapper_meta';
 const SESSIONS_KEY = 'testsnapper_sessions';
@@ -524,7 +524,7 @@ class StorageManager {
         return out;
       });
 
-      const entry = { ...session, steps: safeSteps, assets };
+      const entry = { ...sanitizeSessionEnv(session), steps: safeSteps, assets }; // T-02
       accumulatedBytes += JSON.stringify(entry).length;
       if (accumulatedBytes > MAX_EXPORT_BYTES) {
         throw new Error(

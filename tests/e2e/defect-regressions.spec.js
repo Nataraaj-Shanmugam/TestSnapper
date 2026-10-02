@@ -184,3 +184,100 @@ test('Q-2: deliberate repeated clicks are each recorded', async () => {
   const clicks = steps.filter((s) => s.action === 'click');
   expect(clicks.length, `three click steps — got ${JSON.stringify(steps.map((s) => s.action))}`).toBe(3);
 });
+
+test('T-03: a focused card field inside a payment iframe blocks the screenshot', async () => {
+  const PAY_ORIGIN = 'http://pay.testsnapper-e2e.test';
+  await context.route(`${PAY_ORIGIN}/frame`, (route) => route.fulfill({
+    status: 200, contentType: 'text/html',
+    body: '<html><body><label for="cc">Card number</label><input id="cc" autocomplete="cc-number"></body></html>',
+  }));
+  await context.route(`${TEST_ORIGIN}/checkout-iframe`, (route) => route.fulfill({
+    status: 200, contentType: 'text/html',
+    body: `<html><body><label for="note">Order note</label><input id="note">
+           <iframe id="pay" src="${PAY_ORIGIN}/frame" width="400" height="120"></iframe></body></html>`,
+  }));
+
+  const target = await context.newPage();
+  await target.goto(`${TEST_ORIGIN}/checkout-iframe`);
+  await target.waitForLoadState();
+  await target.waitForTimeout(600);
+
+  const ctl = await extensionPage();
+  const tabId = await ctl.evaluate(async (url) => {
+    const tabs = await chrome.tabs.query({});
+    return tabs.find((t) => t.url === url)?.id ?? null;
+  }, `${TEST_ORIGIN}/checkout-iframe`);
+  const started = await send(ctl, {
+    action: 'startRecording', tabId,
+    tabInfo: { url: `${TEST_ORIGIN}/checkout-iframe`, title: 'checkout', width: 1280, height: 800, tabId },
+  });
+  expect(started?.success, `startRecording failed: ${started?.error}`).toBe(true);
+
+  try {
+    await target.bringToFront();
+    await target.frameLocator('#pay').locator('#cc').click();
+    const blocked = await send(ctl, { action: 'captureScreenshot', tabId });
+    expect(blocked?.success, 'screenshot must be skipped while the card field is focused').toBe(false);
+    expect(blocked?.error).toBe('Sensitive field active');
+
+    // And the guard must not over-block: with an ordinary field focused the
+    // capture goes ahead. (The old first-reply check was a race between frames,
+    // so this test guards the new rule rather than reproducing the old failure.)
+    await target.bringToFront();
+    await target.locator('#note').click();
+    const allowed = await send(ctl, { action: 'captureScreenshot', tabId });
+    expect(allowed?.success, `capture should succeed with a plain field focused: ${allowed?.error}`).toBe(true);
+  } finally {
+    const reviewOpened = context.waitForEvent('page', { timeout: 8_000 }).catch(() => null);
+    await send(ctl, { action: 'stopRecording', tabId });
+    (await reviewOpened)?.close().catch(() => {});
+    await ctl.close().catch(() => {});
+    await target.close().catch(() => {});
+  }
+});
+
+test('T-05: a failed screenshot does not leave the floating panel hidden', async () => {
+  await context.route(`${TEST_ORIGIN}/burst`, (route) => route.fulfill({
+    status: 200, contentType: 'text/html', body: '<html><body><h1>Burst</h1></body></html>',
+  }));
+  const target = await context.newPage();
+  await target.goto(`${TEST_ORIGIN}/burst`);
+  await target.waitForLoadState();
+  await target.waitForTimeout(400);
+
+  const ctl = await extensionPage();
+  const tabId = await ctl.evaluate(async (url) => {
+    const tabs = await chrome.tabs.query({});
+    return tabs.find((t) => t.url === url)?.id ?? null;
+  }, `${TEST_ORIGIN}/burst`);
+  const started = await send(ctl, {
+    action: 'startRecording', tabId,
+    tabInfo: { url: `${TEST_ORIGIN}/burst`, title: 'burst', width: 1280, height: 800, tabId },
+  });
+  expect(started?.success, `startRecording failed: ${started?.error}`).toBe(true);
+
+  try {
+    await target.bringToFront();
+    await target.waitForSelector('#testsnapper-control-panel-container', { state: 'attached' });
+
+    // Manual captures skip TestSnapper's own rate limit, so back-to-back ones
+    // run into Chrome's limit of two captureVisibleTab calls per second and the
+    // later ones throw. Sequential on purpose: the LAST capture has to be the
+    // failing one, or a later success restores the panel and hides the bug.
+    const results = [];
+    for (let i = 0; i < 4; i++) results.push(await send(ctl, { action: 'captureScreenshot', tabId }));
+    expect(results[results.length - 1]?.success,
+      `the last capture should hit Chrome's quota — got ${JSON.stringify(results.map((r) => r?.success))}`).toBe(false);
+
+    await target.waitForTimeout(800);
+    const display = await target.evaluate(() =>
+      document.getElementById('testsnapper-control-panel-container')?.style.display);
+    expect(display, 'panel must be visible again after the failed captures').not.toBe('none');
+  } finally {
+    const reviewOpened = context.waitForEvent('page', { timeout: 8_000 }).catch(() => null);
+    await send(ctl, { action: 'stopRecording', tabId });
+    (await reviewOpened)?.close().catch(() => {});
+    await ctl.close().catch(() => {});
+    await target.close().catch(() => {});
+  }
+});
