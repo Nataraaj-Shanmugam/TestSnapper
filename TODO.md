@@ -14,36 +14,6 @@ When you pick something up, put its `T-` id in the commit message. When it's don
 
 ## P1 — Fix before the next release
 
-### T-04 · When storage fills up, steps are dropped while the UI still says Recording `[CONS-02]`
-`storage.addStep()` throws `StorageQuotaExceeded`; `background.addStep` returns `{ success: false }`;
-`content.js` → `sendStepToBackground()` only handles `No active session` and `Wrong tab`, so it logs
-and carries on.
-**Fix:** on a quota error, pause the recording, show a toast in the page and a banner in the popup.
-
-### T-06 · The field-name prompt opens inside iframes `[CONS-04]`
-`content.js` → `processStepWithManualEntry()` → `showManualEntryModalInternal()` runs in whichever
-frame the event came from. In a small embed the full-screen overlay covers only the iframe, often off
-screen, while the top-frame panel keeps saying Recording.
-**Fix:** in sub-frames, skip the prompt and record the step as "Unnamed field" with `needsName: true`
-(the review page already handles that), or relay the prompt to frame 0 through the background.
-
-### T-07 · Every page load, in every frame, wakes the service worker `[CONS-55]`
-`content.js` (end of file) sends `getState` unconditionally on load — now from sub-frames too — even
-when nothing is being recorded. Each message starts the MV3 worker, so it stays resident for normal
-browsing.
-**Fix:** read `activeRecording` from `chrome.storage.local` first (content scripts can) and only
-message the background when a recording exists.
-
-### T-09 · PDF export can't be cancelled and shows no progress `[CONS-48]`
-`export-service.js` → `_exportPDF(exportData, sessionId)` takes no progress callback and never calls
-`_isCancelled()`. The DOCX builders check both. Pressing Cancel during a PDF export does nothing until
-the file is finished.
-**Fix:** pass `progressCallback` through and check cancellation per step, like `_exportDOCX`.
-
-### T-10 · `package-lock.json` is gitignored `[CONS-13]`
-`.gitignore` excludes it, so builds of the published package aren't reproducible.
-**Fix:** remove it from `.gitignore` and commit it.
-
 ### T-11 · Release paperwork is out of date
 - `RELEASE_GUIDE.md` still describes 1.1.3 and html2pdf; `release/RELEASE_GUIDE.md` is an identical
   copy — keep one.
@@ -66,21 +36,6 @@ Put in `release/store-assets/` (the README and developer guide already point the
 ## P2 — Should fix
 
 ### Storage and performance
-- **T-13 · Each step re-compresses the whole session and measures the whole store**
-  `[CONS-05, CONS-57]` — `storage.addStep()` calls `_checkQuota()` (a `getBytesInUse` over everything)
-  and `_writeSteps()` gzips the full steps array on every step: O(n²) work per session. Cache the
-  quota result for a few seconds; keep steps in memory while recording and flush every few seconds
-  and on stop/suspend.
-- **T-14 · Weekly orphan sweep loads the entire store** `[CONS-06]` — `orphan-cleaner.js` calls
-  `chrome.storage.local.get(null)`, pulling every screenshot into the worker. Work from the session
-  and asset indexes instead.
-- **T-15 · Screenshots are stored exactly as captured** `[CONS-07]` — full-resolution PNG data URLs
-  go straight into storage; nothing downsizes them before export. Consider downscaling above ~1920px
-  at capture, or storing JPEG when PNG gives no benefit.
-- **T-16 · Review page loads every screenshot at once and rebuilds every card on reorder**
-  `[CONS-35, CONS-60]` — `buildAssetCache()` resolves all assets on load; `resequenceAndPersist()`
-  ends in a full `renderSteps()`. Lazy-load images (`loading="lazy"` or an IntersectionObserver) and
-  move the one card instead of re-rendering the list.
 
 ### Permissions and packaging
 - **T-17 · Permissions for features that are off by default** `[P2-10, CONS-38, SEC-8]` —
@@ -95,11 +50,6 @@ Put in `release/store-assets/` (the README and developer guide already point the
   `clean: false`, so stale files survive in `dist/`; Terser minifies the copied `libs/*.min.js`, so the
   shipped bytes aren't the SHA-verified ones (it also generates the `.LICENSE.txt` files). Set
   `clean: true` and exclude `libs/` from minification (keeping the licence notices in `libs/`).
-- **T-20 · Test coverage can't be measured** `[CONS-09]` — `npm run test:coverage` fails:
-  *"vitest/node does not provide an export named BaseCoverageProvider"* (coverage plugin and Vitest
-  versions don't match). Once it runs, the known gaps are `background.js`, `content.js` and the
-  review page, DOCX/PDF output, mid-export cancellation, and redaction end to end into a stored step
-  `[CONS-10–12, 39, 43, 66]`.
 
 ### On-page UI (floating panel and field-name prompt)
 - **T-21 · Prompt text and buttons fail contrast** `[CONS-31]` — help text and Skip are `#868e96` on

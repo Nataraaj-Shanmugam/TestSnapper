@@ -8,6 +8,7 @@
 import { StorageManager } from '../core/storage.js';
 import { ExportService } from '../core/export-service.js';
 import { Utils } from '../core/utils.js';
+import { ImageProcessor } from '../core/image-processor.js';
 import { addPendingFlush, removePendingFlush, getPendingFlush } from '../core/flush-utils.js';
 import { Logger } from '../core/logger.js';
 import { _isConsecutiveDuplicate, shouldRecordRequest } from '../core/recorder-utils.js';
@@ -430,6 +431,7 @@ const recoveryReady = (async () => {
         stateManager.session = activeRecording.session;
         stateManager.session.tabId = recordingTab.id; // Update tab ID
         stateManager.stepSequence = activeRecording.stepSequence;
+        storage.markLive(session.sessionId); // T-13
 
         // Restore badge
         if (activeRecording.state === 'recording') {
@@ -741,12 +743,17 @@ async function captureScreenshot(tabId, isManual = true, forceAnyTab = false, tr
 
     await storage.addStep(step);
 
+    // T-15: no export uses more than 1920px, so don't store more than that.
+    const storedDataUrl = await ImageProcessor.downscaleForStorage(dataUrl, {
+      quality: settings.imageQuality || 0.92
+    });
+
     await storage.addAsset({
       id: Utils.generateUUID(),
       sessionId: stateManager.session.sessionId,
       stepId: step.id,
       type: 'screenshot',
-      dataUrl: dataUrl,
+      dataUrl: storedDataUrl,
       createdAt: new Date().toISOString()
     });
 
@@ -756,8 +763,36 @@ async function captureScreenshot(tabId, isManual = true, forceAnyTab = false, tr
     return { success: true, stepId: step.id };
   } catch (error) {
     Logger.error('❌ Screenshot capture failed:', error);
+    if (isStorageFull(error)) return await handleStorageFull();
     return { success: false, error: error.message };
   }
+}
+
+/**
+ * T-04: true for the error StorageManager throws once the store is past the
+ * critical quota threshold (QuotaMonitor names it StorageQuotaExceeded), and
+ * for Chrome's own quota error should a write get that far.
+ * @param {Error} error
+ * @returns {boolean}
+ */
+function isStorageFull(error) {
+  return error?.name === 'StorageQuotaExceeded' || /QUOTA_BYTES|quota exceeded/i.test(error?.message || '');
+}
+
+/**
+ * T-04: storage is full, so nothing more can be saved. Every step used to be
+ * dropped with only a log line while the panel and popup kept saying
+ * Recording. Pause instead, and tell the page and the popup why.
+ * @returns {Promise<{success: false, error: string, code: string}>}
+ */
+async function handleStorageFull() {
+  const tabId = stateManager.session?.tabId;
+  if (tabId && stateManager.isRecording()) {
+    await pauseRecording(tabId);
+    chrome.tabs.sendMessage(tabId, { action: 'storageFull' }).catch(() => {});
+  }
+  chrome.runtime.sendMessage({ action: 'storageFull' }).catch(() => {});
+  return { success: false, error: 'Storage full', code: 'STORAGE_FULL' };
 }
 
 // ==================== API Call Capture (webRequest) ====================
@@ -893,6 +928,7 @@ async function startRecording(tabId, tabInfo) {
 
     session = await createSession(tabInfo);
     stateManager.startRecording(session);
+    storage.markLive(session.sessionId); // T-13
     await persistActiveRecording();
 
     await BadgeManager.setRecording(tabId);
@@ -1071,6 +1107,13 @@ async function stopRecording(tabId) {
     const endingSession = stateManager.session;
     const sessionId = stateManager.stopRecording();
 
+    // T-13: steps were stored uncompressed while recording; compress them now.
+    try {
+      await storage.finalizeSession(sessionId);
+    } catch (err) {
+      Logger.warn('Failed to compress session steps (kept uncompressed):', err);
+    }
+
     if (endingSession) {
       endingSession.endTime = new Date().toISOString();
       try {
@@ -1219,6 +1262,7 @@ async function addStep(stepData, senderTabId) {
     return { success: true, step };
   } catch (error) {
     Logger.error('Failed to add step:', error);
+    if (isStorageFull(error)) return await handleStorageFull();
     return { success: false, error: error.message };
   }
 }

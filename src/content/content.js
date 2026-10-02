@@ -631,6 +631,17 @@ async function processStepWithManualEntry(element, action, stepData) {
   let fieldName = stepData.fieldName;
 
   if (!fieldName || fieldName === 'Unknown Field' || fieldName.trim() === '') {
+    // T-06: the prompt is a full-viewport overlay appended to THIS frame. In
+    // an embedded iframe (payment widget, CRM pane) that blacked out the
+    // iframe — often off screen — while the top-frame panel kept reading
+    // Recording. Keep the step and let the review page ask for the name.
+    if (window !== window.top) {
+      window.Logger?.debug('⏭️ Field name not detected in a sub-frame — keeping step as "Unnamed field"');
+      stepData.fieldName = 'Unnamed field';
+      stepData.needsName = true;
+      return stepData;
+    }
+
     window.Logger?.debug('⚠️ Field name not detected, requesting manual entry...');
 
     isModalOpen = true;
@@ -1907,6 +1918,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse({ success: true });
       break;
 
+    case 'storageFull':
+      // T-04: the background has already paused the recording.
+      showToastNotification('TestSnapper storage is full — recording paused. Export or delete old sessions, then resume.', 'error');
+      sendResponse({ success: true });
+      break;
+
     // Cross-frame label resolution: an iframe's FieldNameResolver asks the
     // background, which relays here (frame 0). Find the <iframe> whose src
     // matches and return a human label for it. Previously unhandled — the
@@ -1957,7 +1974,14 @@ window.Logger?.info('TestSnapper content script loaded');
 // Sub-frames now restore too. _finishStartRecording keeps its own top-frame
 // gate, so they attach capture listeners and nothing else: no panel, no
 // heartbeat, no navigation polling, no auto-screenshot interval.
-{
+// T-07: this used to message the background unconditionally. A message is
+// what starts a stopped MV3 service worker, so every page load in every frame
+// kept the worker alive for people who weren't recording anything. The worker
+// keeps `activeRecording` in storage exactly while a recording is live, and
+// content scripts can read storage without waking it — so check that first.
+chrome.storage.local.get('activeRecording').then(function(stored) {
+  if (!stored || !stored.activeRecording) return;
+
   chrome.runtime.sendMessage({ action: 'getState' }, function(response) {
     if (chrome.runtime.lastError) {
       window.Logger?.debug('Background connection error:', chrome.runtime.lastError);
@@ -1979,4 +2003,6 @@ window.Logger?.info('TestSnapper content script loaded');
       window.Logger?.debug('No active session state to restore');
     }
   });
-}
+}).catch(function(err) {
+  window.Logger?.debug('Could not read recording state:', err);
+});

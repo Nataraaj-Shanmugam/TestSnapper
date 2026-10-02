@@ -162,7 +162,7 @@ export class ExportService {
           return await this._exportDOCX(exportData, sessionId, notify);
 
         case 'pdf':
-          notify({ percent: 90, status: 'Preparing PDF export...' });
+          notify({ percent: 30, status: 'Building PDF...' });
           return await this._exportPDF(exportData, sessionId, notify);
 
         case 'markdown':
@@ -978,7 +978,7 @@ export class ExportService {
    *
    * SEC-003: sanitizes step URLs.
    */
-  async _exportPDF(exportData, sessionId) {
+  async _exportPDF(exportData, sessionId, progressCallback) {
     const { session, steps } = exportData;
 
     // Load local jsPDF, NOT CDN
@@ -1039,10 +1039,22 @@ export class ExportService {
     }
     screenshotAssets.length = 0;
 
+    // T-09: the dispatcher passed a progress callback this method never
+    // accepted, and the loop never checked for cancellation — the PDF export
+    // sat on one percentage and ignored Cancel until the file was finished.
+    const notify = typeof progressCallback === 'function' ? progressCallback : () => {};
     let stepNumber = 0;
     for (const step of steps) {
+      if (this._isCancelled(session.id)) {
+        this._clearCancellation(session.id);
+        throw new Error('Export cancelled by user');
+      }
       const isScreenshot = step.action === 'screenshot';
       stepNumber++;
+      notify({
+        percent: 30 + Math.round((stepNumber / steps.length) * 60),
+        status: `Building PDF — step ${stepNumber} of ${steps.length}`
+      });
 
       if (yPosition > pageHeight - 30) {
         doc.addPage();

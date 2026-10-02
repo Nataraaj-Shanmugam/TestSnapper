@@ -74,6 +74,35 @@ class StorageManager {
 
     // In-memory steps cache: Map<sessionId, steps[]>
     this._stepsCache = new Map();
+
+    // T-13: sessions being recorded right now. Their steps are written
+    // uncompressed — gzipping the WHOLE array on every captured step made a
+    // session O(n²) — and compressed once by finalizeSession() at Stop.
+    // _readSteps accepts both forms, so nothing else changes.
+    this._liveSessions = new Set();
+  }
+
+  /**
+   * T-13: mark a session as being recorded, so step writes skip compression.
+   * @param {string} sessionId
+   */
+  markLive(sessionId) {
+    if (sessionId) this._liveSessions.add(sessionId);
+  }
+
+  /**
+   * T-13: recording ended — compress the session's steps once.
+   * @async
+   * @param {string} sessionId
+   * @returns {Promise<void>}
+   */
+  async finalizeSession(sessionId) {
+    if (!sessionId) return;
+    this._liveSessions.delete(sessionId);
+    return this._enqueue(async () => {
+      const steps = await this._readSteps(sessionId);
+      if (steps.length) await this._writeSteps(sessionId, steps);
+    });
   }
 
   // ════════════════════════════════════════════════════════════════
@@ -206,8 +235,8 @@ class StorageManager {
    */
   async _writeSteps(sessionId, steps) {
     const key = `testsnapper_steps_${sessionId}`;
-    const compressed = await compress(steps);
-    await chrome.storage.local.set({ [key]: compressed });
+    const value = this._liveSessions.has(sessionId) ? steps : await compress(steps);
+    await chrome.storage.local.set({ [key]: value });
     // FIX: PERF-005 — keep cache in sync (size-bounded)
     this._cacheSteps(sessionId, steps);
   }

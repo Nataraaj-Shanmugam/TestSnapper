@@ -265,3 +265,23 @@ describe('StorageManager.exportAllData — size guard (fix #2)', () => {
     await expect(storage.exportAllData()).rejects.toThrow(/50MB safe limit/);
   });
 });
+
+describe('StorageManager — T-13 live sessions', () => {
+  it('stores steps uncompressed while live and compresses them once at finalize', async () => {
+    const storage = makeStorage();
+    await storage.createSession({ ...sampleSession });
+    storage.markLive(sampleSession.sessionId);
+
+    const step = { ...sampleSteps[1], id: sampleSteps[1].stepId, sessionId: sampleSession.sessionId };
+    await storage.addStep(step);
+    const key = `testsnapper_steps_${sampleSession.sessionId}`;
+    expect(Array.isArray(chromeStore.get(key))).toBe(true);
+
+    await storage.finalizeSession(sampleSession.sessionId);
+    expect(typeof chromeStore.get(key)).toBe('string');
+
+    storage._stepsCache.clear(); // force a read from the stored (compressed) form
+    const steps = await storage.getSteps(sampleSession.sessionId);
+    expect(steps.map(s => s.id)).toEqual([step.id]);
+  });
+});

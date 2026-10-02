@@ -9,6 +9,9 @@
  */
 import { Logger } from './logger.js';
 
+/** T-13: how long a below-warning quota measurement is reused. */
+const QUOTA_RECHECK_MS = 5000;
+
 export class QuotaMonitor {
   /**
    * @param {number} maxBytes  Self-imposed byte budget (default 500 MB)
@@ -19,6 +22,8 @@ export class QuotaMonitor {
     this.WARN_THRESHOLD  = 0.80; // 80% warn
     this.CRIT_THRESHOLD  = 0.95; // 95% critical
     this._listeners = []; // quota-warning listeners (registered via onQuotaWarning)
+    this._lastUsage = null;   // T-13: last below-warning measurement, reused briefly
+    this._lastCheckedAt = 0;
   }
 
   /**
@@ -61,7 +66,17 @@ export class QuotaMonitor {
    * @throws {Error} (name: 'StorageQuotaExceeded') when usage is critical
    */
   async checkQuota() {
+    // T-13: this runs before every step and screenshot write, and
+    // getStorageUsage() measures the whole store. While usage is comfortably
+    // below the warning line, reuse a measurement for a few seconds.
+    const now = Date.now();
+    if (this._lastUsage && !this._lastUsage.warning && !this._lastUsage.error &&
+        now - this._lastCheckedAt < QUOTA_RECHECK_MS) {
+      return this._lastUsage;
+    }
     const usage = await this.getStorageUsage();
+    this._lastUsage = usage;
+    this._lastCheckedAt = now;
     if (usage.warning || usage.error) {
       this._notifyQuotaWarning(usage);
     }

@@ -827,7 +827,7 @@ async function renderSteps() {
           ${screenshotData ? `
             <button type="button" class="step-thumb" data-step-id="${safeId}"
                     aria-label="View screenshot for step ${badgeNum}" title="View screenshot">
-              <img src="${screenshotData}" alt="" loading="lazy">
+              <img src="${screenshotData}" alt="" loading="lazy" decoding="async">
             </button>
           ` : ''}
 
@@ -1097,9 +1097,9 @@ async function moveStep(stepId, delta) {
   saveToHistory('reorder');
   const [moved] = stepsData.splice(from, 1);
   stepsData.splice(to, 0, moved);
-  await resequenceAndPersist();
+  await resequenceAndPersist({ reorderOnly: true });
 
-  // Re-query by identity, never by index — the list has just re-rendered.
+  // Re-query by identity, never by index — the card may have been re-created.
   const handle = document.querySelector(
     `.step-card[data-step-id="${CSS.escape(stepId)}"] .step-handle`
   );
@@ -1396,7 +1396,7 @@ async function handleContainerDrop(event) {
   const [moved] = stepsData.splice(fromIndex, 1);
   stepsData.splice(insertIndex, 0, moved);
 
-  await resequenceAndPersist();
+  await resequenceAndPersist({ reorderOnly: true });
 }
 
 function handleDragEnd(event) {
@@ -1411,7 +1411,7 @@ function handleDragEnd(event) {
   );
 }
 
-async function resequenceAndPersist() {
+async function resequenceAndPersist({ reorderOnly = false } = {}) {
   stepsData.forEach((step, index) => {
     step.sequence = index + 1;
   });
@@ -1424,7 +1424,45 @@ async function resequenceAndPersist() {
     sessionStepCount.textContent = stepsData.length;
   }
 
+  // T-16: a reorder used to rebuild every card (and re-decode every
+  // screenshot), losing scroll position; now the existing cards are moved.
+  if (reorderOnly && currentView !== 'table' && reorderCardsInDom()) return;
   await renderSteps();
+}
+
+/**
+ * T-16: put the existing step cards (each with the "+" strip before it) in
+ * stepsData order and renumber them, without re-rendering.
+ * @returns {boolean} false when the DOM doesn't match stepsData — the caller
+ *   then falls back to a full render
+ */
+function reorderCardsInDom() {
+  const container = stepsContainer;
+  const pairs = [];
+  for (const step of stepsData) {
+    const card = container.querySelector(`.step-card[data-step-id="${CSS.escape(step.id)}"]`);
+    const strip = card?.previousElementSibling;
+    if (!card || !strip?.classList.contains('add-between')) return false;
+    pairs.push({ step, card, strip });
+  }
+  const endStrip = container.querySelector('.btn-add[data-after-last]')?.closest('.add-between');
+
+  for (const { strip, card } of pairs) {
+    container.appendChild(strip);
+    container.appendChild(card);
+  }
+  if (endStrip) container.appendChild(endStrip);
+
+  for (const { step, card, strip } of pairs) {
+    const n = step.sequence;
+    const badge = card.querySelector('.step-number-badge');
+    if (badge) badge.textContent = n;
+    for (const el of [...card.querySelectorAll('[aria-label]'), ...strip.querySelectorAll('[aria-label]')]) {
+      el.setAttribute('aria-label', el.getAttribute('aria-label').replace(/\bstep \d+\b/, `step ${n}`));
+    }
+  }
+  applyFilters(); // re-applies search/filter and recomputes the move-button edges
+  return true;
 }
 
 // ==================== Export + Progress ====================

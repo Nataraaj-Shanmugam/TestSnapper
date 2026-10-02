@@ -165,6 +165,11 @@ chrome.runtime.onMessage.addListener((message) => {
     // BUG FIX: POP-003 - Storage quota warning (only relevant if still using buffer)
     showMessage(`Storage ${(message.usage.percentage * 100).toFixed(1)}% full. Consider deleting old sessions.`, 'warning', 10000);
     updateStorageUsage();
+  } else if (message.action === 'storageFull') {
+    // T-04: steps can't be saved; the background paused the recording.
+    showMessage('Storage is full — recording paused. Export or delete old sessions, then press Resume.', 'error');
+    updateStorageUsage();
+    updateState();
   } else if (message.action === 'sessionDataChanged') {
     if (message.changeType !== 'deleted') loadSessions();
   } else if (message.action === 'flushRecordingBuffer') {

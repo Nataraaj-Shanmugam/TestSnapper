@@ -79,7 +79,6 @@ agenthub/agents/youtube/db
 # Mobile development
 android-sdk/ 
 node_modules/*
-package-lock.json
 yarn.lock
 .claude
 test-results/*
