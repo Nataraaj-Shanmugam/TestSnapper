@@ -10,8 +10,7 @@
 
 import { Logger } from './logger.js';
 
-const META_KEY = 'testsnapper_meta';
-const SESSIONS_KEY = 'testsnapper_sessions';
+import { META_KEY, SESSION_SCOPED_KEY_RE } from './storage-keys.js';
 const CLEANUP_INTERVAL_DAYS = 7;
 
 // Regex to extract sessionId from orphan-candidate keys.
@@ -20,7 +19,7 @@ const CLEANUP_INTERVAL_DAYS = 7;
 //   testsnapper_assets_{sessionId}          (legacy single-array key)
 //   testsnapper_assetIndex_{sessionId}      (PERF-002 index key)
 //   testsnapper_asset_{sessionId}_{assetId} (PERF-002 per-asset key)
-const ORPHAN_KEY_RE = /^testsnapper_(?:steps|assets|assetIndex|asset)_([^_]+)/;
+const ORPHAN_KEY_RE = SESSION_SCOPED_KEY_RE;
 
 export class OrphanCleaner {
     /**

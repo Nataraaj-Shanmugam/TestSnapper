@@ -36,12 +36,11 @@
 import { compress, decompress, isCompressed, isPlainFallback } from './compression.js';
 import { QuotaMonitor } from './quota-monitor.js';
 import { SchemaMigrator } from './schema-migrator.js';
+import { META_KEY, SESSIONS_KEY, stepsKey, assetIndexKey, assetKey, legacyAssetsKey } from './storage-keys.js';
 import { OrphanCleaner } from './orphan-cleaner.js';
 import { Logger } from './logger.js';
 import { sanitizeUrl, sanitizeSessionEnv } from './privacy-utils.js';
 
-const META_KEY = 'testsnapper_meta';
-const SESSIONS_KEY = 'testsnapper_sessions';
 const MAX_IMAGE_WIDTH = 1920;
 const MAX_IMAGE_HEIGHT = 1080;
 const IMAGE_QUALITY = 0.95;
@@ -197,7 +196,7 @@ class StorageManager {
       return this._stepsCache.get(sessionId).slice();
     }
 
-    const key = `testsnapper_steps_${sessionId}`;
+    const key = stepsKey(sessionId);
     const result = await chrome.storage.local.get(key);
     const data = result[key];
 
@@ -234,7 +233,7 @@ class StorageManager {
    * @returns {Promise<void>}
    */
   async _writeSteps(sessionId, steps) {
-    const key = `testsnapper_steps_${sessionId}`;
+    const key = stepsKey(sessionId);
     const value = this._liveSessions.has(sessionId) ? steps : await compress(steps);
     await chrome.storage.local.set({ [key]: value });
     // FIX: PERF-005 — keep cache in sync (size-bounded)
@@ -243,9 +242,9 @@ class StorageManager {
 
   // ──── Asset helpers (PERF-002 per-asset-key architecture) ──────────────
 
-  _assetIndexKey(sessionId) { return `testsnapper_assetIndex_${sessionId}`; }
-  _assetKey(sessionId, assetId) { return `testsnapper_asset_${sessionId}_${assetId}`; }
-  _legacyAssetKey(sessionId) { return `testsnapper_assets_${sessionId}`; }
+  _assetIndexKey(sessionId) { return assetIndexKey(sessionId); }
+  _assetKey(sessionId, assetId) { return assetKey(sessionId, assetId); }
+  _legacyAssetKey(sessionId) { return legacyAssetsKey(sessionId); }
 
   /**
    * Read asset index (array of assetId strings) for a session.
@@ -1199,7 +1198,7 @@ class StorageManager {
       if (idx === -1) return true; // already gone
 
       // FIX: PERF-013 — Remove DATA keys BEFORE updating the session index
-      const stepKey = `testsnapper_steps_${sessionId}`;
+      const stepKey = stepsKey(sessionId);
       const legacyAssetKey = this._legacyAssetKey(sessionId);
       const indexKey = this._assetIndexKey(sessionId);
 

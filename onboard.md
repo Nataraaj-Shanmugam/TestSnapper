@@ -99,7 +99,7 @@ No environment variables are required. The only variable used at build time is `
 |-----------|---------|-----------|
 | `src/background/` | Service worker — recording orchestration, chrome API calls, session recovery | `background.js` |
 | `src/content/` | Scripts injected into every recorded web page; use globals, not ES imports | `content.js`, `selector.js`, `field-name-resolver.js`, `redactor.js` |
-| `src/core/` | Shared business logic; can use ES modules; imported by background and UI pages (not content scripts) | `storage.js`, `fs-storage.js`, `export-service.js`, `file-sync.js`, `image-processor.js`, `compression.js`, `utils.js`, `logger.js`, `quota-monitor.js`, `schema-migrator.js`, `orphan-cleaner.js`, `flush-utils.js`, `privacy-utils.js`, `recorder-utils.js`, `step-utils.js` |
+| `src/core/` | Shared business logic; can use ES modules; imported by background and UI pages (not content scripts) | `storage.js`, `fs-storage.js`, `export-service.js`, `file-sync.js`, `image-processor.js`, `compression.js`, `utils.js`, `logger.js`, `quota-monitor.js`, `schema-migrator.js`, `orphan-cleaner.js`, `flush-utils.js`, `privacy-utils.js`, `recorder-utils.js`, `storage-keys.js` |
 | `src/ui/popup/` | Small popup that appears on extension icon click — start/stop/pause controls | `popup.js`, `popup.html` |
 | `src/ui/review/` | Full browser tab opened after recording stops — step editing, reordering, export | `review-standalone.js`, `review-standalone.html` |
 | `src/ui/` | Shared UI helpers | `theme.js` |
@@ -285,7 +285,6 @@ bash release/create-release-zip.sh
 | `compress` / `decompress` | GZIP compress/decompress step arrays; auto-detects `COMPRESSED::GZIP::` prefix | `src/core/compression.js` |
 | `QuotaMonitor` | Fires listeners at 80% (warning) and 95% (error) of `chrome.storage.local` usage | `src/core/quota-monitor.js` |
 | `FileSync` | File System Access API wrapper — window contexts only, never import in `background.js` | `src/core/file-sync.js` |
-| `deduplicateConsecutiveSteps` | Pure function removing consecutive duplicate steps before display or export | `src/core/step-utils.js` |
 | `Logger` | Configurable log levels with `[TestSnapper]` prefix; silences debug/info in production | `src/core/logger.js` |
 
 ### Chrome Runtime Message API
@@ -331,7 +330,7 @@ bash release/create-release-zip.sh
 | Active Recording | Persisted snapshot of in-progress recording for crash recovery | `chrome.storage.local` key `'activeRecording'` | Written after every state change; read on service worker startup |
 | Pending Flush | List of sessionIds recorded but not yet flushed to filesystem | `chrome.storage.local` key `'testsnapper_pendingFlush'`; `src/core/flush-utils.js` | Written on stop; consumed by popup/review to trigger FileSync flush |
 | Modal Queue | Serialized queue of field-name entry dialogs injected into the page | `modalQueue` in `content.js` | Prevents race condition when multiple interactions need manual field name entry |
-| Duplicate Detection | Two-layer dedup — at capture time (background) and display time (review page) | `_isConsecutiveDuplicate` in `background.js`; `src/core/step-utils.js` | `screenshot` and `navigate` actions are never deduplicated |
+| Duplicate Detection | Two layers, both at capture time — the content script (same element within 300/800 ms) and the background (same as the last stored step; repeated clicks only within 500 ms) | `isDuplicateInteraction` in `content.js`; `_isConsecutiveDuplicate` in `recorder-utils.js` | `screenshot` and `navigate` actions are never deduplicated |
 | Sequence | Monotonically increasing integer assigned to each step under a `sequenceLock` | `stateManager.stepSequence` in `background.js` | Used to re-sort steps after storage round-trips |
 
 ---
@@ -368,7 +367,7 @@ bash release/create-release-zip.sh
 
 8. **Never call `new StorageManager()` outside of `storage.js`.** Use the exported `storageManager` singleton in `background.js`, or `FSStorageManager` in popup/review page.
 
-9. **Duplicate detection happens at capture time, in two layers.** `isDuplicateInteraction` in `content.js` drops the same event on the same element within a short window (300ms for clicks, 800ms for typing); `_isConsecutiveDuplicate` in `src/core/recorder-utils.js`, called from `background.js`, compares against the last stored step — repeated identical clicks count as duplicates only within `CLICK_REPEAT_WINDOW_MS` (500ms). `deduplicateConsecutiveSteps` in `src/core/step-utils.js` is currently used only by tests.
+9. **Duplicate detection happens at capture time, in two layers.** `isDuplicateInteraction` in `content.js` drops the same event on the same element within a short window (300ms for clicks, 800ms for typing); `_isConsecutiveDuplicate` in `src/core/recorder-utils.js`, called from `background.js`, compares against the last stored step — repeated identical clicks count as duplicates only within `CLICK_REPEAT_WINDOW_MS` (500ms).
 
 10. **Theme state uses `document.body.dataset.theme`, not `classList`.** Checking `classList.contains('dark-mode')` will produce invisible UI bugs. The canonical check is `document.body.dataset.theme === 'dark'`.
 

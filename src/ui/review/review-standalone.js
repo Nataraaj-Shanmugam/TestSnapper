@@ -13,7 +13,7 @@
  */
 
 import { FSStorageManager } from '../../core/fs-storage.js';
-import { ExportService } from '../../core/export-service.js';
+import { ExportService, exportCancelledError } from '../../core/export-service.js';
 import { Utils } from '../../core/utils.js';
 import { Logger } from '../../core/logger.js';
 import { ImageProcessor } from '../../core/image-processor.js';
@@ -1822,7 +1822,7 @@ async function handleSaveAndExport() {
 
     // The user may press Cancel in the moment between the file being built
     // and the download starting; the dialog has already said "cancelled".
-    if (exportCancelRequested) throw new Error('Export cancelled by user');
+    if (exportCancelRequested) throw exportCancelledError();
 
     let downloadUrl;
     const filename = result.filename.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
@@ -1856,7 +1856,7 @@ async function handleSaveAndExport() {
     hideProgressModal();
     // FUNC-009: a user-triggered cancelExport() surfaces here as a thrown
     // error from exportSession — show it as a neutral cancellation, not a failure.
-    if (/cancel/i.test(error?.message || '')) {
+    if (error?.name === 'ExportCancelled') {
       showMessage('Export cancelled.', 'info');
     } else {
       Logger.error('Save and export failed:', error);

@@ -158,41 +158,6 @@ export const Utils = {
   truncate(text, maxLength = 50) {
     if (!text || text.length <= maxLength) return text;
     return text.substring(0, maxLength) + '...';
-  },
-
-  /**
-   * Generate a human-readable description for a recorded step.
-   */
-  generateStepDescription(step) {
-    const { action, fieldName, value, isManual, screenshotTrigger } = step;
-    const field = (fieldName || '').trim();
-    const val = (value || '').trim();
-    switch (action) {
-      case 'type':
-        if (val && field) return `Entered "${val}" in ${field} field`;
-        if (val) return `Entered "${val}"`;
-        if (field) return `Typed in ${field} field`;
-        return 'Typed in field';
-      case 'click':
-        return field ? `Clicked on ${field}` : 'Clicked on element';
-      case 'select':
-        if (val && field) return `Selected "${val}" from ${field} dropdown`;
-        if (val) return `Selected "${val}"`;
-        return field ? `Selected from ${field} dropdown` : 'Selected option';
-      case 'check':
-        return `Checked the ${field} checkbox`;
-      case 'uncheck':
-        return `Unchecked the ${field} checkbox`;
-      case 'submit':
-        return `Submitted the ${field} form`;
-      case 'navigate':
-        return val ? `Navigated to ${val}` : 'Navigated to page';
-      case 'screenshot':
-        if (isManual) return 'Manual screenshot taken';
-        return screenshotTrigger === 'navigation' ? 'Navigation screenshot captured' : 'Auto screenshot captured';
-      default:
-        return field ? `${action} on ${field}` : action;
-    }
   }
 };
 

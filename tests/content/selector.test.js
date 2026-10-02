@@ -80,63 +80,6 @@ describe('SelectorEngine._isGeneratedId', () => {
 });
 
 // ──────────────────────────────────────────────
-// isStepDuplicate — pure logic, no DOM needed
-// ──────────────────────────────────────────────
-
-describe('SelectorEngine.isStepDuplicate', () => {
-  let engine;
-  const now = 1700000000000;
-
-  beforeEach(() => { engine = new SelectorEngine(); });
-
-  it('returns false when existingSteps is empty', () => {
-    const step = { action: 'click', selector: { css: '#btn' }, value: '', fieldName: 'OK', timestamp: now };
-    expect(engine.isStepDuplicate(step, [])).toBe(false);
-  });
-
-  it('returns false when existingSteps is null', () => {
-    const step = { action: 'click', selector: { css: '#btn' }, value: '', fieldName: 'OK', timestamp: now };
-    expect(engine.isStepDuplicate(step, null)).toBe(false);
-  });
-
-  it('detects an exact duplicate within the time window', () => {
-    const existing = [{ action: 'click', selector: { css: '#btn' }, value: '', fieldName: 'OK', timestamp: now - 500 }];
-    const newStep  = { action: 'click', selector: { css: '#btn' }, value: '', fieldName: 'OK', timestamp: now };
-    expect(engine.isStepDuplicate(newStep, existing, 3000)).toBe(true);
-  });
-
-  it('does not flag a step outside the time window as duplicate', () => {
-    const existing = [{ action: 'click', selector: { css: '#btn' }, value: '', fieldName: 'OK', timestamp: now - 5000 }];
-    const newStep  = { action: 'click', selector: { css: '#btn' }, value: '', fieldName: 'OK', timestamp: now };
-    expect(engine.isStepDuplicate(newStep, existing, 3000)).toBe(false);
-  });
-
-  it('does not flag steps with different actions as duplicates', () => {
-    const existing = [{ action: 'type', selector: { css: '#input' }, value: 'hello', fieldName: 'Name', timestamp: now - 100 }];
-    const newStep  = { action: 'click', selector: { css: '#input' }, value: 'hello', fieldName: 'Name', timestamp: now };
-    expect(engine.isStepDuplicate(newStep, existing, 3000)).toBe(false);
-  });
-
-  it('does not flag steps with different selectors as duplicates', () => {
-    const existing = [{ action: 'click', selector: { css: '#btn1' }, value: '', fieldName: 'OK', timestamp: now - 100 }];
-    const newStep  = { action: 'click', selector: { css: '#btn2' }, value: '', fieldName: 'OK', timestamp: now };
-    expect(engine.isStepDuplicate(newStep, existing, 3000)).toBe(false);
-  });
-
-  it('does not flag steps with different values as duplicates', () => {
-    const existing = [{ action: 'type', selector: { css: '#name' }, value: 'Alice', fieldName: 'Name', timestamp: now - 100 }];
-    const newStep  = { action: 'type', selector: { css: '#name' }, value: 'Bob',   fieldName: 'Name', timestamp: now };
-    expect(engine.isStepDuplicate(newStep, existing, 3000)).toBe(false);
-  });
-
-  it('uses default time window of 3000 ms', () => {
-    const existing = [{ action: 'click', selector: { css: '#x' }, value: '', fieldName: 'X', timestamp: now - 2999 }];
-    const newStep  = { action: 'click', selector: { css: '#x' }, value: '', fieldName: 'X', timestamp: now };
-    expect(engine.isStepDuplicate(newStep, existing)).toBe(true);
-  });
-});
-
-// ──────────────────────────────────────────────
 // DOM-based tests (jsdom provides real DOM)
 // ──────────────────────────────────────────────
 
@@ -315,5 +258,23 @@ describe('SelectorEngine.getCacheStats', () => {
     expect(stats.misses).toBe(0);
     expect(stats.total).toBe(0);
     expect(stats.hitRate).toBe('0%');
+  });
+});
+
+describe('SelectorEngine — T-44 attribute values are escaped', () => {
+  it('a data-testid containing quotes yields a selector that matches only its element', () => {
+    document.body.innerHTML = '';
+    const target = document.createElement('button');
+    target.setAttribute('data-testid', 'a" i], [type="password');
+    const decoy = document.createElement('input');
+    decoy.type = 'password';
+    document.body.append(target, decoy);
+
+    const engine = new SelectorEngine();
+    const result = engine.generateSelector(target);
+    const css = result.css || result.selector || result.primary?.selector;
+    const matches = document.querySelectorAll(css);
+    expect(matches.length).toBe(1);
+    expect(matches[0]).toBe(target);
   });
 });

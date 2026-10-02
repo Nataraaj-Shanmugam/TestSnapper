@@ -811,9 +811,9 @@ header h1 {
 
 /* ==================== FORMS ==================== */
 
-.export-section h3,
-.storage-section h3,
-.steps-viewer h3 {
+.export-section h2,
+.storage-section h2,
+.steps-viewer h2 {
   font-family: var(--font-heading);
   font-size: var(--text-body);
   font-weight: 600;
@@ -826,9 +826,9 @@ header h1 {
   border-bottom: 1px solid var(--border);
 }
 
-.export-section h3 svg,
-.storage-section h3 svg,
-.steps-viewer h3 svg {
+.export-section h2 svg,
+.storage-section h2 svg,
+.steps-viewer h2 svg {
   color: var(--accent);
 }
 
@@ -2233,7 +2233,7 @@ header h1 { position: static; left: auto; transform: none; width: auto; }
   border-radius: var(--radius-md);
 }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2); }
-.section-head h3 { margin: 0; }
+.section-head h2 { margin: 0; }
 .storage-breakdown { font-size: var(--text-caption); color: var(--text-secondary); }
 .breakdown-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-2); align-items: center; margin-bottom: var(--space-2); }
 .breakdown-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }

@@ -11,7 +11,7 @@ import { Utils } from '../core/utils.js';
 import { ImageProcessor } from '../core/image-processor.js';
 import { addPendingFlush, removePendingFlush, getPendingFlush } from '../core/flush-utils.js';
 import { Logger } from '../core/logger.js';
-import { _isConsecutiveDuplicate, shouldRecordRequest } from '../core/recorder-utils.js';
+import { _isConsecutiveDuplicate, shouldRecordRequest, validateSettings } from '../core/recorder-utils.js';
 import { sanitizeUrl, maskGenericPII } from '../core/privacy-utils.js';
 
 /**
@@ -188,48 +188,13 @@ class SettingsManager {
     if (this.cache) return this.cache;
 
     const result = await chrome.storage.local.get('settings');
-    const loadedSettings = result.settings || {};
-
-    const validated = {};
-
-    // Validate screenshotSeconds
-    if (loadedSettings.screenshotSeconds !== undefined) {
-      const val = parseInt(loadedSettings.screenshotSeconds);
-      validated.screenshotSeconds = isNaN(val) ? this.defaults.screenshotSeconds : Math.max(1, Math.min(60, val));
-    }
-
-    // Validate maxSessions
-    if (loadedSettings.maxSessions !== undefined) {
-      const val = parseInt(loadedSettings.maxSessions);
-      validated.maxSessions = isNaN(val) ? this.defaults.maxSessions : Math.max(1, Math.min(100, val));
-    }
-
-    // Validate imageQuality
-    if (loadedSettings.imageQuality !== undefined) {
-      const val = parseFloat(loadedSettings.imageQuality);
-      validated.imageQuality = isNaN(val) ? this.defaults.imageQuality : Math.max(0.1, Math.min(1.0, val));
-    }
-
-    // Validate boolean fields
-    if (loadedSettings.autoScreenshot !== undefined) {
-      validated.autoScreenshot = Boolean(loadedSettings.autoScreenshot);
-    }
-
-    // Validate screenshotFormat
-    if (loadedSettings.screenshotFormat !== undefined) {
-      const validFormats = ['png', 'jpeg-high'];
-      validated.screenshotFormat = validFormats.includes(loadedSettings.screenshotFormat)
-        ? loadedSettings.screenshotFormat : this.defaults.screenshotFormat;
-    }
-
-    // Validate exportImageQuality
-    if (loadedSettings.exportImageQuality !== undefined) {
-      const validExportQualities = ['auto', 'high', 'standard']; // P1-19: must match popup.html options and ExportService ALLOWED list
-      validated.exportImageQuality = validExportQualities.includes(loadedSettings.exportImageQuality)
-        ? loadedSettings.exportImageQuality : this.defaults.exportImageQuality;
-    }
-
-    this.cache = { ...this.defaults, ...validated };
+    // This had its own copy of the validation, covering only six settings
+    // and rebuilding the rest from defaults — so whenever the service worker
+    // restarted (about 30s idle), autoSave, captureApiCalls, smartDedup,
+    // captureOnNavigation, includeTimestamp and the API-capture filters
+    // silently reverted, and the popup showed the reverted values. Use the
+    // shared, tested validator, which keeps every known setting.
+    this.cache = validateSettings(result.settings || {}, this.defaults);
     return this.cache;
   }
 
@@ -237,36 +202,7 @@ class SettingsManager {
    * BUG FIX: BG-006 - Settings validation
    */
   async save(settings) {
-    // Validate settings
-    const validated = { ...settings };
-
-    if (validated.screenshotSeconds !== undefined) {
-      validated.screenshotSeconds = Math.max(1, Math.min(60, parseInt(validated.screenshotSeconds)));
-    }
-
-    if (validated.maxSessions !== undefined) {
-      validated.maxSessions = Math.max(1, Math.min(100, parseInt(validated.maxSessions)));
-    }
-
-    if (validated.imageQuality !== undefined) {
-      validated.imageQuality = Math.max(0.1, Math.min(1.0, parseFloat(validated.imageQuality)));
-    }
-
-    if (validated.screenshotFormat !== undefined) {
-      const validFormats = ['png', 'jpeg-high'];
-      if (!validFormats.includes(validated.screenshotFormat)) {
-        validated.screenshotFormat = this.defaults.screenshotFormat;
-      }
-    }
-
-    if (validated.exportImageQuality !== undefined) {
-      const validExportQualities = ['auto', 'high', 'standard']; // P1-19: must match popup.html options and ExportService ALLOWED list
-      if (!validExportQualities.includes(validated.exportImageQuality)) {
-        validated.exportImageQuality = this.defaults.exportImageQuality;
-      }
-    }
-
-    this.cache = { ...this.defaults, ...validated };
+    this.cache = validateSettings(settings || {}, this.defaults);
     await chrome.storage.local.set({ settings: this.cache });
   }
 
@@ -668,7 +604,7 @@ async function captureScreenshot(tabId, isManual = true, forceAnyTab = false, tr
 
   if (!stateManager.session) {
     Logger.error('❌ No active session');
-    return { success: false, error: 'No active session' };
+    return { success: false, error: 'No active session', code: 'NO_SESSION' };
   }
 
   const recordedTabId = stateManager.session.tabId;
@@ -1252,6 +1188,9 @@ async function stopRecording(tabId) {
 // ==================== Step Management ====================
 
 // Track the last step to detect consecutive duplicates at the background level
+/** T-25: longest stored text per step field; longer values are truncated. */
+const STEP_TEXT_LIMITS = { value: 5000, fieldName: 200, targetLabel: 500, url: 2048 };
+
 let _lastAddedStep = null;
 let _lastAddedAt = 0;
 
@@ -1264,12 +1203,12 @@ async function addStep(stepData, senderTabId) {
   // [FUNC-002]: Only accept steps from the recorded tab
   if (senderTabId && stateManager.session?.tabId && senderTabId !== stateManager.session.tabId) {
     Logger.warn(`addStep: ignored step from tab ${senderTabId}, recorded tab is ${stateManager.session.tabId}`);
-    return { success: false, error: 'Wrong tab' };
+    return { success: false, error: 'Wrong tab', code: 'WRONG_TAB' };
   }
 
   if (!stateManager.session) {
     Logger.error('❌ No active session - rejecting step');
-    return { success: false, error: 'No active session' };
+    return { success: false, error: 'No active session', code: 'NO_SESSION' };
   }
 
   try {
@@ -1282,12 +1221,21 @@ async function addStep(stepData, senderTabId) {
     }
     const sequence = await stateManager.incrementStepCount();
 
+    // T-25: the caller's data used to be spread LAST, so a page could
+    // overwrite the step's own id, session and sequence. Identity fields win
+    // now, and free-text fields are capped so synthetic multi-MB values can't
+    // flood storage.
     const step = {
+      ...stepData,
       id: Utils.generateUUID(),
       sessionId: stateManager.session.sessionId,
-      sequence: sequence,
-      ...stepData
+      sequence: sequence
     };
+    for (const [field, max] of Object.entries(STEP_TEXT_LIMITS)) {
+      if (typeof step[field] === 'string' && step[field].length > max) {
+        step[field] = step[field].slice(0, max) + '…';
+      }
+    }
 
     if (settings.includeTimestamp !== false) {
       step.timestamp = new Date().toISOString();

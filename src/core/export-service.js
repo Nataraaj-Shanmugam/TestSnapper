@@ -36,6 +36,19 @@ import { ImageProcessor } from './image-processor.js';
 import { Logger } from './logger.js';
 import { sanitizeUrl, sanitizeSessionEnv } from './privacy-utils.js';
 
+/**
+ * T-36: cancellation is identified by `name === 'ExportCancelled'`. Callers
+ * used to match /cancel/i against the message, and four different message
+ * strings were thrown — rewording one would have turned a cancel into an
+ * "Export failed" error.
+ * @returns {Error}
+ */
+export function exportCancelledError() {
+  const error = new Error('Export cancelled');
+  error.name = 'ExportCancelled';
+  return error;
+}
+
 export class ExportService {
   constructor(storage) {
     this.storage = storage;
@@ -109,7 +122,7 @@ export class ExportService {
     // cancelExport() called before exportSession() is actually honoured).
     if (this._isCancelled(sessionId)) {
       this._clearCancellation(sessionId);
-      throw new Error('Export cancelled');
+      throw exportCancelledError();
     }
 
     notify({ percent: 5, status: 'Loading session...' });
@@ -177,7 +190,7 @@ export class ExportService {
       // final file is being assembled) used to let the download go ahead
       // while the page said "Export cancelled.". Honour it here too.
       if (this._isCancelled(sessionId)) {
-        throw new Error('Export cancelled by user');
+        throw exportCancelledError();
       }
       return result;
     } finally {
@@ -568,7 +581,7 @@ export class ExportService {
       try {
         return await this._buildDocxBlob(exportData, sessionId, notify);
       } catch (err) {
-        if (err && /cancelled/i.test(err.message || '')) throw err;
+        if (err?.name === 'ExportCancelled') throw err; // T-36: a cancel must not fall back to .doc
         Logger.warn('[ExportService] docx-library build failed, falling back to HTML .doc:', err);
       }
     }
@@ -638,7 +651,7 @@ export class ExportService {
     const total = regularSteps.length;
     let stepNumber = 0;
     for (const step of regularSteps) {
-      if (this._isCancelled(session.id)) { this._clearCancellation(session.id); throw new Error('Export cancelled by user'); }
+      if (this._isCancelled(session.id)) { this._clearCancellation(session.id); throw exportCancelledError(); }
       stepNumber++;
       // Q-9: print the number the user sees on the review page. Each format
       // used to run its own counter over a differently-filtered list, so
@@ -670,7 +683,7 @@ export class ExportService {
     if (automatedScreenshots.length > 0) {
       children.push(new Paragraph({ text: 'Automated Screenshots', heading: HeadingLevel.HEADING_2 }));
       for (let i = 0; i < automatedScreenshots.length; i++) {
-        if (this._isCancelled(session.id)) { this._clearCancellation(session.id); throw new Error('Export cancelled by user'); }
+        if (this._isCancelled(session.id)) { this._clearCancellation(session.id); throw exportCancelledError(); }
         const shot = automatedScreenshots[i];
         children.push(new Paragraph({ children: [new TextRun({ text: `Auto Screenshot ${i + 1}`, bold: true }), new TextRun(` - ${new Date(shot.timestamp).toLocaleTimeString()}`)] }));
         const imgPara = await this._docxImageParagraph(assetIndex.get(shot.id), this._imgOptsMap.get(sessionId));
@@ -834,7 +847,7 @@ export class ExportService {
       for (const step of chunk) {
         if (this._isCancelled(session.id)) {
           this._clearCancellation(session.id);
-          throw new Error('Export cancelled by user');
+          throw exportCancelledError();
         }
 
         let oneliner;
@@ -916,7 +929,7 @@ export class ExportService {
       for (let i = 0; i < automatedScreenshots.length; i++) {
         if (this._isCancelled(session.id)) {
           this._clearCancellation(session.id);
-          throw new Error('Export cancelled by user');
+          throw exportCancelledError();
         }
 
         const screenshot = automatedScreenshots[i];
@@ -1055,7 +1068,7 @@ export class ExportService {
     for (const step of steps) {
       if (this._isCancelled(session.id)) {
         this._clearCancellation(session.id);
-        throw new Error('Export cancelled by user');
+        throw exportCancelledError();
       }
       const isScreenshot = step.action === 'screenshot';
       stepNumber++;

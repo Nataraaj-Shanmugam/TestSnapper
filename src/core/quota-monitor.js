@@ -1,11 +1,10 @@
 /**
  * QuotaMonitor - Self-imposed storage budget monitoring
  *
- * With unlimitedStorage removed from manifest.json, chrome.storage.local has a
- * practical default quota (~10 MB in older Chrome, up to the profile disk space
- * in modern Chrome with storage). We enforce a configurable self-imposed cap
- * (default 500 MB) so warnings remain meaningful, and cache the permission
- * check once per instance init.
+ * The manifest requests unlimitedStorage, so Chrome itself imposes no
+ * practical cap on chrome.storage.local. We enforce a configurable
+ * self-imposed budget (default 500 MB) so warnings remain meaningful, and
+ * cache the unlimitedStorage permission check once per instance.
  */
 import { Logger } from './logger.js';
 

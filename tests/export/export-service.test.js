@@ -48,21 +48,18 @@ describe('ExportService._formatSessionData', () => {
   });
 
   it('includes session id', () => {
-    const result = service._formatSessionData(session, 5);
-    const str = JSON.stringify(result);
-    expect(str).toContain('abc-123');
+    expect(service._formatSessionData(session, 5).id).toBe('abc-123');
   });
 
   it('includes session name', () => {
-    const result = service._formatSessionData(session, 5);
-    const str = JSON.stringify(result);
-    expect(str).toContain('Smoke Test');
+    expect(service._formatSessionData(session, 5).name).toBe('Smoke Test');
   });
 
+  // T-39: this used to check JSON.stringify(...).toContain('7'), which also
+  // passed with stepCount 0 because createdAt (1700000000000) contains a 7.
   it('includes step count', () => {
-    const result = service._formatSessionData(session, 7);
-    const str = JSON.stringify(result);
-    expect(str).toContain('7');
+    expect(service._formatSessionData(session, 7).stepCount).toBe(7);
+    expect(service._formatSessionData(session, 0).stepCount).toBe(0);
   });
 });
 

@@ -447,7 +447,9 @@ function showManualEntryModalInternal(element, action, stepData, modalId) {
     var modalBorder = isLight ? '#dee2e6' : TS_SLATE_700;
     var modalShadow = isLight ? '0 10px 25px -5px rgba(0,0,0,0.1)' : '0 10px 25px -5px rgba(0,0,0,0.5)';
     var textPrimary = isLight ? '#212529' : '#ececef';
-    var textMuted = isLight ? '#868e96' : '#71717a';
+    // T-21: was #868e96 (3.3:1 on white) / #71717a (3.0:1 on slate-900) for
+    // the explanation text and the Skip button; both now clear 4.5:1.
+    var textMuted = isLight ? '#5f666d' : '#a1a1aa';
     var borderColor = isLight ? '#dee2e6' : TS_SLATE_700;
     var inputBg = isLight ? '#ffffff' : TS_SLATE_900;
     var cancelHoverBg = isLight ? '#e9ecef' : TS_SLATE_700;
@@ -480,8 +482,9 @@ function showManualEntryModalInternal(element, action, stepData, modalId) {
       '.ts-btn { padding: 8px 16px; border-radius: 6px; font-size: 13px; font-weight: 500; cursor: pointer; transition: background 0.15s ease; }',
       '.ts-btn-cancel { border: 1px solid ' + borderColor + '; background: transparent; color: ' + textMuted + '; }',
       '.ts-btn-cancel:hover { background: ' + cancelHoverBg + '; }',
-      '.ts-btn-confirm { border: none; background: ' + TS_BLUE + '; color: #fff; }',
-      '.ts-btn-confirm:hover { background: ' + TS_BLUE_DARK + '; }'
+      // T-21: white on TS_BLUE was 4.2:1; TS_BLUE_DARK is 5.9:1.
+      '.ts-btn-confirm { border: none; background: ' + TS_BLUE_DARK + '; color: #fff; }',
+      '.ts-btn-confirm:hover { background: #2F5580; }'
     ].join('\n');
 
     var overlayDiv = document.createElement('div');
@@ -538,7 +541,9 @@ function showManualEntryModalInternal(element, action, stepData, modalId) {
     overlayDiv.appendChild(modalDiv);
     shadow.appendChild(style);
     shadow.appendChild(overlayDiv);
-    document.body.appendChild(shadowHost);
+    // T-23: <html>, not <body> — a transform/filter on body would re-anchor
+    // position: fixed and shrink the overlay to the body box.
+    document.documentElement.appendChild(shadowHost);
 
     var input = shadow.getElementById(inputId);
     var cancelBtn = shadow.getElementById(cancelId);
@@ -619,6 +624,14 @@ function showManualEntryModalInternal(element, action, stepData, modalId) {
         else if (e.key === 'Escape') { e.preventDefault(); cancelBtn.click(); }
       };
     }
+
+    // T-22: key events leave the shadow root and bubble to the page's own
+    // handlers, so typing a field name on a site with single-key shortcuts
+    // ("/", "j", "k", "?") scrolled or navigated the page being recorded.
+    // Keep keystrokes typed into this dialog inside it.
+    ['keydown', 'keyup', 'keypress'].forEach(function(type) {
+      overlayDiv.addEventListener(type, function(e) { e.stopPropagation(); });
+    });
 
     resetTimeout();
   });
@@ -720,8 +733,14 @@ function createHighlight(element) {
     transition: all 0.2s;
   `;
 
-  document.body.appendChild(highlightOverlay);
-  setTimeout(removeHighlight, 1000);
+  document.documentElement.appendChild(highlightOverlay); // T-23
+  // T-38: remove THIS overlay. The timer used to remove whichever overlay was
+  // current, so a second click within a second lost its own highlight early.
+  const overlay = highlightOverlay;
+  setTimeout(function() {
+    overlay.remove();
+    if (highlightOverlay === overlay) highlightOverlay = null;
+  }, 1000);
 }
 
 function removeHighlight() {
@@ -797,6 +816,8 @@ function resolveInteractiveTarget(node) {
 
 async function handleClick(event) {
   if (!isRecording || !selectorEngine || !redactor || isModalOpen) return;
+  // T-25: ignore events a page script dispatched; only real user input is recorded.
+  if (!event.isTrusted) return;
   try {
     const element = resolveInteractiveTarget(event.target);
 
@@ -908,7 +929,7 @@ function showToastNotification(message, type) {
 
   shadow.appendChild(style);
   shadow.appendChild(toastEl);
-  document.body.appendChild(shadowHost);
+  document.documentElement.appendChild(shadowHost); // T-23
 
   setTimeout(function() {
     toastEl.style.opacity = '0';
@@ -997,6 +1018,8 @@ async function commitInput(element) {
 
 function handleInput(event) {
   if (!isRecording || !selectorEngine || !redactor || isModalOpen) return;
+  // T-25: ignore events a page script dispatched; only real user input is recorded.
+  if (!event.isTrusted) return;
 
   const element = event.target;
   // Use the element object itself as the Map key to avoid calling
@@ -1024,6 +1047,8 @@ var ENTER_IGNORED_TYPES = ['checkbox', 'radio', 'button', 'submit', 'reset',
  */
 async function handleKeydown(event) {
   if (!isRecording || !selectorEngine || !redactor || isModalOpen) return;
+  // T-25: ignore events a page script dispatched; only real user input is recorded.
+  if (!event.isTrusted) return;
   if (event.key !== 'Enter' || event.isComposing ||
       event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
 
@@ -1065,6 +1090,8 @@ async function handleKeydown(event) {
 
 async function handleChange(event) {
   if (!isRecording || !selectorEngine || !redactor || isModalOpen) return;
+  // T-25: ignore events a page script dispatched; only real user input is recorded.
+  if (!event.isTrusted) return;
 
   try {
     const element = event.target;
@@ -1264,7 +1291,8 @@ function sendStepToBackground(stepData, isRetry) {
       }
     } else if (response && !response.success) {
       window.Logger?.error('Failed to add step:', response.error);
-      if (response.error === 'No active session') {
+      // T-36: decide on the code, not the English message.
+      if (response.code === 'NO_SESSION') {
         if (!isRetry) {
           // Retry once after delay
           setTimeout(function() { sendStepToBackground(stepData, true); }, 1000);
@@ -1272,7 +1300,7 @@ function sendStepToBackground(stepData, isRetry) {
           showToastNotification('TestSnapper: Session lost — stopping recording', 'warning');
           stopRecording();
         }
-      } else if (response.error === 'Wrong tab') {
+      } else if (response.code === 'WRONG_TAB') {
         // P0-2: this branch previously fell through to silence, so a whole
         // session's worth of interactions could be dropped without a word.
         // Tear the panel down here too — this tab should never have armed.
@@ -1518,6 +1546,33 @@ function stopRecording() {
   window.Logger?.info('Content script: Recording stopped');
 }
 
+/** T-23: move the panel to (x, y), kept inside the viewport. */
+function placePanel(container, x, y) {
+  const rect = container.getBoundingClientRect();
+  const maxX = Math.max(0, window.innerWidth - rect.width);
+  const maxY = Math.max(0, window.innerHeight - rect.height);
+  container.style.transform = 'none';
+  container.style.left = Math.max(0, Math.min(x, maxX)) + 'px';
+  container.style.top = Math.max(0, Math.min(y, maxY)) + 'px';
+}
+
+/** T-23: remember where the user put the panel, across pages of the recording. */
+function savePanelPosition(container) {
+  const rect = container.getBoundingClientRect();
+  chrome.storage.local.set({ testsnapper_panel_position: { left: Math.round(rect.left), top: Math.round(rect.top) } })
+    .catch(function() { /* cosmetic — ignore */ });
+}
+
+/** T-23: put a new panel where it was last left, if anywhere. */
+function restorePanelPosition(container) {
+  chrome.storage.local.get('testsnapper_panel_position').then(function(stored) {
+    const pos = stored && stored.testsnapper_panel_position;
+    if (pos && typeof pos.left === 'number' && typeof pos.top === 'number' && container.isConnected) {
+      placePanel(container, pos.left, pos.top);
+    }
+  }).catch(function() { /* default centred position */ });
+}
+
 function addRecordingIndicator(startTime = Date.now()) {
   if (document.getElementById('testsnapper-control-panel-container')) {
     // Just update the timer if it exists? No, easier to rely on existing one unless we want to force resync.
@@ -1536,12 +1591,26 @@ function addRecordingIndicator(startTime = Date.now()) {
   const style = document.createElement('style');
   style.textContent = `
     :host {
+      /* T-23: the prompt and toast reset inherited styles; the panel didn't,
+         so the page's font-size, letter-spacing, text-transform and colour
+         leaked into it. */
+      all: initial;
       position: fixed;
       top: 16px;
       left: 50%;
       transform: translateX(-50%);
       z-index: 2147483647;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+    .panel:focus-visible {
+      outline: 2px solid ${TS_BLUE};
+      outline-offset: 2px;
+    }
+    /* T-24: no endless pulse for people who asked for less motion. */
+    @media (prefers-reduced-motion: reduce) {
+      .status-dot { animation: none; }
     }
     .panel {
       display: flex;
@@ -1612,8 +1681,8 @@ function addRecordingIndicator(startTime = Date.now()) {
       justify-content: center;
       transition: background 0.15s ease, color 0.15s ease;
     }
-    .theme-light .btn { color: #868e96; }
-    .theme-dark .btn { color: #71717a; }
+    .theme-light .btn { color: #5f666d; } /* T-21: match the prompt's muted text */
+    .theme-dark .btn { color: #a1a1aa; }
     .theme-light .btn:hover { background: #e9ecef; }
     .theme-dark .btn:hover { background: ${TS_SLATE_700}; }
     .btn:hover.stop { color: #dc2626; }
@@ -1659,8 +1728,9 @@ function addRecordingIndicator(startTime = Date.now()) {
 
   shadow.appendChild(style);
   shadow.appendChild(panel);
-  document.body.appendChild(panelContainer);
+  document.documentElement.appendChild(panelContainer); // T-23
   floatingPanelContainer = panelContainer;
+  restorePanelPosition(panelContainer);
 
   // --- Drag Logic ---
   // On drag start we switch the container from transform-centered positioning
@@ -1709,12 +1779,32 @@ function addRecordingIndicator(startTime = Date.now()) {
   };
 
   const handleMouseUp = () => {
+    if (isDragging) savePanelPosition(panelContainer); // T-23
     isDragging = false;
     document.removeEventListener('mousemove', handleMouseMove);
     document.removeEventListener('mouseup', handleMouseUp);
   };
 
   panel.addEventListener('mousedown', handleMouseDown);
+
+  // T-23: the panel could only be moved with a mouse. It is now focusable
+  // (Tab reaches it like any toolbar) and the arrow keys nudge it; Shift moves
+  // further. Its position is remembered across pages instead of re-centring
+  // over the header on every navigation.
+  panel.tabIndex = 0;
+  panel.setAttribute('role', 'toolbar');
+  panel.setAttribute('aria-label', 'TestSnapper recording controls. Arrow keys move this panel.');
+  panel.addEventListener('keydown', (e) => {
+    if (e.target !== panel) return; // keys on the buttons keep their normal meaning
+    const step = e.shiftKey ? 50 : 10;
+    const delta = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+    if (!delta) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = panelContainer.getBoundingClientRect();
+    placePanel(panelContainer, rect.left + delta[0], rect.top + delta[1]);
+    savePanelPosition(panelContainer);
+  });
 
   // --- Event Wiring ---
   shadow.getElementById('btn-pause').onclick = (e) => {

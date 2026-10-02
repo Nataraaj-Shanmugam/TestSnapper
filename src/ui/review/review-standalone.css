@@ -2051,3 +2051,16 @@ td.table-editable:focus {
 .add-between:has(+ .step-card.is-filtered-out) {
   display: none;
 }
+
+/* T-26: the drag handle used --text-disabled (#94A3B8 on white = 2.6:1,
+   #475569 on slate-800 = 1.9:1). A control needs 3:1; --text-muted gives
+   4.8:1 light / 5.7:1 dark. */
+.step-handle {
+    color: var(--text-muted);
+}
+
+/* The "+" insert strip is invisible until hovered. Tabbing onto it left
+   keyboard users on an invisible button; show it whenever it holds focus. */
+.add-between:focus-within {
+    opacity: 1;
+}

@@ -305,6 +305,21 @@ describe('FieldNameResolver.resolve — button context (Strategy 6)', () => {
     document.body.appendChild(img);
     expect(resolver.resolve(img)).toBe('Company Logo');
   });
+
+  it('T-46: prefers the visible text of a button over its id', () => {
+    const btn = document.createElement('button');
+    btn.id = 'done';
+    btn.textContent = 'Finish';
+    document.body.appendChild(btn);
+    expect(resolver.resolve(btn)).toBe('Finish');
+  });
+
+  it('T-46: still uses name/id for an input field', () => {
+    const input = document.createElement('input');
+    input.name = 'customerReference';
+    document.body.appendChild(input);
+    expect(resolver.resolve(input)).toBe('Customer Reference');
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

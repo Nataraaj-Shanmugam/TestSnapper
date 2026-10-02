@@ -259,7 +259,7 @@ src/
 │   ├── orphan-cleaner.js        Removes screenshots whose step is gone
 │   ├── privacy-utils.js         Background masking backstop and URL sanitising
 │   ├── recorder-utils.js        Duplicate detection, API-call filtering, settings validation
-│   ├── step-utils.js            Pure step helpers
+│   ├── storage-keys.js          Storage key names, in one place
 │   ├── logger.js                Levelled logging
 │   └── utils.js                 Shared helpers (UUID, escaping, messages, downloads)
 ├── ui/

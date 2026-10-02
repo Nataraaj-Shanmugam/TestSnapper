@@ -9,9 +9,7 @@
 import { Logger } from './logger.js';
 
 const STORAGE_VERSION = 2;
-const META_KEY = 'testsnapper_meta';
-const SESSIONS_KEY = 'testsnapper_sessions';
-const V1_DATA_KEY = 'testsnapper_data';
+import { META_KEY, SESSIONS_KEY, V1_DATA_KEY } from './storage-keys.js';
 
 const LEGACY_INCOMPLETE_PREFIX = /^(?:\s*\[INCOMPLETE\]\s*)+/i;
 

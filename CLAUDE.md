@@ -40,6 +40,7 @@ TestSnapper is a Chrome browser extension (Manifest V3) that records UI test ses
   - `src/core/flush-utils.js` — Shared flush coordination between storage and filesystem
   - `src/core/recorder-utils.js` — Pure recording helpers (consecutive-step dedup with a 500ms click window, API-call filtering, settings validation)
   - `src/core/privacy-utils.js` — Server-side PII masking backstop applied to every step before it is stored
+  - `src/core/storage-keys.js` — All chrome.storage key names and key builders (content scripts inline the one they use)
 
 ### Build System
 - Webpack 5 + Babel (targets Chrome 105, matching `minimum_chrome_version`); `clean: true`; vendored `libs/` are copied, never minified
@@ -50,7 +51,7 @@ TestSnapper is a Chrome browser extension (Manifest V3) that records UI test ses
 ## Key Patterns
 
 ### Storage
-- Split-key architecture: `testsnapper_sessions`, `testsnapper_steps_{sessionId}` (gzip), `testsnapper_assetIndex_{sessionId}` + `testsnapper_asset_{sessionId}_{assetId}`, `testsnapper_meta` (legacy `testsnapper_assets_{sessionId}` is migrated on read)
+- Split-key architecture (names in `storage-keys.js`): `testsnapper_sessions`, `testsnapper_steps_{sessionId}` (gzip), `testsnapper_assetIndex_{sessionId}` + `testsnapper_asset_{sessionId}_{assetId}`, `testsnapper_meta` (legacy `testsnapper_assets_{sessionId}` is migrated on read)
 - `unlimitedStorage` permission for screenshot data (up to 1GB)
 - Image compression via `ImageProcessor` (unified, centralized)
   - OffscreenCanvas for service worker context

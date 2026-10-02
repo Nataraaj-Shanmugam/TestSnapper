@@ -20,6 +20,7 @@ import { FSStorageManager } from '../../core/fs-storage.js';
 import { ExportService } from '../../core/export-service.js';
 import { Utils } from '../../core/utils.js';
 import { Logger } from '../../core/logger.js';
+import { stepsKey, assetIndexKey, assetKey } from '../../core/storage-keys.js';
 import { setupTheme } from '../theme.js';
 
 Logger.info("✅ TestSnapper Popup loaded");
@@ -429,10 +430,10 @@ function formatBytes(n) {
  * omitted the screenshots that make up nearly all of it.
  */
 async function sessionBytes(sessionId) {
-  const idxKey = `testsnapper_assetIndex_${sessionId}`;
+  const idxKey = assetIndexKey(sessionId);
   const r = await chrome.storage.local.get(idxKey);
   const ids = Array.isArray(r[idxKey]) ? r[idxKey] : [];
-  const keys = [`testsnapper_steps_${sessionId}`, idxKey, ...ids.map(id => `testsnapper_asset_${sessionId}_${id}`)];
+  const keys = [stepsKey(sessionId), idxKey, ...ids.map(id => assetKey(sessionId, id))];
   return new Promise(resolve => chrome.storage.local.getBytesInUse(keys, resolve));
 }
 
@@ -454,7 +455,13 @@ function applySessionSearch() {
     if (!opt.hidden) shown++;
   }
   const status = document.getElementById('sessionSearchStatus');
-  if (status) status.textContent = q ? `${shown} of ${total} sessions match` : '';
+  // T-27: with no sessions at all the tab showed a complete, disabled export
+  // form and nothing saying why.
+  if (status) {
+    status.textContent = total === 0
+      ? 'No recordings yet. Press Start on the Recording tab to make one.'
+      : (q ? `${shown} of ${total} sessions match` : '');
+  }
 }
 
 async function renderSessionSummary() {
@@ -978,7 +985,8 @@ async function handleBackupAll() {
     a.click();
     URL.revokeObjectURL(url);
 
-    showMessage(`Backup saved: ${filename}`, "success");
+    // T-28: say what the file holds — every screenshot, none of them redacted.
+    showMessage(`Backup saved: ${filename}. It includes every screenshot, and screenshots are not redacted — keep it as private as the pages you recorded.`, "success", 12000);
   } catch (err) {
     Logger.error("Backup failed:", err);
     showMessage("Error creating backup: " + err.message, "error");
@@ -1115,6 +1123,8 @@ async function loadSessions() {
     loadStorageBreakdown().catch(() => {});
   } catch (e) {
     Logger.error("Load sessions failed:", e);
+    // T-27: this used to fail silently, leaving an empty dropdown.
+    showMessage('Could not load your recordings. Close and reopen the popup to try again.', 'error');
   }
 }
 

@@ -323,9 +323,70 @@ test('T-17: the recorder is registered only while recording, and follows navigat
   expect(await registered(), 'unregistered after Stop').toEqual([]);
 
   const res = await send(ctl, { action: 'getSessionSteps', sessionId: started.sessionId });
-  const finish = (res?.steps || []).find((s) => s.action === 'click' && /finish|done/i.test(s.fieldName || ''));
+  const finish = (res?.steps || []).find((s) => s.action === 'click' && s.fieldName === 'Finish'); // T-46: visible text, not id
   expect(finish, `click on the second page recorded — got ${JSON.stringify((res?.steps || []).map((s) => [s.action, s.fieldName]))}`).toBeTruthy();
 
   await ctl.close().catch(() => {});
   await target.close().catch(() => {});
+});
+
+test('T-25: clicks dispatched by page script are not recorded', async () => {
+  const steps = await record(
+    '/synthetic-click',
+    '<button id="real" type="button">Real button</button><button id="fake" type="button">Fake button</button>',
+    async (page) => {
+      await page.evaluate(() => document.getElementById('fake').click()); // untrusted
+      await page.click('#real'); // trusted
+      await page.waitForTimeout(700);
+    }
+  );
+  const clicks = steps.filter((s) => s.action === 'click').map((s) => s.fieldName);
+  expect(clicks).toEqual(['Real Button']);
+});
+
+test('T-22: typing a field name does not reach the page\'s keyboard shortcuts', async () => {
+  const steps = await record(
+    '/shortcut-page',
+    // Unnamed field, so the prompt appears. (The page's shortcut listener is
+    // added from the test: inline <script> text would give the field a name.)
+    '<input>',
+    async (page) => {
+      await page.evaluate(() => {
+        window.__pageKeys = 0;
+        document.addEventListener('keydown', () => { window.__pageKeys++; });
+      });
+      await page.locator('input').first().fill('blue');
+      const dialogInput = page.getByRole('dialog').getByRole('textbox');
+      await dialogInput.waitFor({ state: 'visible', timeout: 5_000 });
+      const before = await page.evaluate(() => window.__pageKeys);
+      await dialogInput.pressSequentially('Colour');
+      const after = await page.evaluate(() => window.__pageKeys);
+      expect(after - before, 'keys typed into the prompt must not reach the page').toBe(0);
+      await dialogInput.press('Enter');
+      await page.waitForTimeout(800);
+    }
+  );
+  const typed = steps.find((s) => s.action === 'type' && s.value === 'blue');
+  expect(typed?.fieldName).toBe('Colour');
+});
+
+test('Settings survive a service-worker restart', async () => {
+  const ctl = await extensionPage();
+  const custom = { autoSave: false, smartDedup: false, captureOnNavigation: false, includeTimestamp: false, maxSessions: 50 };
+  const saved = await send(ctl, { action: 'saveSettings', settings: { ...(await send(ctl, { action: 'getSettings' })).settings, ...custom } });
+  expect(saved?.success, `saveSettings failed: ${saved?.error}`).toBe(true);
+
+  // Stop the worker so the next message starts it cold and reloads settings
+  // from storage. (Chrome does this by itself after ~30 s idle.)
+  const cdp = await context.newCDPSession(ctl);
+  await cdp.send('ServiceWorker.enable');
+  await cdp.send('ServiceWorker.stopAllWorkers');
+  await ctl.waitForTimeout(500);
+
+  const after = await send(ctl, { action: 'getSettings' });
+  expect(after?.settings).toMatchObject(custom);
+
+  // Put the defaults back for the tests that follow.
+  await send(ctl, { action: 'saveSettings', settings: { ...after.settings, autoSave: true, smartDedup: true, captureOnNavigation: true, includeTimestamp: true, maxSessions: 25 } });
+  await ctl.close().catch(() => {});
 });

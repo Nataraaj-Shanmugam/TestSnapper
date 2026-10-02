@@ -173,7 +173,9 @@ class Redactor {
 
     // Fully redact sensitive fields
     if (isIgnored === undefined ? this.shouldIgnoreField(element) : isIgnored) {
-      return '\u2022'.repeat(Math.min(value.length, 8)); // •••••••• (up to 8)
+      // T-43: always 8 dots. One per character (up to 8) disclosed the
+      // length of short secrets such as PINs and CVCs.
+      return '\u2022'.repeat(8);
     }
 
     // FUNC-014: Apply PII pattern masking unconditionally for ALL fields.

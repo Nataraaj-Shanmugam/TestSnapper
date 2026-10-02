@@ -102,6 +102,15 @@ var FieldNameResolver = (function () {
       this._fromFrameContext
     ];
 
+    // T-46: for a button or link, the text on it is what a reader of the
+    // exported document will look for — <button id="done">Finish</button>
+    // was recorded as "Done". Try the visible text before name/id there.
+    var tag = element.tagName ? element.tagName.toLowerCase() : '';
+    if (tag === 'button' || tag === 'a') {
+      strategies.splice(strategies.indexOf(this._fromButtonContext), 1);
+      strategies.splice(strategies.indexOf(this._fromMeaningfulAttributes), 0, this._fromButtonContext);
+    }
+
     for (var i = 0; i < strategies.length; i++) {
       try {
         var name = strategies[i].call(this, element);

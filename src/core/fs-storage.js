@@ -811,23 +811,31 @@ export class FSStorageManager {
    * @param {string} stepId - Step identifier
    * @returns {Promise<Array>} Array of asset objects for the step
    */
-  async getAssetsByStepId(stepId) {
+  async getAssetsByStepId(stepId, sessionId = null) {
+    // T-34: callers pass the sessionId (the review page always does); it was
+    // dropped here, so the folder path read every session's assets to find one.
     if (this._isServiceWorker) {
-      return await this._buffer.getAssetsByStepId(stepId);
+      return await this._buffer.getAssetsByStepId(stepId, sessionId);
     }
 
     const fsReady = await this.isFilesystemReady();
     if (fsReady) {
-      const allSessions = await this._fileSync.readSessionIndex();
-      for (const sessionMeta of allSessions) {
-        const assets = await this._fileSync.readAssets(sessionMeta.sessionId);
-        const matched = assets.filter(a => a.stepId === stepId);
-        if (matched.length > 0) return matched;
+      if (sessionId && !(await this.isInBuffer(sessionId))) {
+        const assets = await this._fileSync.readAssets(sessionId);
+        return assets.filter(a => a.stepId === stepId);
+      }
+      if (!sessionId) {
+        const allSessions = await this._fileSync.readSessionIndex();
+        for (const sessionMeta of allSessions) {
+          const assets = await this._fileSync.readAssets(sessionMeta.sessionId);
+          const matched = assets.filter(a => a.stepId === stepId);
+          if (matched.length > 0) return matched;
+        }
       }
     }
 
-    // Also check buffer
-    return await this._buffer.getAssetsByStepId(stepId);
+    // Buffered (not yet flushed) sessions, or no folder configured
+    return await this._buffer.getAssetsByStepId(stepId, sessionId);
   }
 
   /**

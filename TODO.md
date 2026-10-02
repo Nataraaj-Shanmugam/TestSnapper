@@ -35,80 +35,16 @@ Put in `release/store-assets/` (the README and developer guide already point the
 
 ## P2 — Should fix
 
-### Storage and performance
-
-### Permissions and packaging
-
-### On-page UI (floating panel and field-name prompt)
-- **T-46 · Buttons are named by their `id` before their visible text** — `<button id="done">Finish</button>`
-  is recorded as "Done". `field-name-resolver.js` tries `_fromMeaningfulAttributes` before
-  `_fromButtonContext` / `_fromElementText`; for buttons and links the visible label is what a reader
-  of the document will look for. Prefer visible text for clickable elements.
-- **T-21 · Prompt text and buttons fail contrast** `[CONS-31]` — help text and Skip are `#868e96` on
-  white (3.3:1) and `#71717a` on `#1E293B` (3.0:1); Confirm is white on `#4A7FB5` (4.2:1). All need 4.5:1.
-- **T-22 · Typing a field name can trigger the host page's shortcuts** `[CONS-89]` — the prompt's
-  input handles Enter/Escape only; other keys bubble out of the shadow root to the page, so sites with
-  single-key shortcuts (`/`, `j`, `k`, `?`) react. Stop propagation of key events from the dialog.
-- **T-23 · Injected UI misbehaves on some pages** `[CONS-08, CONS-68, CONS-69]` — the panel's
-  shadow root lacks the `:host { all: initial }` reset the prompt and toast have, so host fonts and
-  text transforms leak in; all three surfaces are appended to `document.body` with
-  `position: fixed`, which breaks when the page puts a `transform` or `filter` on `body`; the panel
-  sits centred over the page header and can only be moved with a mouse. Append to
-  `document.documentElement`, add the reset, and allow keyboard nudging.
-- **T-24 · Floating panel's recording dot pulses forever** `[CONS-70]` — `content.js` panel styles
-  have `animation: pulse 2s infinite` and no `prefers-reduced-motion` rule (the extension pages have
-  one).
-- **T-25 · Pages can forge steps** `[CONS-54]` — no capture listener checks `event.isTrusted`, and
-  `value` has no length limit, so a page can inject fake steps into a recording or flood storage.
-  Ignore untrusted events and cap value length.
-
-### Extension pages
-- **T-26 · Drag handles are hard to see** `[CONS-71]` — `.step-handle` uses `--text-disabled`:
-  `#94A3B8` on white (2.6:1) and `#475569` on `#1E293B` (1.9:1); controls need 3:1.
-- **T-27 · No empty state for zero sessions, and load failures are silent** `[CONS-73, CONS-72]` —
-  the popup's Export tab shows a full, disabled form with an empty dropdown; `loadSessions()` failures
-  are only logged. Show "No recordings yet — press Start on the Recording tab" and an error message.
-- **T-28 · Backups don't warn that screenshots aren't redacted** `[SEC-5]` — *Backup All Data* writes
-  every screenshot to one file with no notice.
-
-### Build config
-- **T-31 · Manifest has no `homepage_url` or `short_name`** `[CONS-64]` — add both.
+_Nothing open._
 
 ---
 
 ## P3 — Hygiene and polish
 
-- **T-32 · Dead code that tests still cover** `[CONS-45, CONS-19]` — `step-utils.js` (whole file),
-  `recorder-utils.validateSettings` (the background validates settings itself in `SettingsManager`),
-  `recorder-utils.shouldCaptureNavigationScreenshot`, `SelectorEngine.isStepDuplicate`, and
-  `Utils.generateStepDescription` (the review page has its own). Delete, or make production use them.
-- **T-33 · Two field-name cleaners** `[CONS-22]` — `selector.js` `_cleanFieldName` (used via
-  `extractFieldName` for fallbacks and form names) lacks the acronym handling added to
-  `field-name-resolver.js`. Delegate to the resolver.
-- **T-34 · `fs-storage.getAssetsByStepId` ignores `sessionId`** `[CONS-21]` — the review page passes
-  it, but the folder path scans every session.
-- **T-35 · Storage key names are spelled out in four files** `[CONS-25]` — `storage.js`,
-  `schema-migrator.js`, `orphan-cleaner.js`, `popup.js`. Export them from one module.
-- **T-36 · Control flow keyed to English messages** `[CONS-47]` — `content.js` retries on
-  `response.error === 'No active session'`; cancellation is detected with `/cancel/i`. Use error codes.
-- **T-37 · Folder sync writes screenshots one at a time** `[CONS-79]` — `file-sync.js` loops with
-  `await` per file; write in parallel batches of ~8.
-- **T-38 · Click highlight timer can remove the wrong highlight** `[CONS-81]` —
-  `setTimeout(removeHighlight, 1000)` removes whatever overlay is current; bind the timer to its own.
-- **T-39 · Leftover and ineffective tests** `[CONS-82, CONS-83]` — `tests/__init__.py`,
-  `tests/debug_export.js`, `tests/verify_*.js`, `tests/test_compression.mjs` are run by nothing; the
-  `stepCount` test in `tests/export/export-service.test.js` passes with any value because the
-  timestamp contains a `7`.
-- **T-40 · Stale comment** `[CONS-84]` — `quota-monitor.js` opens "With unlimitedStorage removed from
-  manifest.json…"; it is in the manifest.
-- **T-41 · Popup headings skip a level** `[CONS-90]` — `<h1>` then `<h3>` throughout `popup.html`.
-- **T-43 · Sensitive values reveal their length** `[SEC-7]` — `redactor.maskValue` writes one `•` per
-  character up to 8; use a fixed-length mask.
-- **T-44 · Unescaped attribute selectors** `[CONS-77]` — `selector.js` builds `[name="…"]`,
-  `[aria-label="…"]`, `[placeholder="…"]` without `CSS.escape`. Selectors are internal only now, so
-  the impact is wrong duplicate detection, not bad exports.
-- **T-45 · No CI, linter or formatter** `[CONS-18]` — a GitHub Actions job running `npm test` and
-  the build would catch most regressions; e2e needs a headed Chrome (xvfb).
+- **T-47 · Unit coverage of the three biggest files is 0%** — `npm run test:coverage` now runs
+  (37% overall), but `background.js`, `content.js` and `popup.js` are covered only by the e2e suite.
+  `background.js` in particular would benefit from extracting its message handlers into testable
+  modules (the pattern `recorder-utils.js` already follows).
 
 ---
 

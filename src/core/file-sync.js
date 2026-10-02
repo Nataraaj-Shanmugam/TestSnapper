@@ -763,6 +763,7 @@ export class FileSync {
 
     // Write screenshots as separate binary files (PERF-007)
     const serializedSteps = [];
+    const pendingWrites = [];
     for (const step of steps) {
       const asset = assetMap.get(step.id);
       const dataUrl = asset ? (asset.dataUrl || asset.data || null) : null;
@@ -774,15 +775,23 @@ export class FileSync {
       const serializedStep = { ...stepFields };
 
       if (dataUrl) {
-        // Write binary screenshot file; store relative path on step
-        const screenshotFile = await this._writeScreenshot(sessionDir, step.id, dataUrl);
-        serializedStep.screenshotFile = screenshotFile;
+        pendingWrites.push({ serializedStep, stepId: step.id, dataUrl });
       } else if (step.screenshotFile) {
         // Already has a file reference from a previous write — preserve it
         serializedStep.screenshotFile = step.screenshotFile;
       }
 
       serializedSteps.push(serializedStep);
+    }
+
+    // T-37: these were written one file at a time (each a handle lookup,
+    // createWritable, write, close), so a long session stalled for seconds
+    // after Stop. Write in parallel batches.
+    const WRITE_BATCH = 8;
+    for (let i = 0; i < pendingWrites.length; i += WRITE_BATCH) {
+      await Promise.all(pendingWrites.slice(i, i + WRITE_BATCH).map(async (w) => {
+        w.serializedStep.screenshotFile = await this._writeScreenshot(sessionDir, w.stepId, w.dataUrl);
+      }));
     }
 
     // Compact JSON (no pretty-printing) to reduce file size and write time
