@@ -13,7 +13,9 @@
     "unlimitedStorage",
     "downloads",
     "scripting",
-    "notifications",
+    "notifications"
+  ],
+  "optional_permissions": [
     "webRequest"
   ],
   "host_permissions": [
@@ -26,23 +28,6 @@
     "service_worker": "src/background/background.js",
     "type": "module"
   },
-  "content_scripts": [
-    {
-      "matches": [
-        "<all_urls>",
-        "file:///*"
-      ],
-      "js": [
-        "src/content/logger.js",
-        "src/content/selector.js",
-        "src/content/field-name-resolver.js",
-        "src/content/redactor.js",
-        "src/content/content.js"
-      ],
-      "run_at": "document_end",
-      "all_frames": true
-    }
-  ],
   "action": {
     "default_popup": "src/ui/popup/popup.html",
     "default_title": "TestSnapper - Record UI Tests",

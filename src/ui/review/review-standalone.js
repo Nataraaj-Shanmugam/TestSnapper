@@ -89,6 +89,8 @@ const progressModal = document.getElementById('progressModal');
 const progressStatus = document.getElementById('progressStatus');
 const progressPercent = document.getElementById('progressPercent');
 const cancelExportBtn = document.getElementById('cancelExportBtn');
+// Set by the Cancel button; checked before a finished export is downloaded.
+let exportCancelRequested = false;
 
 let newStepScreenshotBlob = null;
 let insertAfterStepId = null;
@@ -325,6 +327,7 @@ function setupEventListeners() {
   // here so Cancel feels immediate even if the export is past its last check.
   if (cancelExportBtn) {
     cancelExportBtn.addEventListener('click', () => {
+      exportCancelRequested = true;
       try {
         exportService.cancelExport(sessionId);
       } catch (err) {
@@ -1812,9 +1815,14 @@ async function handleSaveAndExport() {
     showProgressModal();
 
     // R-004: the Configure Export panel's choices reach the export.
+    exportCancelRequested = false;
     const result = await exportService.exportSession(sessionId, format, (progress) => {
       updateProgressUI(progress.percent || 0, progress.status);
     }, readExportConfig());
+
+    // The user may press Cancel in the moment between the file being built
+    // and the download starting; the dialog has already said "cancelled".
+    if (exportCancelRequested) throw new Error('Export cancelled by user');
 
     let downloadUrl;
     const filename = result.filename.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');

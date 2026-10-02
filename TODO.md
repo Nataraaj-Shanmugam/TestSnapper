@@ -38,20 +38,12 @@ Put in `release/store-assets/` (the README and developer guide already point the
 ### Storage and performance
 
 ### Permissions and packaging
-- **T-17 · Permissions for features that are off by default** `[P2-10, CONS-38, SEC-8]` —
-  `webRequest` is always requested though API capture defaults off (a common store-review flag), and
-  the static `content_scripts` entry parses ~147 KB in every frame of every page even when not
-  recording. Move `webRequest` to `optional_permissions` and request it when the setting is turned
-  on; consider injecting the content scripts only when recording starts.
-- **T-18 · jsPDF 2.5.1 has a published advisory** `[P2-9]` — CVE-2025-29907 (ReDoS, fixed in 3.0.1).
-  Input is self-generated, so exposure is low, but scanners flag it. Upgrade, re-pin the SHA-384 in
-  `scripts/download-libs.js`, and regression-test PDF export.
-- **T-19 · Build output isn't clean or faithful** `[CONS-14, CONS-15]` — `webpack.config.js` has
-  `clean: false`, so stale files survive in `dist/`; Terser minifies the copied `libs/*.min.js`, so the
-  shipped bytes aren't the SHA-verified ones (it also generates the `.LICENSE.txt` files). Set
-  `clean: true` and exclude `libs/` from minification (keeping the licence notices in `libs/`).
 
 ### On-page UI (floating panel and field-name prompt)
+- **T-46 · Buttons are named by their `id` before their visible text** — `<button id="done">Finish</button>`
+  is recorded as "Done". `field-name-resolver.js` tries `_fromMeaningfulAttributes` before
+  `_fromButtonContext` / `_fromElementText`; for buttons and links the visible label is what a reader
+  of the document will look for. Prefer visible text for clickable elements.
 - **T-21 · Prompt text and buttons fail contrast** `[CONS-31]` — help text and Skip are `#868e96` on
   white (3.3:1) and `#71717a` on `#1E293B` (3.0:1); Confirm is white on `#4A7FB5` (4.2:1). All need 4.5:1.
 - **T-22 · Typing a field name can trigger the host page's shortcuts** `[CONS-89]` — the prompt's
@@ -80,10 +72,6 @@ Put in `release/store-assets/` (the README and developer guide already point the
   every screenshot to one file with no notice.
 
 ### Build config
-- **T-29 · Logger stays at `info` in production** `[CONS-61]` — `src/core/logger.js` only drops to
-  `warn` when `typeof process !== 'undefined'`, which is never true in a browser or service worker.
-- **T-30 · Babel targets Chrome 88; the manifest requires 105** `[CONS-62]` — align
-  `webpack.config.js` `targets.chrome` with `minimum_chrome_version`.
 - **T-31 · Manifest has no `homepage_url` or `short_name`** `[CONS-64]` — add both.
 
 ---
@@ -114,8 +102,6 @@ Put in `release/store-assets/` (the README and developer guide already point the
 - **T-40 · Stale comment** `[CONS-84]` — `quota-monitor.js` opens "With unlimitedStorage removed from
   manifest.json…"; it is in the manifest.
 - **T-41 · Popup headings skip a level** `[CONS-90]` — `<h1>` then `<h3>` throughout `popup.html`.
-- **T-42 · Library download hardening** `[CONS-63]` — `scripts/download-libs.js` follows redirects
-  with no limit or host allow-list, and the docx hash is trust-on-first-use.
 - **T-43 · Sensitive values reveal their length** `[SEC-7]` — `redactor.maskValue` writes one `•` per
   character up to 8; use a fixed-length mask.
 - **T-44 · Unescaped attribute selectors** `[CONS-77]` — `selector.js` builds `[name="…"]`,

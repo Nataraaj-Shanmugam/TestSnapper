@@ -10,7 +10,7 @@ For a first-day walkthrough see [onboard.md](onboard.md); for user-facing behavi
 
 ```
 src/background/background.js   Service worker — the only owner of recording state
-src/content/*.js               Classic scripts injected into every frame
+src/content/*.js               Classic scripts, registered only while recording (all frames)
 src/core/*.js                  ES modules shared by the worker and the extension pages
 src/ui/popup/                  Toolbar popup (ES module page)
 src/ui/review/                 Review & export page (ES module page)
@@ -28,7 +28,7 @@ content.js`.
 
 | Where | Constraint | Consequence |
 |---|---|---|
-| Content scripts | Can be injected more than once into the same frame | Top-level `var`, class definitions wrapped in `if (!window.X)`, `__testSnapperInitialized` / `__testSnapperListenerBound` guards |
+| Content scripts | Can be injected more than once into the same frame (registration + explicit injection at start) | Top-level `var`, class definitions wrapped in `if (!window.X)`, `__testSnapperInitialized` / `__testSnapperListenerBound` guards |
 | Service worker | No `document`, `window`, `FileReader` or DOM canvas; can be killed at any time | State is persisted on every change (`activeRecording` key) and restored on wake; images use `OffscreenCanvas` |
 | Extension pages | CSP `script-src 'self'`, no remote code | Libraries are vendored in `libs/` and loaded with `chrome.runtime.getURL()` |
 | Everywhere | No network egress | No web fonts, analytics or CDN fallbacks |
@@ -50,8 +50,13 @@ Popup ──stopRecording──▶ Background ──flushPendingInputs──▶ 
 ### Start
 `startRecording` (popup → background) creates a session (`StorageManager.createSession`), stores
 `{ sessionId, tabId, state }` in the `StateManager`, persists it as `activeRecording`, sets the
-badge, optionally attaches API capture, and messages the tab. If the content script isn't there
-(the tab predates the install), the worker injects it with `chrome.scripting`.
+badge, registers the recorder content scripts (`registerRecorderScripts`, id
+`testsnapper-recorder`, all frames, persisted across restarts), injects them into the recorded tab's
+frames with `chrome.scripting.executeScript`, optionally attaches API capture, and messages the tab.
+There is no static `content_scripts` entry: pages get the recorder only while a recording runs, and
+`clearActiveRecording()` unregisters it whenever the recording ends (stop, failed start, failed
+recovery). On page load a content script reads `activeRecording` from storage and only messages
+the worker when it exists, so idle browsing never wakes the service worker.
 
 ### Capture (content.js)
 Listeners are attached with `{ capture: true, signal }` so an `AbortController` removes them all on

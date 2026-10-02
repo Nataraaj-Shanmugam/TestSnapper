@@ -149,7 +149,7 @@ export class ExportService {
     };
 
     try {
-      switch (format.toLowerCase()) {
+      const result = await (async () => { switch (format.toLowerCase()) {
         case 'json':
           notify({ percent: 90, status: 'Preparing JSON export...' });
           return this._exportJSON(exportData, sessionId);
@@ -171,7 +171,15 @@ export class ExportService {
 
         default:
           throw new Error(`Unsupported format: ${format}`);
+      } })();
+
+      // A Cancel that arrives after a builder's last checkpoint (while the
+      // final file is being assembled) used to let the download go ahead
+      // while the page said "Export cancelled.". Honour it here too.
+      if (this._isCancelled(sessionId)) {
+        throw new Error('Export cancelled by user');
       }
+      return result;
     } finally {
       this._clearCancellation(sessionId);
       this._imgOptsMap.delete(sessionId);

@@ -184,12 +184,12 @@ Full policy: [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
 | Permission | Why TestSnapper needs it |
 |---|---|
 | `tabs`, `activeTab` | Know which tab is being recorded, and its URL and title |
-| `scripting` | Re-attach the recorder to a tab that was open before the extension loaded |
-| `<all_urls>` host access | Record on whichever site you are testing |
+| `scripting` | Attach the recorder to pages only while a recording runs, and check for a focused password or payment field before each screenshot |
+| `<all_urls>` host access | Record on whichever site you are testing. The recorder is only attached to pages while a recording is running |
 | `storage`, `unlimitedStorage` | Keep sessions and screenshots locally; screenshots outgrow the default quota |
 | `downloads` | Save exported files and backups |
 | `notifications` | Tell you when an interrupted recording could not be recovered |
-| `webRequest` | Optional API call capture (method, URL, status only) — used only when you turn it on |
+| `webRequest` *(optional)* | API call capture (method, URL, status only). Not granted at install — Chrome asks when you turn the setting on, and it's released when you turn it off |
 
 To record on local `file://` pages, open `chrome://extensions` → TestSnapper → **Details** → turn on
 **Allow access to file URLs**.
@@ -227,8 +227,10 @@ More detail: [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) and [onboard.md](onboard.m
 
 - **Manifest V3.** The background service worker (`src/background/background.js`) is an ES module
   bundled by Webpack; it owns recording state, screenshots, storage and recovery.
-- **Content scripts** are plain scripts injected into every frame at `document_end`. They use `var`
-  at the top level and guard against double injection.
+- **Content scripts** are plain scripts, registered with `chrome.scripting.registerContentScripts`
+  only while a recording is running (all frames, `document_end`) and injected into the recorded tab
+  when it starts. Nothing is injected into pages while you aren't recording. They use `var` at the
+  top level and guard against double injection.
 - **Extension pages** (popup, review) are ES modules under a strict CSP (`script-src 'self'`) and are
   copied into `dist/` as-is.
 - **Storage** uses separate keys per session — `testsnapper_sessions`, `testsnapper_steps_{id}`
@@ -277,7 +279,7 @@ Both are MIT licensed and shipped with their notices in `libs/*.LICENSE.txt`.
 | Library | Version | Used for |
 |---|---|---|
 | [docx](https://github.com/dolanmiu/docx) | 7.8.2 | Word export |
-| [jsPDF](https://github.com/parallax/jsPDF) | 2.5.1 | PDF export |
+| [jsPDF](https://github.com/parallax/jsPDF) | 4.2.1 | PDF export |
 
 ---
 

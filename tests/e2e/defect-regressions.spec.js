@@ -281,3 +281,51 @@ test('T-05: a failed screenshot does not leave the floating panel hidden', async
     await target.close().catch(() => {});
   }
 });
+
+test('T-17: the recorder is registered only while recording, and follows navigation', async () => {
+  await context.route(`${TEST_ORIGIN}/nav-a`, (route) => route.fulfill({
+    status: 200, contentType: 'text/html', body: `<html><body><a id="go" href="${TEST_ORIGIN}/nav-b">Next page</a></body></html>`,
+  }));
+  await context.route(`${TEST_ORIGIN}/nav-b`, (route) => route.fulfill({
+    status: 200, contentType: 'text/html', body: '<html><body><button id="done" type="button">Finish</button></body></html>',
+  }));
+
+  const ctl = await extensionPage();
+  const registered = () => ctl.evaluate(async () =>
+    (await chrome.scripting.getRegisteredContentScripts()).map((s) => s.id));
+  expect(await registered(), 'nothing registered while idle').toEqual([]);
+
+  const target = await context.newPage();
+  await target.goto(`${TEST_ORIGIN}/nav-a`);
+  await target.waitForLoadState();
+  const tabId = await ctl.evaluate(async (url) => {
+    const tabs = await chrome.tabs.query({});
+    return tabs.find((t) => t.url === url)?.id ?? null;
+  }, `${TEST_ORIGIN}/nav-a`);
+  const started = await send(ctl, {
+    action: 'startRecording', tabId,
+    tabInfo: { url: `${TEST_ORIGIN}/nav-a`, title: 'nav', width: 1280, height: 800, tabId },
+  });
+  expect(started?.success, `startRecording failed: ${started?.error}`).toBe(true);
+  expect(await registered()).toEqual(['testsnapper-recorder']);
+
+  await target.bringToFront();
+  await target.click('#go');
+  await target.waitForURL(`${TEST_ORIGIN}/nav-b`);
+  await target.waitForTimeout(1_000);
+  await target.click('#done');
+  await target.waitForTimeout(800);
+
+  const reviewOpened = context.waitForEvent('page', { timeout: 8_000 }).catch(() => null);
+  const stopped = await send(ctl, { action: 'stopRecording', tabId });
+  expect(stopped?.success).toBe(true);
+  (await reviewOpened)?.close().catch(() => {});
+  expect(await registered(), 'unregistered after Stop').toEqual([]);
+
+  const res = await send(ctl, { action: 'getSessionSteps', sessionId: started.sessionId });
+  const finish = (res?.steps || []).find((s) => s.action === 'click' && /finish|done/i.test(s.fieldName || ''));
+  expect(finish, `click on the second page recorded — got ${JSON.stringify((res?.steps || []).map((s) => [s.action, s.fieldName]))}`).toBeTruthy();
+
+  await ctl.close().catch(() => {});
+  await target.close().catch(() => {});
+});

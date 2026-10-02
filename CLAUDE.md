@@ -17,7 +17,7 @@ TestSnapper is a Chrome browser extension (Manifest V3) that records UI test ses
 
 ### Manifest V3 Extension
 - **Background:** Service worker (`src/background/background.js`) — ES module, handles recording state, screenshots, exports, session recovery
-- **Content Scripts:** Injected into all pages at `document_end`, all frames
+- **Content Scripts:** Registered with `chrome.scripting.registerContentScripts` only while recording (all frames, `document_end`) and injected into the recorded tab at start; no static `content_scripts` in the manifest
   - `src/content/selector.js` — Multi-strategy selector engine (CSS, XPath, framework-specific) with JSDoc
   - `src/content/redactor.js` — Privacy redaction for sensitive data (21 patterns)
   - `src/content/field-name-resolver.js` — Advanced field name extraction with 9 strategies
@@ -42,7 +42,7 @@ TestSnapper is a Chrome browser extension (Manifest V3) that records UI test ses
   - `src/core/privacy-utils.js` — Server-side PII masking backstop applied to every step before it is stored
 
 ### Build System
-- Webpack 5 + Babel (targets Chrome 88; the manifest requires 105 — see TODO T-30)
+- Webpack 5 + Babel (targets Chrome 105, matching `minimum_chrome_version`); `clean: true`; vendored `libs/` are copied, never minified
 - `cross-env` for Windows/macOS/Linux compatibility
 - CopyPlugin copies non-bundled source files to `dist/`
 - Only background.js is bundled; content scripts and UI are copied as-is

@@ -60,12 +60,12 @@ TestSnapper makes **no network requests**. It does not:
 | Permission | Used for |
 |---|---|
 | `tabs`, `activeTab` | Identifying the tab being recorded and its URL and title |
-| `scripting` | Attaching the recorder to a tab that was already open |
-| Access to all sites | Recording on whichever site you choose to test |
+| `scripting` | Attaching the recorder to the pages of a recording while it runs, and checking for a focused password or payment field before a screenshot |
+| Access to all sites | Recording on whichever site you choose to test. TestSnapper's recorder is attached to pages only while a recording is running |
 | `storage`, `unlimitedStorage` | Keeping sessions and screenshots on your device |
 | `downloads` | Saving exports and backups |
 | `notifications` | Telling you when an interrupted recording could not be recovered |
-| `webRequest` | Optional API Call Capture described in section 1; inactive unless you turn it on |
+| `webRequest` (optional) | API Call Capture described in section 1. Not granted at install: Chrome asks for it when you turn the setting on, and it is released when you turn it off |
 
 ## 6. Your control
 

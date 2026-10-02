@@ -1,53 +1,30 @@
-# TestSnapper Libraries
+# Vendored libraries
 
-This directory contains third-party libraries used by TestSnapper.
+Third-party code the extension ships. Extension pages may only run their own scripts
+(`script-src 'self'`) and TestSnapper loads no remote code, so these live here and are loaded
+with `chrome.runtime.getURL()`.
 
-## Required Libraries
+| File | Library | Version | Used for | Licence notice |
+|---|---|---|---|---|
+| `docx.min.js` | [docx](https://github.com/dolanmiu/docx) | 7.8.2 | Word export | `docx.min.js.LICENSE.txt` |
+| `jspdf.umd.min.js` | [jsPDF](https://github.com/parallax/jsPDF) | 4.2.1 | PDF export | `jspdf.umd.min.js.LICENSE.txt` (also in the file header) |
 
-### 1. docx.min.js
-- **Purpose:** Generate .docx (Word) documents
-- **Version:** 7.8.2 or higher
-- **Source:** https://unpkg.com/docx@7.8.2/build/index.js
-- **License:** MIT
-- **Download:**
-  ```bash
-  curl -o libs/docx.min.js https://unpkg.com/docx@7.8.2/build/index.js
-  ```
+Both are MIT licensed.
 
-### 2. html2pdf.bundle.min.js
-- **Purpose:** Generate PDF documents from HTML
-- **Version:** 0.10.1 or higher
-- **Source:** https://unpkg.com/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js
-- **License:** MIT
-- **Download:**
-  ```bash
-  curl -o libs/html2pdf.bundle.min.js https://unpkg.com/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js
-  ```
-
-## Installation
-
-Run the setup script to download all required libraries:
+## Getting them
 
 ```bash
 npm run setup-libs
 ```
 
-Or manually download using curl:
+`scripts/download-libs.js` downloads each file from its CDN and checks it against a pinned SHA-384.
+A mismatch — on download or for a file already here — stops the setup. The pins were cross-checked
+as identical across cdnjs / jsDelivr / unpkg and the npm package.
 
-```bash
-cd libs
-curl -o docx.min.js https://unpkg.com/docx@7.8.2/build/index.js
-curl -o html2pdf.bundle.min.js https://unpkg.com/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js
-```
+## Rules
 
-## Loading Behavior
-
-Libraries are loaded **only** from the extension package via
-`chrome.runtime.getURL()`. There is no CDN fallback and no remote code path:
-Manifest V3 forbids remote hosted code, and both extension pages ship
-`script-src 'self'`. If a local library is missing, the affected export
-format fails cleanly rather than fetching anything.
-
-## License Information
-
-All libraries are used under their respective MIT licenses. See individual library documentation for details.
+- Don't edit these files. `.gitattributes` marks them `-text` so line endings are never rewritten,
+  and the build copies them without minifying, so the shipped bytes are the verified bytes.
+- To upgrade: change the URL and `knownSha384` in `scripts/download-libs.js`, delete the old file,
+  run `npm run setup-libs`, update the licence file and this table, and regression-test the export.
+- This README is not packaged (excluded in `webpack.config.js`).

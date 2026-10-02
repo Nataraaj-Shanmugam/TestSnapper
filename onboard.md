@@ -57,7 +57,7 @@ npm run setup
 # 2a. Install npm dependencies
 npm install
 
-# 2b. Download third-party libs (docx 7.8.2 and jsPDF 2.5.1) into libs/
+# 2b. Download third-party libs (docx 7.8.2 and jsPDF 4.2.1) into libs/
 #     libs/ is gitignored — must be run on every fresh clone
 npm run setup-libs
 
@@ -113,7 +113,7 @@ No environment variables are required. The only variable used at build time is `
 | File | Role | What it initializes |
 |------|------|---------------------|
 | `src/background/background.js` | Service worker — registered in `manifest.json` | `StorageManager`, `ExportService`, `RecordingStateManager`, `SettingsManager`; all `chrome.runtime.onMessage` handlers; session recovery on startup |
-| `src/content/content.js` | Content script injected into every tab at `document_end` | DOM event listeners (click/input/select), floating recording panel, modal queue for field name entry |
+| `src/content/content.js` | Content script, registered only while recording (all frames, `document_end`) | DOM event listeners (click/input/select), floating recording panel, modal queue for field name entry |
 | `src/ui/popup/popup.html` | Extension popup (`default_popup` in manifest) | Loads `popup.js` — wires UI controls, sends messages to service worker |
 | `src/ui/review/review-standalone.html` | Full-page review UI — opened programmatically by `background.js` after stop | Loads `review-standalone.js` — fetches session data, renders step cards |
 

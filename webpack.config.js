@@ -1,5 +1,6 @@
 const path = require('path');
 const CopyPlugin = require('copy-webpack-plugin');
+const TerserPlugin = require('terser-webpack-plugin');
 const fs = require('fs');
 
 // Read version from package.json for manifest injection
@@ -30,7 +31,9 @@ module.exports = {
   output: {
     path: path.resolve(__dirname, 'dist'),
     filename: 'src/background/[name].js',
-    clean: false // Don't clean to preserve manually copied files
+    // T-19: was false, so files from earlier builds (removed sources, test
+    // harnesses) survived in dist/ and could be zipped into a release.
+    clean: true
   },
 
   module: {
@@ -43,8 +46,9 @@ module.exports = {
           options: {
             presets: [
               ['@babel/preset-env', {
+                // T-30: match manifest.json minimum_chrome_version.
                 targets: {
-                  chrome: '88'
+                  chrome: '105'
                 },
                 modules: false
               }]
@@ -102,6 +106,15 @@ module.exports = {
   },
 
   optimization: {
-    minimize: process.env.NODE_ENV === 'production'
+    minimize: process.env.NODE_ENV === 'production',
+    minimizer: [
+      new TerserPlugin({
+        // T-19: the vendored libraries are already minified and are pinned by
+        // SHA-384 in scripts/download-libs.js. Re-minifying them meant the
+        // shipped bytes were not the verified bytes (and Terser moved their
+        // licence banners out into generated .LICENSE.txt files).
+        exclude: /^libs\//
+      })
+    ]
   }
 };

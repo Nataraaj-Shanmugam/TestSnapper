@@ -219,3 +219,26 @@ describe('ExportService — Author / Start Time / End Time in every export', () 
     expect(content).toContain('**End Time:**');
   });
 });
+
+describe('ExportService.exportSession — late cancellation', () => {
+  const storage = {
+    getSession: async () => ({ sessionId: 's1', sessionName: 'Late cancel', createdAt: '2026-10-01T10:00:00Z' }),
+    getSteps: async () => [{ id: 'a', sequence: 1, action: 'click', fieldName: 'Save', url: 'https://app.test/' }],
+    getAllAssets: async () => [],
+  };
+
+  it('does not return a file when Cancel lands after the last checkpoint', async () => {
+    const service = new ExportService(storage);
+    const exporting = service.exportSession('s1', 'json', (p) => {
+      // The JSON builder has no checkpoints of its own; cancel as it starts.
+      if (/Preparing JSON/.test(p.status)) service.cancelExport('s1');
+    });
+    await expect(exporting).rejects.toThrow(/cancel/i);
+  });
+
+  it('still exports normally when nothing was cancelled', async () => {
+    const service = new ExportService(storage);
+    const result = await service.exportSession('s1', 'json', () => {});
+    expect(result.filename).toMatch(/\.json$/);
+  });
+});

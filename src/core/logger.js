@@ -41,8 +41,15 @@ export const Logger = {
   }
 };
 
-// Suppress info/debug in production builds
-if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'production') {
+// Suppress info/debug in production.
+// T-29: this only checked `process.env.NODE_ENV`, but `process` doesn't exist
+// in a browser or service worker, so shipped builds logged at info level
+// (session ids, field names). An installed-from-store extension's manifest
+// carries `update_url`; an unpacked development build's doesn't.
+const isStoreInstall = typeof chrome !== 'undefined' &&
+  typeof chrome.runtime?.getManifest === 'function' &&
+  'update_url' in (chrome.runtime.getManifest() || {});
+if (isStoreInstall || (typeof process !== 'undefined' && process.env?.NODE_ENV === 'production')) {
   Logger.setLevel('warn');
 }
 

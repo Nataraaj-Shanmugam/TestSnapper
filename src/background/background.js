@@ -296,6 +296,45 @@ const CONTENT_SCRIPT_FILES = [
   'src/content/content.js'
 ];
 
+// T-17: the recorder used to be a static manifest content script, so ~147 KB
+// was parsed — and three engines constructed — in every frame of every page,
+// whether or not anything was being recorded. It is now registered only for
+// the lifetime of a recording. persistAcrossSessions keeps it registered
+// through service-worker and browser restarts, so recovery and navigation
+// mid-recording behave exactly as before.
+const RECORDER_SCRIPT_ID = 'testsnapper-recorder';
+
+async function registerRecorderScripts() {
+  try {
+    const existing = await chrome.scripting.getRegisteredContentScripts({ ids: [RECORDER_SCRIPT_ID] });
+    if (existing.length) return;
+    await chrome.scripting.registerContentScripts([{
+      id: RECORDER_SCRIPT_ID,
+      matches: ['<all_urls>'],
+      js: CONTENT_SCRIPT_FILES,
+      runAt: 'document_end',
+      allFrames: true,
+      persistAcrossSessions: true
+    }]);
+  } catch (err) {
+    Logger.warn('Could not register recorder content scripts:', err);
+  }
+}
+
+async function unregisterRecorderScripts() {
+  try {
+    await chrome.scripting.unregisterContentScripts({ ids: [RECORDER_SCRIPT_ID] });
+  } catch (_) {
+    // Not registered — nothing to do.
+  }
+}
+
+/** The recording is over: drop its persisted state and the recorder scripts (T-17). */
+async function clearActiveRecording() {
+  await chrome.storage.local.remove('activeRecording');
+  await unregisterRecorderScripts();
+}
+
 chrome.runtime.onInstalled.addListener((details) => {
   // T-01: earlier versions pointed this at forms.gle/testsnapper-feedback, a
   // short link that was never provisioned, so uninstalling opened a dead page
@@ -340,14 +379,17 @@ storage.onQuotaWarning((usage) => {
 const recoveryReady = (async () => {
   try {
     const { activeRecording } = await chrome.storage.local.get('activeRecording');
-    if (!activeRecording) return;
+    if (!activeRecording) {
+      await unregisterRecorderScripts(); // T-17: nothing is recording
+      return;
+    }
 
     Logger.debug('🔄 Recovering active recording:', activeRecording.sessionId);
 
     // Validate that the recording data is complete
     if (!activeRecording.session || !activeRecording.session.sessionId) {
       Logger.warn('⚠️ Invalid active recording data, clearing...');
-      await chrome.storage.local.remove('activeRecording');
+      await clearActiveRecording();
       return;
     }
 
@@ -391,7 +433,7 @@ const recoveryReady = (async () => {
       if (!alreadyInjected) {
         try {
           await chrome.scripting.executeScript({
-            target: { tabId: recordingTab.id },
+            target: { tabId: recordingTab.id, allFrames: true }, // T-17
             files: CONTENT_SCRIPT_FILES
           });
           Logger.debug('Content scripts re-injected');
@@ -401,7 +443,7 @@ const recoveryReady = (async () => {
             Logger.error('Failed to re-inject content scripts:', injectErr);
             await addPendingFlush(session.sessionId);
             await markSessionIncomplete(session.sessionId);
-            await chrome.storage.local.remove('activeRecording');
+            await clearActiveRecording();
             return;
           }
         }
@@ -460,14 +502,14 @@ const recoveryReady = (async () => {
         Logger.error('Failed to restore recording state:', err);
         await addPendingFlush(session.sessionId);
         await markSessionIncomplete(session.sessionId);
-        await chrome.storage.local.remove('activeRecording');
+        await clearActiveRecording();
       }
     } else {
       // Tab is gone - mark session as incomplete
       Logger.warn('⚠️ Recording tab no longer exists, marking session incomplete');
       await addPendingFlush(session.sessionId);
       await markSessionIncomplete(session.sessionId);
-      await chrome.storage.local.remove('activeRecording');
+      await clearActiveRecording();
 
       try {
         await chrome.notifications.create('session-recovery-failed', {
@@ -484,7 +526,7 @@ const recoveryReady = (async () => {
   } catch (err) {
     Logger.error('Failed to recover active recording:', err);
     // Clear corrupt active recording data
-    await chrome.storage.local.remove('activeRecording');
+    await clearActiveRecording();
   }
 })();
 
@@ -600,7 +642,7 @@ async function persistActiveRecording() {
       }
     });
   } else {
-    await chrome.storage.local.remove('activeRecording');
+    await clearActiveRecording();
   }
 }
 
@@ -932,6 +974,7 @@ async function startRecording(tabId, tabInfo) {
     await persistActiveRecording();
 
     await BadgeManager.setRecording(tabId);
+    await registerRecorderScripts(); // T-17: pages loaded from now on get the recorder
 
     // Ping first to skip re-injection if content scripts are already loaded
     let alreadyLoaded = false;
@@ -945,7 +988,8 @@ async function startRecording(tabId, tabInfo) {
     if (!alreadyLoaded) {
       try {
         await chrome.scripting.executeScript({
-          target: { tabId },
+          // T-17: no static content script exists in iframes any more either.
+          target: { tabId, allFrames: true },
           files: CONTENT_SCRIPT_FILES
         });
       } catch (injectErr) {
