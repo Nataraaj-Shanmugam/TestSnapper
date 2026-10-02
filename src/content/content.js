@@ -2096,3 +2096,20 @@ chrome.storage.local.get('activeRecording').then(function(stored) {
 }).catch(function(err) {
   window.Logger?.debug('Could not read recording state:', err);
 });
+
+// T-47: unit tests load this file with require() (like redactor.js and
+// selector.js) and need its functions and recording state. Browsers have no
+// `module`, so this does nothing in the extension.
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    commitInput, flushPendingInputs, handleClick, handleKeydown, handleChange, handleSubmit, testSnapperFocusState,
+    placePanel, processStepWithManualEntry, getEnhancedFieldName,
+    state: {
+      get isRecording() { return isRecording; }, set isRecording(v) { isRecording = v; },
+      get isModalOpen() { return isModalOpen; }, set isModalOpen(v) { isModalOpen = v; },
+      get currentSessionId() { return currentSessionId; }, set currentSessionId(v) { currentSessionId = v; },
+      get lastInteraction() { return lastInteraction; }, set lastInteraction(v) { lastInteraction = v; },
+      get pendingInputs() { return pendingInputs; }
+    }
+  };
+}

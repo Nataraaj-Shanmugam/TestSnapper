@@ -26,10 +26,7 @@ _Nothing open._
 
 ## P3 — Hygiene and polish
 
-- **T-47 · Unit coverage of the three biggest files is 0%** — `npm run test:coverage` now runs
-  (37% overall), but `background.js`, `content.js` and `popup.js` are covered only by the e2e suite.
-  `background.js` in particular would benefit from extracting its message handlers into testable
-  modules (the pattern `recorder-utils.js` already follows).
+_Nothing open._
 
 ---
 

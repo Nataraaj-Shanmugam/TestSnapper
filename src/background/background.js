@@ -1197,7 +1197,7 @@ let _lastAddedAt = 0;
 async function addStep(stepData, senderTabId) {
   // Reject steps when not actively recording (e.g. paused) — MED-001
   if (stateManager.state !== 'recording') {
-    return { success: false, error: 'Not recording' };
+    return { success: false, error: 'Not recording', code: 'NOT_RECORDING' };
   }
 
   // [FUNC-002]: Only accept steps from the recorded tab
