@@ -1037,20 +1037,27 @@ function updateResultSummary() {
 /**
  * E-3: put the steps on the clipboard as a numbered plain-text list, ready to
  * paste into a ticket. Screenshots are left out; verdicts are included.
+ *
+ * T-55: header rows, step numbers and verdict wording come from the exporter,
+ * so the pasted text says exactly what the Word/PDF report says. It used to
+ * renumber after skipping screenshots ("step 9" here was step 10 everywhere
+ * else) and word verdicts and labels its own way.
  */
 async function copyStepsToClipboard() {
-  const lines = [sessionNameInput.value.trim() || 'Steps'];
-  for (const [label, key] of [['Test case', 'testCaseId'], ['Build', 'buildVersion'], ['Environment', 'testEnvironment'], ['Ticket', 'ticketRef']]) {
-    if (sessionData?.[key]) lines.push(`${label}: ${sessionData[key]}`);
+  const name = sessionNameInput.value.trim() || 'Steps';
+  const session = exportService._formatSessionData({ ...(sessionData || {}), sessionName: name }, stepsData.length);
+  const lines = [name];
+  for (const [label, value] of exportService._reportHeaderRows(session, stepsData)) {
+    lines.push(`${label}: ${value}`);
   }
   lines.push('');
   let n = 0;
   for (const step of stepsData) {
     if (step.action === 'screenshot') continue;
     n++;
-    let line = `${n}. ${step.description || generateStepDescription(step)}`;
-    if (step.verdict === 'pass') line += ' — PASS';
-    if (step.verdict === 'fail') line += step.actualResult ? ` — FAIL: ${step.actualResult}` : ' — FAIL';
+    let line = `${step.sequence || n}. ${exportService._stepSentence(step)}`;
+    const verdict = exportService._verdictText(step);
+    if (verdict) line += ` — ${verdict}`;
     lines.push(line);
   }
   const text = lines.join('\n');
@@ -1338,7 +1345,9 @@ async function handleConfirmAddStep() {
       action: newStepAction.value,
       description: description,
       fieldName: 'Manual Step',
-      url: sessionData.env?.url || '',
+      // The page of the step it follows (the session's start page used to put
+      // a wrong "Page:" line under a step added after a page change).
+      url: stepsData[afterStepIndex]?.url || stepsData[afterStepIndex + 1]?.url || sessionData.env?.url || '',
       timestamp: new Date().toISOString(),
       isSensitive: false,
       hasScreenshot: !!newStepScreenshotBlob

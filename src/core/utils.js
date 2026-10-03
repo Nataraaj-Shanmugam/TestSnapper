@@ -178,8 +178,14 @@ export const Utils = {
       case 'type': return `Type "${value || 'text'}" in ${field || 'field'}`;
       case 'navigate': return `Navigate to ${value || step.url || 'a new page'}`;
       case 'select': return `Select "${value || field}" from ${field && value ? field : 'dropdown'}`;
-      case 'check': return field ? `Check "${field}"` : 'Check the box';
+      // T-49: a checkbox is recorded as action 'check' with value
+      // 'checked' / 'unchecked'; the value decides the verb.
+      case 'check':
+        if (value === 'unchecked') return field ? `Uncheck "${field}"` : 'Uncheck the box';
+        return field ? `Check "${field}"` : 'Check the box';
       case 'uncheck': return field ? `Uncheck "${field}"` : 'Uncheck the box';
+      // T-49: a radio's field name is its label; its value is an internal code.
+      case 'select_radio': return `Select "${field || value || 'option'}"`;
       case 'submit': return 'Submit the form';
       case 'keypress':
         if (field === 'Page') return `Press ${value || 'Escape'}`;

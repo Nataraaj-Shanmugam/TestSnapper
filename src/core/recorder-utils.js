@@ -10,8 +10,13 @@
  *   import { _isConsecutiveDuplicate, shouldRecordRequest, validateSettings } from './recorder-utils.js';
  */
 
-/** A repeated identical click inside this window is treated as a double-fire (Q-2). */
-export const CLICK_REPEAT_WINDOW_MS = 500;
+/**
+ * A repeated identical click inside this window is treated as a double-fire (Q-2).
+ * T-52: was 500ms, which merged deliberate quick clicks ("+" pressed three
+ * times, a double-click that adds two rows). A real double-fire arrives
+ * within a few milliseconds.
+ */
+export const CLICK_REPEAT_WINDOW_MS = 60;
 
 /**
  * Detects if a step is a consecutive duplicate of the last added step.
@@ -52,7 +57,8 @@ export function _isConsecutiveDuplicate(stepData, lastStep, elapsedMs) {
   // long enough to absorb an event that fired twice, short of how fast
   // people deliberately repeat a click. Without elapsedMs the old untimed
   // rule applies.
-  if (stepData.action === 'click' && typeof elapsedMs === 'number' &&
+  // T-52 follow-up: a repeated Enter (or Escape) is a new step too.
+  if ((stepData.action === 'click' || stepData.action === 'keypress') && typeof elapsedMs === 'number' &&
       elapsedMs >= CLICK_REPEAT_WINDOW_MS) {
     return false;
   }
@@ -62,8 +68,9 @@ export function _isConsecutiveDuplicate(stepData, lastStep, elapsedMs) {
   if (lastStep.fieldName !== stepData.fieldName) return false;
   if (lastStep.url !== stepData.url) return false;
 
-  // For type/select actions, allow if value changed
-  if ((stepData.action === 'type' || stepData.action === 'select') &&
+  // For type/select actions, allow if value changed. T-52: a checkbox ticked
+  // then unticked is two steps (check / 'unchecked'), not a duplicate.
+  if ((stepData.action === 'type' || stepData.action === 'select' || stepData.action === 'check') &&
       stepData.value !== lastStep.value) {
     return false;
   }

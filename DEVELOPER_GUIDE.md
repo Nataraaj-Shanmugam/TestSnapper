@@ -72,9 +72,9 @@ Listeners use `{ capture: true, signal }`; one `AbortController` removes them al
 |---|---|
 | `click` | `click` (skipped for inputs whose `change` is recorded) |
 | `input` | `type`, after 800 ms without typing |
-| `change` | `select`, `check`, `uncheck` |
-| `submit` | `submit` |
-| `keydown` | `keypress` for Enter outside a form (pending text first) and Escape |
+| `change` | `select`, `check` (value `checked` / `unchecked`), `select_radio` |
+| `keydown` | `keypress` for Enter in a single-line field (pending text first) and Escape |
+| `submit` | `submit`, only when no recorded click or Enter triggered it |
 | `contextmenu` | `rightclick` |
 | `dragstart` + `drop` | `drag`, with source and target in one step |
 | `location.href` poll | `navigate` (SPAs included) |
@@ -84,12 +84,28 @@ For each event the content script:
 1. Names the field with `FieldNameResolver`. No reliable name → the prompt; *Name later* keeps
    "Unnamed field" with `needsName: true`.
 2. Masks the value with `Redactor`.
-3. Sends `addStep`. For `type` it awaits the reply, so order is kept.
+3. Sends `addStep`. The worker stores steps one at a time, in arrival order.
+
+Rules that keep the steps honest:
+
+- **A field's text is recorded once.** `recordedValues` holds the text last recorded for each
+  field. A later `change` (Chrome fires one on blur and on Enter) with the same text adds
+  nothing. Text typed while paused becomes the baseline, so it is never recorded.
+- **Enter sends its steps synchronously.** It commits the pending text with no prompt and no
+  await, then records `Press Enter`, before the page can navigate. In a form, Chrome's
+  synthetic click on the submit button and the submit event that follow belong to that step.
+- **A click that may navigate doesn't prompt.** A link or submit button with no name is kept as
+  "Unnamed field", because the page would unload while the prompt waited.
+- **Some events don't prompt at all.** A text field's `change` fires on the mousedown of the
+  next click, and an overlay there would swallow that click. The step is kept as "Unnamed
+  field" instead.
+- **Some clicks aren't steps.** A click on a `<label>` is passed on to its control, which is
+  recorded. A click on plain content with nothing to name it by is empty space.
 
 ### `addStep` (background)
 1. Rejects steps from any other tab.
 2. Drops consecutive duplicates (`_isConsecutiveDuplicate`). Identical clicks count as duplicates
-   only within 500 ms.
+   only within 60 ms (a double-fired event); a checkbox with a new value is a new step.
 3. Assigns `id`, `sequence`, and `timestamp` (if *Include Timestamps* is on).
 4. Runs `sanitizeStepForStorage` (privacy backstop), stores the step and persists
    `activeRecording`.
@@ -100,10 +116,13 @@ For each event the content script:
 - `beforeScreenshot` hides TestSnapper's UI and covers sensitive fields.
   `afterScreenshot` always restores the page, even when the capture fails.
 
-### Stop
-1. Commit pending typing (`flushPendingInputs`, max 1.5 s).
-2. Stamp `endTime`, clear state and badge, stop API capture, tear down the content script.
-3. Apply *Keep recordings after stopping*, then open the review page.
+### Pause and Stop
+Both first commit pending typing (`flushPendingInputs`, max 1.5 s), while `addStep` still accepts
+it. Stop then:
+
+1. Stamps `endTime`.
+2. Clears state and badge, stops API capture, tears down the content script.
+3. Applies *Keep recordings after stopping*, then opens the review page.
 
 ### Recovery
 On worker start, `activeRecording` is read back:

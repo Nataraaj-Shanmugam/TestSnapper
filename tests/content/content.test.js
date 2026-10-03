@@ -56,6 +56,10 @@ beforeEach(() => {
   cs.state.currentSessionId = 'session-1';
   cs.state.lastInteraction = { element: null, action: null, timestamp: 0, value: null };
   cs.state.pendingInputs.clear();
+  cs.state.isPaused = false;
+  cs.state.recordedValues = new WeakMap();
+  cs.state.enterSubmit = null;
+  cs.state.submitTrigger = null;
 });
 
 function input(html) {
@@ -182,5 +186,98 @@ describe('content — change, Enter and submit', () => {
     cs.handleSubmit(trusted(document.getElementById('f')));
     await tick(30);
     expect(sentSteps()).toEqual([expect.objectContaining({ action: 'submit' })]);
+  });
+});
+
+describe('content — 1.1.8 release-test fixes (T-50, T-51, T-52)', () => {
+  const trusted = (target, extra = {}) => ({ isTrusted: true, target, preventDefault() {}, ...extra });
+  const steps = () => sentSteps().map((s) => `${s.action}:${s.value ?? ''}`);
+
+  it('T-50: Enter after a pause in typing records the text once (change after Enter is not a new step)', async () => {
+    document.body.innerHTML = '<label for="q">Search</label><input id="q" value="laptop">';
+    const el = document.getElementById('q');
+    await cs.commitInput(el);              // the 800 ms debounce already fired
+    await cs.handleKeydown(trusted(el, { key: 'Enter' }));
+    await cs.handleChange(trusted(el));    // Chrome fires change on Enter
+    await tick(30);
+    expect(steps()).toEqual(['type:laptop', 'keypress:Enter']);
+  });
+
+  it('T-50: Enter in a form is "Press Enter"; the synthetic button click and the submit event add nothing', async () => {
+    document.body.innerHTML = '<form id="f"><label for="c">City</label><input id="c" value="Leeds"><input type="submit" id="go" value="Go"></form>';
+    const el = document.getElementById('c');
+    cs.state.pendingInputs.set(el, setTimeout(() => {}, 10_000));
+    await cs.handleKeydown(trusted(el, { key: 'Enter' }));
+    await cs.handleClick(trusted(document.getElementById('go'), { detail: 0 }));
+    cs.handleSubmit(trusted(document.getElementById('f')));
+    await tick(30);
+    expect(steps()).toEqual(['type:Leeds', 'keypress:Enter']);
+  });
+
+  it('T-50: a real click on a submit button is one step, without "Submit the form"', async () => {
+    document.body.innerHTML = '<form id="f"><input type="submit" id="go" value="Sign in"></form>';
+    await cs.handleClick(trusted(document.getElementById('go'), { detail: 1 }));
+    cs.handleSubmit(trusted(document.getElementById('f')));
+    await tick(30);
+    expect(sentSteps()).toEqual([expect.objectContaining({ action: 'click', fieldName: 'Sign in' })]);
+  });
+
+  it('T-51: text typed while paused is not recorded after Resume', async () => {
+    document.body.innerHTML = '<label for="n">Notes</label><input id="n">';
+    const el = document.getElementById('n');
+    cs.state.isPaused = true;
+    cs.state.isRecording = false;
+    el.value = 'typed while paused';
+    cs.handleInput(trusted(el));
+    cs.state.isPaused = false;
+    cs.state.isRecording = true;
+    await cs.handleChange(trusted(el));    // blur after Resume
+    await tick(30);
+    expect(sentSteps()).toEqual([]);
+  });
+
+  it('T-51: a link with no name is kept as "Unnamed field" without waiting on the prompt', async () => {
+    document.body.innerHTML = '<a href="/next"><span></span></a>';
+    await cs.handleClick(trusted(document.querySelector('a'), { detail: 1 }));
+    await tick(30);
+    expect(cs.state.isModalOpen).toBe(false);
+    expect(sentSteps()).toEqual([expect.objectContaining({ action: 'click', fieldName: 'Unnamed field', needsName: true })]);
+  });
+
+  it('T-52: a checkbox ticked and quickly unticked is two steps', async () => {
+    document.body.innerHTML = '<label><input type="checkbox" id="t"> Dark mode</label>';
+    const el = document.getElementById('t');
+    el.checked = true;
+    await cs.handleChange(trusted(el));
+    el.checked = false;
+    await cs.handleChange(trusted(el));
+    await tick(30);
+    expect(steps()).toEqual(['check:checked', 'check:unchecked']);
+  });
+});
+
+describe('content — release re-test follow-ups', () => {
+  const trusted = (target, extra = {}) => ({ isTrusted: true, target, preventDefault() {}, ...extra });
+
+  it('a click on a label is left to its control (no extra "Click" step)', async () => {
+    document.body.innerHTML = '<input type="checkbox" id="nl"><label for="nl" id="lb">Newsletter</label>';
+    await cs.handleClick(trusted(document.getElementById('lb'), { detail: 1 }));
+    await tick(30);
+    expect(sentSteps()).toEqual([]);
+  });
+
+  it('a blur-triggered change on an unnamed field keeps the step without opening the prompt', async () => {
+    document.body.innerHTML = '<form><input value="lamp"><input type="submit"></form>';
+    await cs.handleChange(trusted(document.querySelector('input')));
+    await tick(30);
+    expect(cs.state.isModalOpen).toBe(false);
+    expect(sentSteps()).toEqual([expect.objectContaining({ action: 'type', fieldName: 'Unnamed field', needsName: true })]);
+  });
+
+  it('a button whose text is a common word keeps it as its name', async () => {
+    document.body.innerHTML = '<button id="b">Submit</button>';
+    await cs.handleClick(trusted(document.getElementById('b'), { detail: 1 }));
+    await tick(30);
+    expect(sentSteps()).toEqual([expect.objectContaining({ action: 'click', fieldName: 'Submit' })]);
   });
 });

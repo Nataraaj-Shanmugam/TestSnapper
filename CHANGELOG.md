@@ -27,6 +27,19 @@
 - Buttons were named after nearby labels instead of their own text.
 - PDF and Markdown repeated the page URL under every step. Documents now use the review page's
   sentences and show a URL only when the page changes.
+- Unticking a checkbox was written "Check", and radio choices showed an internal code.
+- Enter: typed text could be recorded twice or the Enter step lost. In a form, Enter showed as a
+  click on the search button plus "Submit the form"; it is now "Press Enter in …".
+- Text typed just before Pause was lost, and text typed while paused appeared after Resume.
+- Quick repeated clicks, double-clicks and re-toggled checkboxes were merged into one step.
+- Field names: submit buttons use their label ("Go"); page text keeps its hyphens and case;
+  a field is no longer named after the field before it or a nearby button.
+- PDF: emoji, Arabic and "→" garbled the whole line; long titles ran off the page; a screenshot
+  could land on the next page without its step.
+- "Copy steps" numbered and worded steps differently from the exports.
+- CSV opened in Excel with garbled accents and symbols (now saved with a UTF-8 BOM).
+- Clicking a label recorded two steps, and the naming prompt could swallow the click on a form's
+  submit button.
 - Restores the v1.1.6 performance refactor that the 1.1.7 store sync had reverted.
 
 ## 1.1.7

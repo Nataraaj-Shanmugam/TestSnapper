@@ -45,6 +45,18 @@ import { Utils } from './utils.js';
  * @returns {Error}
  */
 /** E-2: optional session fields shown in every report header, in this order. */
+/** T-54: the Windows-1252 characters outside Latin-1 that jsPDF's standard fonts can draw. */
+const WIN_ANSI_EXTRA = new Set([0x20AC, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030,
+  0x0160, 0x2039, 0x0152, 0x017D, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC,
+  0x2122, 0x0161, 0x203A, 0x0153, 0x017E, 0x0178]);
+
+/** T-54: ASCII stand-ins for common symbols the PDF fonts lack. */
+const PDF_STAND_INS = {
+  '\u2192': '->', '\u2190': '<-', '\u2194': '<->', '\u21D2': '=>', '\u2212': '-', '\u2010': '-',
+  '\u2011': '-', '\u2012': '-', '\u2015': '-', '\u2713': 'v', '\u2714': 'v', '\u2715': 'x', '\u2717': 'x',
+  '\u2009': ' ', '\u200A': ' ', '\u202F': ' ', '\u2007': ' '
+};
+
 export const REPORT_FIELDS = [
   ['Test Case ID', 'testCaseId'],
   ['Build', 'buildVersion'],
@@ -122,6 +134,35 @@ export class ExportService {
       return Utils.describeStep({ ...step, value: this._sanitizeUrl(step.value || step.url) });
     }
     return Utils.describeStep(step);
+  }
+
+  /**
+   * T-54: make text drawable with jsPDF's built-in Helvetica, which only has
+   * the WinAnsi (Windows-1252) character set. Arrows and a few common symbols
+   * get ASCII stand-ins; any other unsupported run (emoji, Arabic, CJK)
+   * becomes one "?", and `state.lostChars` is set so the PDF can say so.
+   * Without this, jsPDF wrote the whole line as 2-byte text: letter-spaced
+   * gibberish ("6 . G E T  h t t p ...").
+   * @param {*} text
+   * @param {{lostChars: boolean}} [state]
+   * @returns {string}
+   */
+  _pdfSafe(text, state) {
+    let out = '';
+    let lastWasLost = false;
+    for (const ch of String(text ?? '').normalize('NFC')) {
+      const cp = ch.codePointAt(0);
+      let mapped = null;
+      if (PDF_STAND_INS[ch] !== undefined) mapped = PDF_STAND_INS[ch];
+      else if (cp === 9 || cp === 10 || (cp >= 0x20 && cp <= 0x7E) || (cp >= 0xA0 && cp <= 0xFF) || WIN_ANSI_EXTRA.has(cp)) mapped = ch;
+      if (mapped !== null) { out += mapped; lastWasLost = false; continue; }
+      // Joiners and variation selectors belong to the character before them.
+      if (cp === 0x200D || (cp >= 0xFE00 && cp <= 0xFE0F)) continue;
+      if (!lastWasLost) out += '?';
+      lastWasLost = true;
+      if (state) state.lostChars = true;
+    }
+    return out;
   }
 
   /**
@@ -524,7 +565,7 @@ export class ExportService {
 
     // Metadata preamble (Author / Start Time / End Time), then a blank line,
     // then the step table. Every value is run through _csvSafeCell (CWE-1236).
-    const metaRows = this._reportHeaderRows(session, steps); // E-2
+    const metaRows = [['Session', session.name || 'Untitled Session'], ...this._reportHeaderRows(session, steps)]; // E-2
 
     // Unified export: no locator column (matches the Word doc).
     const headers = ['Step', 'Action', 'Field Name', 'Value', 'URL', 'Result', 'Actual Result'];
@@ -541,7 +582,9 @@ export class ExportService {
           // Q-9: was index + 1 AFTER screenshot rows were filtered out, so CSV
           // numbering drifted from Word/PDF. Gaps now mark omitted steps.
           step.sequence || index + 1,
-          step.action,
+          // The readable action (radio and untick were internal codes).
+          step.action === 'select_radio' ? 'select'
+            : (step.action === 'check' && step.value === 'unchecked') ? 'uncheck' : step.action,
           step.fieldName || 'N/A',
           safeValue,
           safeUrl,
@@ -552,7 +595,9 @@ export class ExportService {
       });
 
     const toLine = (row) => row.map(cell => `"${this._csvSafeCell(cell).replace(/"/g, '""')}"`).join(',');
-    const content = [...metaRows.map(toLine), '', headers, ...rows].map(row => Array.isArray(row) ? toLine(row) : row).join('\n');
+    // T-56: a UTF-8 byte-order mark, so Excel on Windows reads the file as
+    // UTF-8 rather than the ANSI code page ("—", "Ü" and emoji were mojibake).
+    const content = '﻿' + [...metaRows.map(toLine), '', headers, ...rows].map(row => Array.isArray(row) ? toLine(row) : row).join('\n');
 
     // Unified filename: same session-name convention as DOCX/PDF/JSON (was
     // previously the outlier using testsnapper_<id>_<timestamp>).
@@ -624,10 +669,10 @@ export class ExportService {
         : this._mdText(this._stepSentence(step));
       lines.push(`### ${step.sequence || i + 1}. ${sentence}`);
       // URLs go in a code span so page-controlled text cannot form a link.
-      const page = this._pageChange(step, pages);
-      if (page)           lines.push(`- **Page:** ${this._mdCode(page)}`);
       const verdict = this._verdictText(step); // E-1
       if (verdict)        lines.push(`- **Result:** ${this._mdText(verdict)}`);
+      const page = this._pageChange(step, pages);
+      if (page)           lines.push(`- **Page:** ${this._mdCode(page)}`);
       lines.push('');
     });
 
@@ -765,16 +810,18 @@ export class ExportService {
       if (step.action === 'screenshot' && !step.isManual && step.timestamp) {
         text += ` (${new Date(step.timestamp).toLocaleTimeString()})`;
       }
-      children.push(new Paragraph({ children: [new TextRun(text)], spacing: { before: 120 } }));
-      const page = this._pageChange(step, pages);
-      if (page) {
-        children.push(new Paragraph({ children: [new TextRun({ text: `Page: ${page}`, size: 16, color: '6B7280' })], indent: { left: 360 } }));
-      }
+      // T-54: a step's lines stay on the same page as its image.
+      const keepNext = assetIndex.has(step.id);
+      children.push(new Paragraph({ children: [new TextRun(text)], spacing: { before: 120 }, keepNext }));
       if (step.verdict === 'pass' || step.verdict === 'fail') { // E-1
         const failed = step.verdict === 'fail';
         const runs = [new TextRun({ text: failed ? 'FAIL' : 'PASS', bold: true, color: failed ? 'B91C1C' : '15803D' })];
         if (failed && step.actualResult) runs.push(new TextRun(` — actual result: ${step.actualResult}`));
-        children.push(new Paragraph({ children: runs, indent: { left: 360 } }));
+        children.push(new Paragraph({ children: runs, indent: { left: 360 }, keepNext }));
+      }
+      const page = this._pageChange(step, pages);
+      if (page) {
+        children.push(new Paragraph({ children: [new TextRun({ text: `Page: ${page}`, size: 16, color: '6B7280' })], indent: { left: 360 }, keepNext }));
       }
 
       const imgPara = await this._docxImageParagraph(assetIndex.get(step.id), this._imgOptsMap.get(sessionId));
@@ -1107,19 +1154,53 @@ export class ExportService {
     const contentWidth = pageWidth - (2 * margin);
     let yPosition = margin;
 
+    // T-54: the built-in Helvetica only has WinAnsi glyphs; anything else
+    // (emoji, Arabic, "→") made jsPDF write the whole line as garbled 2-byte
+    // text. Every string goes through _pdfSafe, and the PDF says so at the end.
+    const pdfState = { lostChars: false };
+    const safe = (text) => this._pdfSafe(text, pdfState);
+
+    // T-54: the title and header rows wrap instead of running off the page.
     doc.setFontSize(24);
     doc.setFont('helvetica', 'bold');
-    doc.text(session.name || 'Test Documentation', pageWidth / 2, yPosition, { align: 'center' });
-    yPosition += 15;
+    for (const line of doc.splitTextToSize(safe(session.name || 'Test Documentation'), contentWidth)) {
+      doc.text(line, pageWidth / 2, yPosition, { align: 'center' });
+      yPosition += 10;
+    }
+    yPosition += 5;
 
     doc.setFontSize(10);
     doc.setFont('helvetica', 'normal');
-    for (const [label, value] of this._reportHeaderRows(session, steps)) { // E-2
-      doc.text(`${label}: ${value}`, margin, yPosition);
-      yPosition += 6;
+    for (const [label, value] of [...this._reportHeaderRows(session, steps), ['Total Steps', session.stepCount]]) { // E-2
+      for (const line of doc.splitTextToSize(safe(`${label}: ${value}`), contentWidth)) {
+        if (yPosition > pageHeight - margin) { doc.addPage(); yPosition = margin; }
+        doc.text(line, margin, yPosition);
+        yPosition += 5;
+      }
+      yPosition += 1;
     }
-    doc.text(`Total Steps: ${session.stepCount}`, margin, yPosition);
-    yPosition += 15;
+    yPosition += 4;
+
+    // T-54: say up front when some text can't be shown (it used to be a
+    // last line that could land alone on an extra page).
+    const probe = { lostChars: pdfState.lostChars };
+    for (const step of steps) {
+      this._pdfSafe(this._stepSentence(step), probe);
+      this._pdfSafe(this._verdictText(step), probe);
+    }
+    if (probe.lostChars) {
+      doc.setFontSize(8);
+      doc.setFont('helvetica', 'italic');
+      doc.setTextColor(100, 100, 100);
+      const note = 'Some characters (emoji or non-Latin scripts) can\'t be shown in a PDF and appear as "?". ' +
+        'The Word, Markdown and JSON exports contain the exact text.';
+      doc.splitTextToSize(note, contentWidth).forEach(line => {
+        doc.text(line, margin, yPosition);
+        yPosition += 4;
+      });
+      doc.setTextColor(0, 0, 0);
+    }
+    yPosition += 5;
 
     doc.setFontSize(16);
     doc.setFont('helvetica', 'bold');
@@ -1154,54 +1235,25 @@ export class ExportService {
         status: `Building PDF — step ${stepNumber} of ${steps.length}`
       });
 
-      if (yPosition > pageHeight - 30) {
-        doc.addPage();
-        yPosition = margin;
-      }
-
+      // T-54: work out the step's text and its screenshot first, so a step
+      // line and its image always land on the same page. The image used to
+      // move to the next page alone, leaving "7. Manual screenshot" behind.
       doc.setFontSize(11);
       doc.setFont('helvetica', 'bold');
-      doc.setTextColor(0, 0, 0);
-
-      const description = this._stepSentence(step); // T-48: the review page's sentence
-
       // Q-9: same number as the review page and every other format.
-      const lines = doc.splitTextToSize(`${step.sequence || stepNumber}. ${description}`, contentWidth);
-      lines.forEach(line => {
-        doc.text(line, margin, yPosition);
-        yPosition += 5;
-      });
-
+      const lines = doc.splitTextToSize(safe(`${step.sequence || stepNumber}. ${this._stepSentence(step)}`), contentWidth);
       const verdict = this._verdictText(step); // E-1
-      if (verdict) {
-        doc.setFontSize(9);
-        doc.setFont('helvetica', 'bold');
-        if (step.verdict === 'fail') doc.setTextColor(185, 28, 28); else doc.setTextColor(21, 128, 61);
-        doc.splitTextToSize(verdict, contentWidth - 5).forEach(line => {
-          doc.text(line, margin + 5, yPosition);
-          yPosition += 4.5;
-        });
-        doc.setTextColor(0, 0, 0);
-      }
+      doc.setFontSize(9);
+      const verdictLines = verdict ? doc.splitTextToSize(safe(verdict), contentWidth - 5) : [];
+      // T-48: a Page line only where the page changed without a navigation step.
+      const page = isScreenshot ? null : this._pageChange(step, pages);
+      doc.setFontSize(8);
+      doc.setFont('helvetica', 'normal');
+      const pageLines = page ? doc.splitTextToSize(safe(`Page: ${page}`), contentWidth - 5) : [];
+      const textHeight = lines.length * 5 + verdictLines.length * 4.5 + pageLines.length * 4 + (isScreenshot ? 0 : 4);
 
-      // T-48: a Page line only where the page changed without a navigation
-      // step; repeating the URL under every click was noise.
-      if (!isScreenshot) {
-        const page = this._pageChange(step, pages);
-        if (page) {
-          doc.setFontSize(8);
-          doc.setFont('helvetica', 'normal');
-          doc.setTextColor(100, 100, 100);
-          doc.splitTextToSize(`Page: ${page}`, contentWidth - 5).forEach(line => {
-            doc.text(line, margin + 5, yPosition);
-            yPosition += 4;
-          });
-          doc.setTextColor(0, 0, 0);
-        }
-        yPosition += 4;
-      }
-
-      // EXP-IMG-001: embed this step's screenshot, if any
+      // EXP-IMG-001: this step's screenshot, if any, processed before layout.
+      let image = null;
       const asset = assetIndex.get(step.id);
       if (asset) {
         const rawUrl = await this._resolveAssetUrl(asset);
@@ -1211,27 +1263,65 @@ export class ExportService {
             maxWidth: 1920, maxHeight: 1080,
             ...(this._imgOptsMap.get(sessionId) || { format: 'auto', quality: 0.92 })
           });
-          // jsPDF needs 'PNG' or 'JPEG'; derive from the actual mime type
-          const fmt = /^data:image\/png/i.test(result.dataUrl) ? 'PNG' : 'JPEG';
           const ratio = result.actualHeight / result.actualWidth;
-          let imgW = contentWidth;
-          let imgH = imgW * ratio;
-          const maxImgH = pageHeight - (2 * margin);
-          if (imgH > maxImgH) { imgH = maxImgH; imgW = imgH / ratio; }
-          // Page-fit: don't split the image across a page boundary
-          if (yPosition + imgH > pageHeight - margin) {
-            doc.addPage();
-            yPosition = margin;
-          }
-          try {
-            doc.addImage(result.dataUrl, fmt, margin, yPosition, imgW, imgH, undefined, 'SLOW');
-            yPosition += imgH + 6;
-          } catch (err) {
-            Logger.warn('PDF addImage failed for step', step.id, err);
-          }
-          result.dataUrl = null;
+          let w = contentWidth;
+          let h = w * ratio;
+          // Leave room for the step line above it on a fresh page.
+          const maxImgH = pageHeight - (2 * margin) - textHeight;
+          if (h > maxImgH) { h = maxImgH; w = h / ratio; }
+          // jsPDF needs 'PNG' or 'JPEG'; derive from the actual mime type
+          image = { result, fmt: /^data:image\/png/i.test(result.dataUrl) ? 'PNG' : 'JPEG', w, h };
         }
         assetIndex.delete(step.id);
+      }
+
+      const blockHeight = textHeight + (image ? image.h + 6 : 0);
+      if (yPosition > margin && yPosition + blockHeight > pageHeight - margin) {
+        doc.addPage();
+        yPosition = margin;
+      }
+
+      doc.setFontSize(11);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(0, 0, 0);
+      lines.forEach(line => {
+        doc.text(line, margin, yPosition);
+        yPosition += 5;
+      });
+
+      if (verdictLines.length) {
+        doc.setFontSize(9);
+        doc.setFont('helvetica', 'bold');
+        if (step.verdict === 'fail') doc.setTextColor(185, 28, 28); else doc.setTextColor(21, 128, 61);
+        verdictLines.forEach(line => {
+          doc.text(line, margin + 5, yPosition);
+          yPosition += 4.5;
+        });
+        doc.setTextColor(0, 0, 0);
+      }
+
+      if (!isScreenshot) {
+        if (pageLines.length) {
+          doc.setFontSize(8);
+          doc.setFont('helvetica', 'normal');
+          doc.setTextColor(100, 100, 100);
+          pageLines.forEach(line => {
+            doc.text(line, margin + 5, yPosition);
+            yPosition += 4;
+          });
+          doc.setTextColor(0, 0, 0);
+        }
+        yPosition += 4;
+      }
+
+      if (image) {
+        try {
+          doc.addImage(image.result.dataUrl, image.fmt, margin, yPosition, image.w, image.h, undefined, 'SLOW');
+          yPosition += image.h + 6;
+        } catch (err) {
+          Logger.warn('PDF addImage failed for step', step.id, err);
+        }
+        image.result.dataUrl = null;
       }
     }
 

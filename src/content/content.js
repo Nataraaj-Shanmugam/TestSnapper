@@ -42,6 +42,13 @@ var currentModalId;
 var modalStates;
 var lastNavigationUrl;
 var sessionSettings;
+// T-50/T-51: per field, the raw text last recorded (or typed while paused), so
+// a later 'change' event with the same text records nothing.
+var recordedValues;
+// T-50: the form an Enter keypress or a submit-button click just submitted;
+// the click Chrome synthesises and the submit event belong to that step.
+var enterSubmit;
+var submitTrigger;
 
 if (!window.__testSnapperInitialized) {
   window.__testSnapperInitialized = true;
@@ -69,6 +76,9 @@ if (!window.__testSnapperInitialized) {
   modalStates = new Map();
   lastNavigationUrl = '';
   sessionSettings = {};
+  recordedValues = new WeakMap();
+  enterSubmit = null;
+  submitTrigger = null;
 }
 
 // Initialize modules
@@ -759,9 +769,12 @@ function isDuplicateInteraction(element, action, value = null) {
   // Smarter duplicate detection with action-specific time windows
   let timeWindow = 500; // Default 500ms
 
-  // Stricter window for rapid clicks
-  if (action === 'click' || action === 'submit') {
-    timeWindow = 300; // 300ms for clicks to allow intentional double-clicks
+  // T-52: a click handler firing twice for one click does so within a few
+  // milliseconds; 300ms swallowed deliberate quick clicks and double-clicks.
+  if (action === 'click') {
+    timeWindow = 60;
+  } else if (action === 'submit') {
+    timeWindow = 300;
   }
   // More lenient for typing to handle debouncing
   else if (action === 'type' || action === 'select') {
@@ -772,8 +785,9 @@ function isDuplicateInteraction(element, action, value = null) {
     lastInteraction.action === action &&
     timeSinceLastAction < timeWindow) {
 
-    // Allow if value changed (important for typing)
-    if ((action === 'type' || action === 'select') && value !== lastInteraction.value) {
+    // Allow if value changed (important for typing; T-52: and a checkbox
+    // toggled back within the window)
+    if ((action === 'type' || action === 'select' || action === 'check') && value !== lastInteraction.value) {
       return false;
     }
 
@@ -816,6 +830,22 @@ function resolveInteractiveTarget(node) {
   return node.closest(INTERACTIVE_ANCESTOR_SELECTOR) || node;
 }
 
+/** T-50: a control that submits its form when clicked. */
+function isSubmitControl(element) {
+  if (!element || !element.tagName) return false;
+  var tag = element.tagName.toLowerCase();
+  var type = (element.getAttribute('type') || '').toLowerCase();
+  if (tag === 'button') return type === '' || type === 'submit';
+  return tag === 'input' && (type === 'submit' || type === 'image');
+}
+
+/** T-51: a click on this is likely to take the browser to another page. */
+function mayNavigate(element) {
+  if (!element || typeof element.closest !== 'function') return false;
+  if (element.closest('a[href]')) return true;
+  return isSubmitControl(element) && !!element.form;
+}
+
 async function handleClick(event) {
   if (!isRecording || !selectorEngine || !redactor || isModalOpen) return;
   // T-25: ignore events a page script dispatched; only real user input is recorded.
@@ -824,6 +854,18 @@ async function handleClick(event) {
     const element = resolveInteractiveTarget(event.target);
 
     if (element.id?.startsWith('testsnapper-')) return;
+    // A click on empty page space is not a step (it was named after the page's text).
+    if (element === document.documentElement || element === document.body) return;
+    // A click on a <label> is passed on by the browser to its control, which
+    // is recorded (Check / Select / focus); recording the label too doubled it.
+    if (element.tagName === 'LABEL' && element.control) return;
+
+    // T-50: the click Chrome synthesises on the submit button when Enter
+    // submits a form (detail 0, no pointer) is the Enter step already recorded.
+    if (enterSubmit && event.detail === 0 && isSubmitControl(element) &&
+        element.form === enterSubmit.form && Date.now() - enterSubmit.at < 1000) {
+      return;
+    }
 
     if (isInputElement(element) && element.type !== 'radio' && element.type !== 'checkbox' && element.type !== 'submit' && element.type !== 'button') {
       window.Logger?.debug('Skipping click on input field - will capture as type/change');
@@ -859,8 +901,23 @@ async function handleClick(event) {
       isSensitive: false
     };
 
-    stepData = await processStepWithManualEntry(element, action, stepData);
-    if (!stepData) return;
+    // A click on plain content (no interactive ancestor) with nothing to name
+    // it by is empty space, not a step, and must not open the naming prompt.
+    if (!stepData.fieldName && !event.target.closest?.(INTERACTIVE_ANCESTOR_SELECTOR)) return;
+
+    // T-50: this click submits its form; the submit event that follows is
+    // part of it, not a separate "Submit the form" step.
+    if (isSubmitControl(element) && element.form) submitTrigger = { form: element.form, at: Date.now() };
+
+    // T-51: a click that may navigate (a link, a submit button) can't wait for
+    // the naming prompt: the page unloads and the step was lost. Keep it as
+    // "Unnamed field" for the review page to name.
+    if (mayNavigate(element)) {
+      if (!stepData.fieldName) { stepData.fieldName = 'Unnamed field'; stepData.needsName = true; }
+    } else {
+      stepData = await processStepWithManualEntry(element, action, stepData);
+      if (!stepData) return;
+    }
 
     createHighlight(element);
     updateLastInteraction(element, action, value);
@@ -964,7 +1021,11 @@ function showSensitiveScreenshotBlockedFeedback() {
  * Otherwise the 800ms debounce recorded "Press Enter" before the text it
  * submitted, and if Enter navigated away the text was never recorded at all.
  */
-async function commitInput(element) {
+async function commitInput(element, opts) {
+  // T-50: `immediate` (used by Enter) sends the step synchronously, with no
+  // naming prompt and without waiting for the reply, so it goes out before
+  // the page's own Enter handler can navigate away.
+  var immediate = !!(opts && opts.immediate);
   try {
       // P2-11: the entry was only deleted on the success path, so the two
       // early returns below (duplicate input, and a skipped/timed-out
@@ -974,6 +1035,9 @@ async function commitInput(element) {
       // collected. Release it first.
       pendingInputs.delete(element);
       const elementKey = element;
+      const raw = element.value;
+      // T-50: nothing new since this field was last recorded.
+      if (recordedValues.get(element) === raw) return;
 
       // generateSelector is now called here (deferred), not in the outer scope.
       const selector = selectorEngine.generateSelector(element);
@@ -1004,11 +1068,17 @@ async function commitInput(element) {
         isSensitive: isSensitive
       };
 
-      stepData = await processStepWithManualEntry(element, 'type', stepData);
-      if (!stepData) return;
+      if (immediate) {
+        if (!stepData.fieldName) { stepData.fieldName = 'Unnamed field'; stepData.needsName = true; }
+      } else {
+        stepData = await processStepWithManualEntry(element, 'type', stepData);
+        if (!stepData) return;
+      }
 
+      recordedValues.set(element, raw);
       updateLastInteraction(element, 'type', value);
-      await sendStepToBackground(stepData);
+      const sent = sendStepToBackground(stepData);
+      if (!immediate) await sent;
       pendingInputs.delete(elementKey);
 
       window.Logger?.info('Input captured:', stepData.fieldName, value);
@@ -1019,6 +1089,16 @@ async function commitInput(element) {
 }
 
 function handleInput(event) {
+  // T-51: text typed while paused is not recorded, now or later: it becomes
+  // the field's baseline, so the change event after Resume doesn't add it.
+  if (isPaused && event.isTrusted && event.target && recordedValues) {
+    if (pendingInputs.has(event.target)) {
+      clearTimeout(pendingInputs.get(event.target));
+      pendingInputs.delete(event.target);
+    }
+    recordedValues.set(event.target, event.target.value);
+    return;
+  }
   if (!isRecording || !selectorEngine || !redactor || isModalOpen) return;
   // T-25: ignore events a page script dispatched; only real user input is recorded.
   if (!event.isTrusted) return;
@@ -1188,16 +1268,15 @@ async function handleKeydown(event) {
   const element = event.target;
   if (!element || element.tagName !== 'INPUT') return;
   if (ENTER_IGNORED_TYPES.indexOf((element.type || 'text').toLowerCase()) !== -1) return;
-  if (element.form) return; // implicit submission -> handleSubmit records it
 
   try {
     // Commit the text Enter is acting on, so it precedes the Enter step and
-    // survives a navigation. This listener runs in the capture phase and the
-    // awaits below settle as microtasks, so both steps are sent before the
-    // page's own Enter handler gets a chance to navigate.
+    // survives a navigation. T-50: both steps are sent synchronously. The
+    // old code awaited the worker's reply to the text first, and a page that
+    // navigates on Enter unloaded before the Enter step was sent.
     if (pendingInputs.has(element)) {
       clearTimeout(pendingInputs.get(element));
-      await commitInput(element);
+      commitInput(element, { immediate: true });
     }
 
     if (isDuplicateInteraction(element, 'keypress', 'Enter')) return;
@@ -1213,7 +1292,12 @@ async function handleKeydown(event) {
     };
     // No naming prompt: the preceding 'type' step already asked, and a modal
     // here would interrupt the very navigation Enter is triggering.
+    if (!stepData.fieldName) { stepData.fieldName = 'Unnamed field'; stepData.needsName = true; }
     updateLastInteraction(element, 'keypress', 'Enter');
+    // T-50: in a form, Enter submits it: Chrome clicks the submit button and
+    // fires submit. Both are this Enter step (they were recorded as a click
+    // the user never made, plus "Submit the form").
+    if (element.form) enterSubmit = { form: element.form, at: Date.now() };
     sendStepToBackground(stepData);
     window.Logger?.info('Enter captured:', stepData.fieldName);
   } catch (error) {
@@ -1271,6 +1355,11 @@ async function handleChange(event) {
       value = maskedValue;
     }
 
+    // T-50: Chrome fires 'change' on Enter and on blur; text already recorded
+    // (or typed while paused, T-51) is not a new step. The old check only
+    // compared with the last interaction, which after Enter was the keypress.
+    if (action === 'type' && recordedValues.get(element) === element.value) return;
+
     if (isDuplicateInteraction(element, action, value)) {
       window.Logger?.debug('Skipping duplicate change');
       return;
@@ -1286,8 +1375,17 @@ async function handleChange(event) {
       isSensitive: isSensitive
     };
 
-    stepData = await processStepWithManualEntry(element, action, stepData);
-    if (!stepData) return;
+    if (action === 'type') {
+      recordedValues.set(element, element.value);
+      // A text field's change fires as focus leaves it, usually on the
+      // mousedown of the next click. Opening the naming prompt then put an
+      // overlay under the pointer that swallowed that click (the form never
+      // submitted). Keep the step; the review page asks for the name.
+      if (!stepData.fieldName) { stepData.fieldName = 'Unnamed field'; stepData.needsName = true; }
+    } else {
+      stepData = await processStepWithManualEntry(element, action, stepData);
+      if (!stepData) return;
+    }
 
     updateLastInteraction(element, action, value);
     sendStepToBackground(stepData);
@@ -1303,6 +1401,15 @@ function handleSubmit(event) {
 
   try {
     const form = event.target;
+
+    // T-50: a submission triggered by a recorded Enter or submit-button click
+    // is already in the steps; "Submit the form" after it was noise.
+    const now = Date.now();
+    if ((enterSubmit && enterSubmit.form === form && now - enterSubmit.at < 1500) ||
+        (submitTrigger && submitTrigger.form === form && now - submitTrigger.at < 1500)) {
+      updateLastInteraction(form, 'submit');
+      return;
+    }
 
     if (isDuplicateInteraction(form, 'submit')) {
       window.Logger?.debug('Skipping duplicate submit');
@@ -1339,6 +1446,11 @@ function captureNavigation() {
   // otherwise this guard makes every navigation a no-op (the old interval did
   // exactly that, which killed SPA navigation capture entirely).
   if (currentUrl === lastNavigationUrl) {
+    return;
+  }
+  // A click on href="#" only adds an empty fragment: the page didn't change.
+  if (/#$/.test(currentUrl) && currentUrl.slice(0, -1) === String(lastNavigationUrl || '').split('#')[0]) {
+    lastNavigationUrl = currentUrl;
     return;
   }
 
@@ -2248,7 +2360,7 @@ chrome.storage.local.get('activeRecording').then(function(stored) {
 // `module`, so this does nothing in the extension.
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
-    commitInput, flushPendingInputs, handleClick, handleKeydown, handleChange, handleSubmit, testSnapperFocusState,
+    commitInput, flushPendingInputs, handleClick, handleKeydown, handleChange, handleSubmit, handleInput, testSnapperFocusState,
     handleContextMenu, handleDragStart, handleDrop, coverSensitiveFields,
     placePanel, processStepWithManualEntry, getEnhancedFieldName,
     state: {
@@ -2257,6 +2369,9 @@ if (typeof module !== 'undefined' && module.exports) {
       get currentSessionId() { return currentSessionId; }, set currentSessionId(v) { currentSessionId = v; },
       get lastInteraction() { return lastInteraction; }, set lastInteraction(v) { lastInteraction = v; },
       get pendingInputs() { return pendingInputs; },
+      get isPaused() { return isPaused; }, set isPaused(v) { isPaused = v; },
+      get recordedValues() { return recordedValues; }, set recordedValues(v) { recordedValues = v; },
+      set enterSubmit(v) { enterSubmit = v; }, set submitTrigger(v) { submitTrigger = v; },
       get sessionSettings() { return sessionSettings; }, set sessionSettings(v) { sessionSettings = v; }
     }
   };

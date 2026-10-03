@@ -981,6 +981,13 @@ async function pauseRecording(tabId) {
     return { success: false, error: 'Not recording' };
   }
 
+  // T-51: commit text typed just before Pause while addStep still accepts it
+  // (as stopRecording does); it used to arrive after the pause and be dropped.
+  await flushPendingInputs(stateManager.session?.tabId ?? tabId);
+  if (!stateManager.isRecording()) {
+    return { success: false, error: 'Not recording' };
+  }
+
   stateManager.pauseRecording();
   await persistActiveRecording();
   await BadgeManager.setPaused(tabId);
@@ -1196,6 +1203,14 @@ const STEP_TEXT_LIMITS = { value: 5000, fieldName: 200, targetLabel: 500, url: 2
 
 let _lastAddedStep = null;
 let _lastAddedAt = 0;
+let _addStepQueue = Promise.resolve();
+
+/** T-50: run addStep calls one at a time, in the order the messages arrived. */
+function enqueueAddStep(stepData, senderTabId) {
+  const run = _addStepQueue.then(() => addStep(stepData, senderTabId));
+  _addStepQueue = run.catch(() => {});
+  return run;
+}
 
 async function addStep(stepData, senderTabId) {
   // Reject steps when not actively recording (e.g. paused) — MED-001
@@ -1345,8 +1360,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           break;
 
         case 'addStep':
-          // Pass content-script's tab ID for FUNC-002 validation
-          response = await addStep(message.stepData, sender?.tab?.id);
+          // Pass content-script's tab ID for FUNC-002 validation. T-50: steps
+          // are stored strictly in arrival order (Enter sends its text and the
+          // keypress back to back).
+          response = await enqueueAddStep(message.stepData, sender?.tab?.id);
           break;
 
         case 'getState': {

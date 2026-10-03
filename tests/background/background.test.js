@@ -115,14 +115,14 @@ describe('background — addStep guards', () => {
     expect(steps[0].value.length).toBeLessThanOrEqual(5001);
   });
 
-  it('Q-2: a repeated click is a duplicate only inside 500 ms', async () => {
+  it('Q-2/T-52: a repeated click is a duplicate only when it fires twice at once', async () => {
     const sessionId = await start();
     let now = 1_000_000;
     vi.spyOn(Date, 'now').mockImplementation(() => now);
     await fromContent({ action: 'addStep', stepData: click() });
-    now += 100;
+    now += 20; // a double-fired event
     expect(await fromContent({ action: 'addStep', stepData: click() })).toMatchObject({ skipped: true });
-    now += 900;
+    now += 100; // a deliberate quick second click (was merged under the 500 ms window)
     await fromContent({ action: 'addStep', stepData: click() });
     const { steps } = await send({ action: 'getSessionSteps', sessionId });
     expect(steps.filter((s) => s.action === 'click')).toHaveLength(2);

@@ -339,3 +339,30 @@ describe('ExportService — T-48: a page URL only where the page changed', () =>
       .not.toContain('SECRET');
   });
 });
+
+describe('1.1.8 release-test fixes (T-49, T-54, T-56)', () => {
+  let service;
+  beforeEach(() => { service = new ExportService(fakeStorage); });
+
+  it('T-49: an untick reads "Uncheck", a radio reads its label', () => {
+    expect(Utils.describeStep({ action: 'check', fieldName: 'Checkbox 2', value: 'unchecked' })).toBe('Uncheck "Checkbox 2"');
+    expect(Utils.describeStep({ action: 'check', fieldName: 'Checkbox 1', value: 'checked' })).toBe('Check "Checkbox 1"');
+    expect(Utils.describeStep({ action: 'select_radio', fieldName: 'Express delivery', value: 'exp' })).toBe('Select "Express delivery"');
+  });
+
+  it('T-54: PDF text keeps WinAnsi characters and replaces the rest', () => {
+    const state = { lostChars: false };
+    expect(service._pdfSafe('Type "Ünïcödé" — ok • ••••', state)).toBe('Type "Ünïcödé" — ok • ••••');
+    expect(state.lostChars).toBe(false);
+    expect(service._pdfSafe('GET /api/report → 500', state)).toBe('GET /api/report -> 500');
+    expect(service._pdfSafe('Type "😀" in Reaction', state)).toBe('Type "?" in Reaction');
+    expect(service._pdfSafe('Type "مرحبا" in Greeting', state)).toBe('Type "?" in Greeting');
+    expect(state.lostChars).toBe(true);
+  });
+
+  it('T-56: CSV starts with a UTF-8 byte-order mark', () => {
+    const { content } = service._exportCSV({ session: { name: 'S' }, steps: [{ action: 'click', fieldName: 'Go', sequence: 1 }] }, 's1');
+    expect(content.charCodeAt(0)).toBe(0xFEFF);
+    expect(content.slice(1).split('\n').slice(0, 2)).toEqual(['"Session","S"', '"Author","N/A"']);
+  });
+});

@@ -375,3 +375,52 @@ describe('FieldNameResolver.resolve — buttons are named like assistive tech na
     expect(resolver.resolve(document.querySelector('button'))).toBe('Close dialog');
   });
 });
+
+describe('FieldNameResolver — T-53 (1.1.8 release test)', () => {
+  const resolve = (el) => new FieldNameResolver().resolve(el);
+
+  it('names a submit input by its visible value, not its id', () => {
+    document.body.innerHTML = '<input type="submit" id="nav-search-submit-button" value="Go">';
+    expect(resolve(document.querySelector('input'))).toBe('Go');
+  });
+
+  it('keeps the page\'s own text: hyphens and case are not rewritten', () => {
+    document.body.innerHTML = '<a href="/x">playwright-core</a><button>Bolt T-Shirt - $15.99</button>';
+    expect(resolve(document.querySelector('a'))).toBe('playwright-core');
+    expect(resolve(document.querySelector('button'))).toBe('Bolt T-Shirt - $15.99');
+  });
+
+  it('still turns identifiers into words', () => {
+    document.body.innerHTML = '<input name="first_name">';
+    expect(resolve(document.querySelector('input'))).toBe('First Name');
+  });
+
+  it('a placeholder-only field is not named after the previous group\'s label', () => {
+    document.body.innerHTML = `
+      <div class="form_group"><label for="fn">First name</label><input id="fn"></div>
+      <div class="form_group"><input id="ln" placeholder="Last name"></div>`;
+    expect(resolve(document.getElementById('ln'))).toBe('Last name');
+  });
+
+  it('aria-label wins over a neighbouring label', () => {
+    document.body.innerHTML = '<label for="fn">First name</label><input id="fn"><input id="pc" aria-label="Postal code">';
+    expect(resolve(document.getElementById('pc'))).toBe('Postal code');
+  });
+
+  it('a heading is named by its text, not its id', () => {
+    document.body.innerHTML = '<h2 id="pay-title" onclick="void 0">Payment</h2>';
+    expect(resolve(document.querySelector('h2'))).toBe('Payment');
+  });
+});
+
+describe('FieldNameResolver — T-53 follow-up', () => {
+  const resolve = (el) => new FieldNameResolver().resolve(el);
+  it('a link\'s aria-label is kept as written', () => {
+    document.body.innerHTML = '<a href="#" aria-label="playwright-core, (Directory)">playwright-core</a>';
+    expect(resolve(document.querySelector('a'))).toBe('playwright-core, (Directory)');
+  });
+  it('a field\'s aria-label is still a label', () => {
+    document.body.innerHTML = '<input aria-label="postal code">';
+    expect(resolve(document.querySelector('input'))).toBe('Postal code');
+  });
+});

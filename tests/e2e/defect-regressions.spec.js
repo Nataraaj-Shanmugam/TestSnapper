@@ -123,18 +123,43 @@ test('Q-1: Enter in a form-less input is recorded, after the text it submits', a
   expect(typed.sequence).toBeLessThan(enter.sequence);
 });
 
-test('Q-1: Enter inside a <form> is left to the submit step (no duplicate keypress)', async () => {
+test('T-50: Enter inside a <form> is "Press Enter" — no phantom button click, no extra submit step', async () => {
   const steps = await record(
     '/enter-form',
-    '<form onsubmit="event.preventDefault()"><label for="f">City</label><input id="f" name="city"></form>',
+    '<form onsubmit="event.preventDefault()"><label for="f">City</label><input id="f" name="city">' +
+    '<input type="submit" id="go" value="Go"></form>',
     async (page) => {
       await page.locator('#f').fill('Leeds');
       await page.locator('#f').press('Enter');
       await page.waitForTimeout(1_200);
     }
   );
-  expect(steps.some((s) => s.action === 'keypress'), 'no keypress step inside a form').toBe(false);
-  expect(steps.some((s) => s.action === 'submit'), 'the form submission is recorded').toBe(true);
+  const actions = steps.map((s) => `${s.action}:${s.value || ''}`);
+  const typed = steps.findIndex((s) => s.action === 'type' && s.value === 'Leeds');
+  const enter = steps.findIndex((s) => s.action === 'keypress' && s.value === 'Enter');
+  expect(typed, `type step — got ${actions}`).toBeGreaterThanOrEqual(0);
+  expect(enter, `Enter step after the text — got ${actions}`).toBeGreaterThan(typed);
+  expect(steps.some((s) => s.action === 'click'), `no click on the submit button — got ${actions}`).toBe(false);
+  expect(steps.some((s) => s.action === 'submit'), `no separate submit step — got ${actions}`).toBe(false);
+  expect(steps.filter((s) => s.action === 'type'), `text recorded once — got ${actions}`).toHaveLength(1);
+});
+
+test('T-50: Enter that navigates straight after typing keeps both steps, once each', async () => {
+  await context.route(`${TEST_ORIGIN}/results*`, (route) =>
+    route.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>Results</body></html>' }));
+  const steps = await record(
+    '/enter-nav',
+    '<label for="q">Search</label><input id="q">' +
+    `<script>q.addEventListener('keydown', e => { if (e.key === 'Enter') location.href = '${TEST_ORIGIN}/results?q=' + q.value; });</script>`,
+    async (page) => {
+      await page.locator('#q').pressSequentially('tablet', { delay: 30 });
+      await page.locator('#q').press('Enter');
+      await page.waitForTimeout(2_000);
+    }
+  );
+  const actions = steps.map((s) => `${s.action}:${s.value || ''}`);
+  expect(steps.filter((s) => s.action === 'type' && s.value === 'tablet'), `got ${actions}`).toHaveLength(1);
+  expect(steps.some((s) => s.action === 'keypress' && s.value === 'Enter'), `got ${actions}`).toBe(true);
 });
 
 test('F-4: "Name later" on the field-name prompt keeps the step', async () => {
