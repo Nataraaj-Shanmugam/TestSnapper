@@ -3,8 +3,8 @@
  *
  *   npm run icons
  *
- *   src/assets/icons/icon.svg        → icon48.png, icon128.png (96px art + 16px padding,
- *                                      as Chrome recommends), the store icon, site icons
+ *   src/assets/icons/icon.svg        → icon48.png, icon128.png, the store icon, site icons
+ *                                      (full-bleed, matching the published store icon)
  *   src/assets/icons/icon-small.svg  → icon16.png, icon32.png (heavier strokes for the toolbar)
  */
 const { chromium } = require('@playwright/test');
@@ -20,8 +20,9 @@ const OUTPUTS = [
   [path.join(ICONS, 'icon16.png'), 'icon-small.svg', 16, 16],
   [path.join(ICONS, 'icon32.png'), 'icon-small.svg', 32, 32],
   [path.join(ICONS, 'icon48.png'), 'icon.svg', 48, 48],
-  [path.join(ICONS, 'icon128.png'), 'icon.svg', 128, 96],
-  [path.join(ROOT, 'release', 'store-assets', 'store-icon-128.png'), 'icon.svg', 128, 96],
+  // Full-bleed, like the icon already published on the Web Store.
+  [path.join(ICONS, 'icon128.png'), 'icon.svg', 128, 128],
+  [path.join(ROOT, 'release', 'store-assets', 'store-icon-128.png'), 'icon.svg', 128, 128],
   [path.join(ROOT, 'docs', 'assets', 'icon-128.png'), 'icon.svg', 128, 128],
   [path.join(ROOT, 'docs', 'assets', 'icon-32.png'), 'icon-small.svg', 32, 32],
 ];
