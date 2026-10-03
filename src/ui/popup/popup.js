@@ -88,6 +88,9 @@ const autoSave = document.getElementById("autoSave");
 const maxSessions = document.getElementById("maxSessions");
 
 let currentState = "idle";
+// "Stopped" (red) is only for a recording this popup saw end. Opened with
+// nothing recording, the popup reads "Ready" in neutral grey.
+let sawActiveRecording = false;
 let currentSessionId = null;
 
 // =====================
@@ -1191,23 +1194,21 @@ async function updateState() {
       currentSessionId = response.session?.sessionId || null;
       // BUG-008 FIX: null-guard all DOM element accesses to avoid crashes if
       // an element is ever missing from the DOM.
-      // Not recording and not paused = stopped: shown red, labelled "Stopped"
-      // (was a grey "Idle"). Recording is green, paused amber.
-      const isStopped = currentState !== "recording" && currentState !== "paused";
+      // Recording is green, paused amber. Not recording is grey "Ready",
+      // unless this popup just watched a recording end: then red "Stopped".
+      const active = currentState === "recording" || currentState === "paused";
+      if (active) sawActiveRecording = true;
+      const view = active ? currentState : (sawActiveRecording ? "stopped" : "ready");
+      const LABELS = { recording: "Recording", paused: "Paused", stopped: "Stopped", ready: "Ready" };
       if (stateText) {
-        stateText.textContent = isStopped ? "Stopped"
-          : currentState.charAt(0).toUpperCase() + currentState.slice(1);
-        stateText.classList.toggle("recording", currentState === "recording");
-        stateText.classList.toggle("paused", currentState === "paused");
-        stateText.classList.toggle("stopped", isStopped);
+        stateText.textContent = LABELS[view];
+        for (const v of Object.keys(LABELS)) stateText.classList.toggle(v, v === view);
       }
       if (stateDot) {
-        stateDot.className = "state-dot " + (isStopped ? "stopped" : currentState);
+        stateDot.className = "state-dot " + view;
       }
       if (stateIndicator) {
-        stateIndicator.classList.toggle("is-recording", currentState === "recording");
-        stateIndicator.classList.toggle("is-paused", currentState === "paused");
-        stateIndicator.classList.toggle("is-stopped", isStopped);
+        for (const v of Object.keys(LABELS)) stateIndicator.classList.toggle("is-" + v, v === view);
       }
 
       // Animate stat values

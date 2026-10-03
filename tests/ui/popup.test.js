@@ -44,8 +44,9 @@ beforeAll(async () => {
 });
 
 describe('popup', () => {
-  it('shows Stopped when nothing is recording', () => {
-    expect(document.getElementById('stateText')?.textContent).toMatch(/stopped/i);
+  it('shows a neutral Ready (not a red Stopped) when nothing is recording', () => {
+    expect(document.getElementById('stateText')?.textContent).toBe('Ready');
+    expect(document.getElementById('stateDot')?.className).toBe('state-dot ready');
   });
 
   it('T-27: says there are no recordings yet instead of a bare empty form', async () => {
