@@ -285,3 +285,24 @@ describe('StorageManager — T-13 live sessions', () => {
     expect(steps.map(s => s.id)).toEqual([step.id]);
   });
 });
+
+describe('StorageManager.replaceAsset (E-4)', () => {
+  it('overwrites the image without adding a second index entry', async () => {
+    const storage = makeStorage();
+    await storage.createSession({ ...sampleSession });
+    const asset = { id: 'asset-1', sessionId: sampleSession.sessionId, stepId: 'step-1', type: 'screenshot', dataUrl: tinyPngDataURL };
+    await storage.addAsset(asset);
+    await storage.replaceAsset({ ...asset, dataUrl: 'data:image/png;base64,AAAA', redacted: true });
+
+    const assets = await storage.getAllAssets(sampleSession.sessionId);
+    expect(assets).toHaveLength(1);
+    expect(assets[0]).toMatchObject({ dataUrl: 'data:image/png;base64,AAAA', redacted: true });
+    expect(chromeStore.get(`testsnapper_assetIndex_${sampleSession.sessionId}`)).toEqual(['asset-1']);
+  });
+
+  it('refuses an asset that does not exist', async () => {
+    const storage = makeStorage();
+    await storage.createSession({ ...sampleSession });
+    await expect(storage.replaceAsset({ id: 'nope', sessionId: sampleSession.sessionId, dataUrl: tinyPngDataURL })).rejects.toThrow(/not found/);
+  });
+});

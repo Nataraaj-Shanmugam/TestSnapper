@@ -1100,6 +1100,21 @@ async function handleContextMenu(event) {
 // E-5: drag-and-drop is one step — "Drag X to Y" — recorded on drop.
 var dragSource = null;
 
+/**
+ * What a person would call a dragged item or drop area: its aria-label, else
+ * its own short visible text (a card's title), else the usual field name.
+ * Cards and columns are rarely labelled form controls, so name/id guesses
+ * ("card", "lane-3") are the last resort here.
+ */
+function dragName(el) {
+  if (!el || el.nodeType !== 1) return '';
+  var aria = el.getAttribute('aria-label');
+  if (aria && aria.trim()) return aria.trim();
+  var text = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+  if (text && text.length <= 60) return text;
+  return getEnhancedFieldName(el) || '';
+}
+
 function handleDragStart(event) {
   if (!isRecording || !event.isTrusted) return;
   dragSource = event.target && event.target.nodeType === 1 ? resolveInteractiveTarget(event.target) : null;
@@ -1112,11 +1127,11 @@ function handleDrop(event) {
   dragSource = null;
   try {
     var target = resolveInteractiveTarget(event.target);
-    var targetName = getEnhancedFieldName(target) || selectorEngine.getElementText(target) || 'drop area';
+    var targetName = dragName(target) || 'drop area';
     var stepData = {
       action: 'drag',
       selector: selectorEngine.generateSelector(source),
-      fieldName: getEnhancedFieldName(source),
+      fieldName: dragName(source),
       targetLabel: selectorEngine.getElementText(source),
       url: window.location.href,
       value: targetName,

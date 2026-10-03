@@ -172,8 +172,13 @@ System Access API wrapper) unless the session is still in `testsnapper_pending_i
    (Luhn-checked cards, SSN, phone, email, dates, and 9-digit numbers in bank fields).
 2. **In the worker** — `sanitizeStepForStorage` re-applies `maskGenericPII` and `sanitizeUrl` to
    every step before storage, so a content-script bug can't write clear text.
-3. **Screenshots** are skipped while a sensitive field is focused but are never redacted; the
-   review page's Privacy Audit flags masked steps that also have a screenshot.
+3. **Screenshots** are skipped while a sensitive field is focused. Otherwise `beforeScreenshot`
+   runs `coverSensitiveFields()` in every frame (setting `hideSensitiveInScreenshots`, default
+   on): fixed-position black boxes over each visible field `shouldIgnoreField()` flags that holds a
+   value; `afterScreenshot` removes them. Text outside form fields is not detected — the review
+   page's *Hide an area* tool (`storage.replaceAsset`) burns user-drawn boxes into the image.
+4. **Names and addresses** (`Redactor._isPersonalField`) are masked only when
+   `maskPersonalData` is on.
 
 Keep `redactor.js` and `privacy-utils.js` in step when adding patterns.
 

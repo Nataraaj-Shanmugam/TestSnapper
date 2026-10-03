@@ -32,6 +32,8 @@ WHAT YOU GET
 • Step-by-step recording with readable field names, including inside iframes
 • Screenshots on demand (Ctrl+Shift+S), on a timer, or before each page change
 • A review page to rename, edit, reorder, add or delete steps — with undo
+• Pass / Fail on every step, with the actual result for failures, in every export
+• Report details (test case ID, build, environment, ticket) and "Copy steps" for tickets
 • Export to Word (.docx), PDF, CSV, JSON or Markdown
 • Session details (name, author, start and end time) carried into every export
 • Pause, resume and stop from the popup, the on-page panel or keyboard shortcuts
@@ -43,8 +45,8 @@ PRIVATE BY DESIGN
   no account, no analytics, no tracking.
 • Passwords, card numbers, security codes, ID numbers, dates of birth, phone numbers and email
   addresses are masked before they are saved.
-• The Privacy Audit shows what was masked and which steps also have a screenshot — screenshots
-  are pictures of your screen and are not redacted, so check them before you share.
+• Password, card and ID fields are blacked out in screenshots, and "Hide an area" lets you cover
+  anything else. The Privacy Audit shows what was masked and which steps have a screenshot.
 
 GOOD FOR
 • Manual test cases and UAT evidence

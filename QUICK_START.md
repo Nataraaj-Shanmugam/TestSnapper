@@ -48,6 +48,7 @@ Press **Stop** (popup, floating panel, or `Ctrl+Shift+E`). The review page opens
 - **Pass / Fail** — mark each step; a failed step gets a box for what actually happened. The
   panel totals them, and the exports include them.
 - **Copy steps** — a numbered list for pasting into a ticket.
+- **Hide an area** — open a screenshot, drag boxes over anything that shouldn't be shared, save.
 - **Steps** — edit a field name or value in place; drag the `⋮⋮` handle or use ▲/▼ to reorder;
   the **+** between steps adds one there; tick several and **Delete Selection**.
 - **Undo / redo** any edit, addition, deletion or reorder.
@@ -100,6 +101,9 @@ Popup → **Settings**:
 | **Auto-Capture Screenshots** | A screenshot every 1–60 seconds while recording |
 | **Screenshot Before Navigation** | Captures each page as you leave it |
 | **Smart Duplicate Detection** | Drops events that fire twice; deliberate repeat clicks are kept |
+| **Ask for missing field names** | Off: no prompt while recording; name the fields afterwards (review filter *Needs a name*) |
+| **Cover sensitive fields in screenshots** | Blacks out password, card and ID fields that hold a value (on by default) |
+| **Also mask names and addresses** | Masks name, address and postcode fields too (off by default) |
 | **Screenshot Capture Format** | PNG (sharpest) or JPEG (smaller) |
 | **API Call Capture** | Records method, URL and status of the tab's XHR/fetch calls — all, or failures only |
 | **Keep recordings after stopping** | Turn off to discard each recording when you press Stop |

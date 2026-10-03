@@ -32,15 +32,11 @@ _Nothing open._
 
 ## Enhancements
 
-Ranked by value for the target user (a tester whose deliverable is a Word/PDF document with
-screenshots).
+E-1 to E-7 are done. Left out on purpose, with the reason, so they are not re-proposed blindly:
 
-- **E-4 · Screenshot redaction and annotation** `[CONS-53, SEC-4]` — blur or box sensitive fields
-  before capture (the `beforeScreenshot` hook already hides TestSnapper's own UI), plus manual
-  blur/arrows on the review page. Closes the biggest privacy gap.
-- **E-5 · More capture** `[Q-1]` — Tab and Escape keys, right-click, drag and drop, scrolling to an
-  element, hover menus.
-- **E-6 · Name fields at review time** — record unnamed fields as "Unnamed field" and batch-name
-  them on the review page instead of interrupting the recording.
-- **E-7 · Detect more personal data** — names, postal addresses, and bare 9–10 digit numbers without
-  a helpful label are recorded as typed today.
+- **Tab, scroll and hover capture** `[Q-1, rest of E-5]` — deliberately not recorded: every Tab
+  press, scroll and hover would bury the meaningful steps. Worth revisiting only as an opt-in
+  ("record keyboard navigation") if testers ask for it.
+- **Covering sensitive text outside form fields** `[rest of E-4]` — screenshots cover form fields
+  automatically and the review page can hide any area by hand; detecting PII in arbitrary page text
+  (tables, messages) is not attempted.

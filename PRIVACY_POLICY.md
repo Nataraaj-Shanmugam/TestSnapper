@@ -1,6 +1,6 @@
 # Privacy Policy for TestSnapper
 
-_Last updated: 26 September 2026 (version 1.1.8)_
+_Last updated: 3 October 2026 (version 1.1.8)_
 
 TestSnapper is a Chrome extension that records your interactions with web pages while you test them
 and turns them into step-by-step documentation. This policy explains what it handles and where that
@@ -30,12 +30,15 @@ again in the extension's background process:
   written like `03/14/1985`, wherever they appear;
 - tokens, keys and codes in page URLs (for example `?token=` or `#access_token=`).
 
-**Screenshots are not masked.** A screenshot is a picture of the screen, so it can show sensitive
-information that is visible on the page, including a value that was masked in the step text.
-TestSnapper skips screenshots while a password or payment field is focused, and its Privacy Audit
-lists masked steps that also have a screenshot, but it cannot detect sensitive text elsewhere on the
-page. Names, addresses and other free text typed into ordinary fields are recorded as typed. Review
-your session before sharing an export.
+**Screenshots.** By default, form fields TestSnapper recognises as sensitive (passwords, card
+numbers, security codes, ID numbers — and names and addresses if you turn that option on) are
+covered with a black box in every screenshot, and screenshots are skipped while such a field is
+focused. Sensitive text shown elsewhere on the page — in a table or a message — is not detected, so
+a screenshot can still show it. The review page's Privacy Audit lists masked steps that have a
+screenshot, and *Hide an area* lets you black out anything else before you export.
+
+**Names and addresses** typed into ordinary fields are recorded as typed unless you turn on *Also
+mask names and addresses*. Review your session before sharing an export.
 
 ## 3. Where your data is stored
 

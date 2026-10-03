@@ -95,10 +95,11 @@ Change them at `chrome://extensions/shortcuts`.
 ## Features
 
 ### Recording
-- Captures clicks, typing, dropdown selections, checkboxes and radios, form submits, Enter in search
-  boxes, and page navigation — including inside iframes.
+- Captures clicks, typing, dropdown selections, checkboxes and radios, form submits, Enter and
+  Escape, right-clicks, drag and drop, and page navigation — including inside iframes.
 - **Readable field names** from labels, ARIA attributes, placeholders, legends, table headers and
-  nearby text, with a prompt when nothing reliable is found.
+  nearby text, with a prompt when nothing reliable is found — or, if you turn the prompt off, the
+  step is kept as "Unnamed field" and you name it on the review page (filter: *Needs a name*).
 - **Pause, resume and stop** from the popup, the on-page floating panel or keyboard shortcuts.
   Text typed just before you stop is still saved.
 - **Smart duplicate detection** drops events that fire twice, while deliberate repeated clicks
@@ -112,6 +113,10 @@ Change them at `chrome://extensions/shortcuts`.
 - Manual, timed (every 1–60 seconds) and before-navigation capture.
 - PNG (lossless, default) or high-quality JPEG.
 - TestSnapper's own panels are hidden while the screenshot is taken.
+- **Sensitive fields are covered**: password, card, ID (and, if you opt in, name and address)
+  fields that hold a value are blacked out in every screenshot. On by default.
+- **Hide an area** on the review page: drag boxes over anything else in a screenshot (a customer
+  name in a table, an account number) and save — the boxes are burned into the image.
 - Skipped automatically while a password or payment field is focused.
 
 ### Review page
@@ -173,11 +178,11 @@ but are deliberately left out of the review page and all exports, which are writ
   | 9-digit numbers in bank/routing/account fields | `*********` |
   | Tokens, keys and codes in URLs (`?token=`, `#access_token=`…) | removed |
 
-- **Screenshots are not redacted.** A screenshot is a picture of the screen, so it can show values
-  that were masked in the step text. The Privacy Audit points these steps out; check them before
-  sharing an export.
-- Not detected: a bare 9-digit number with no label, and names or addresses typed into ordinary
-  fields — these are recorded as typed.
+- **Screenshots**: sensitive form fields are covered automatically, but text shown elsewhere on the
+  page (a table, a confirmation message) is not detected. The Privacy Audit points out masked steps
+  that have a screenshot; use *Hide an area* for anything else before sharing an export.
+- **Names and addresses** are recorded as typed unless you turn on *Also mask names and addresses*.
+- Not detected: a bare 9-digit number with no label.
 
 Full policy: [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
 
@@ -338,6 +343,14 @@ Selected* or *Clear All*, or switch screenshots to JPEG in Settings.
 - Screenshots are blocked while a card or password field is focused inside an iframe too
 - Tokens are stripped from the session's start URL; masked values no longer reveal their length
 - The uninstall page link (a dead Google Forms URL) is removed
+
+**Test evidence**
+- Pass / Fail per step with the actual result, totals on the review page and in every export
+- Report fields — test case ID, build, environment, ticket — in every export header
+- *Copy steps* for pasting a numbered repro list into a ticket
+- Escape, right-click and drag-and-drop are recorded; field naming can be left for the review page
+- Sensitive fields are blacked out in screenshots; *Hide an area* covers anything else
+- Optional masking of names and addresses
 
 **Reliability**
 - Settings no longer reset to defaults after the extension's background worker restarts

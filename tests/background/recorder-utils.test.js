@@ -570,3 +570,10 @@ describe('_isConsecutiveDuplicate — repeated clicks (Q-2)', () => {
     expect(_isConsecutiveDuplicate({ ...type }, type, 10_000)).toBe(true);
   });
 });
+
+describe('validateSettings — E-4/E-6/E-7 options', () => {
+  it('keeps the three new booleans', () => {
+    const out = validateSettings({ askFieldNames: false, hideSensitiveInScreenshots: 0, maskPersonalData: 'yes' }, {});
+    expect(out).toMatchObject({ askFieldNames: false, hideSensitiveInScreenshots: false, maskPersonalData: true });
+  });
+});

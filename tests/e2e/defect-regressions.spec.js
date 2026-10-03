@@ -54,7 +54,7 @@ function send(page, message) {
  * Serve `body` at a routed path, start recording on it, run `interact`, stop,
  * and return the recorded steps in sequence order.
  */
-async function record(pathname, body, interact) {
+async function record(pathname, body, interact, { settings } = {}) {
   await context.route(`${TEST_ORIGIN}${pathname}`, (route) =>
     route.fulfill({ status: 200, contentType: 'text/html', body: `<html><body>${body}</body></html>` }));
 
@@ -70,6 +70,10 @@ async function record(pathname, body, interact) {
   }, `${TEST_ORIGIN}${pathname}`);
   expect(tabId, 'target tab should be found').not.toBeNull();
 
+  // Optional settings for this recording; the previous ones are restored after.
+  const previousSettings = settings ? (await send(ctl, { action: 'getSettings' })).settings : null;
+  if (settings) await send(ctl, { action: 'saveSettings', settings: { ...previousSettings, ...settings } });
+
   const started = await send(ctl, {
     action: 'startRecording',
     tabId,
@@ -79,7 +83,7 @@ async function record(pathname, body, interact) {
   const sessionId = started.sessionId;
 
   await target.bringToFront();
-  await interact(target);
+  await interact(target, { ctl, tabId, sessionId });
 
   // Stop through the background so the review tab it opens can be closed.
   const reviewOpened = context.waitForEvent('page', { timeout: 8_000 }).catch(() => null);
@@ -88,10 +92,13 @@ async function record(pathname, body, interact) {
   const review = await reviewOpened;
 
   const res = await send(ctl, { action: 'getSessionSteps', sessionId });
+  if (previousSettings) await send(ctl, { action: 'saveSettings', settings: previousSettings });
   await review?.close().catch(() => {});
   await ctl.close().catch(() => {});
   await target.close().catch(() => {});
-  return res?.steps || [];
+  const steps = res?.steps || [];
+  steps.sessionId = sessionId; // for tests that open the review page afterwards
+  return steps;
 }
 
 test('Q-1: Enter in a form-less input is recorded, after the text it submits', async () => {
@@ -389,4 +396,138 @@ test('Settings survive a service-worker restart', async () => {
   // Put the defaults back for the tests that follow.
   await send(ctl, { action: 'saveSettings', settings: { ...after.settings, autoSave: true, smartDedup: true, captureOnNavigation: true, includeTimestamp: true, maxSessions: 25 } });
   await ctl.close().catch(() => {});
+});
+
+/** Colour of the stored screenshot for `stepId` at page coordinates (x, y). */
+async function screenshotPixel(ctl, sessionId, stepId, x, y) {
+  return ctl.evaluate(async ({ sessionId, stepId, x, y }) => {
+    const all = await chrome.storage.local.get(null);
+    const asset = Object.entries(all).find(([k, v]) => k.startsWith(`testsnapper_asset_${sessionId}_`) && v.stepId === stepId)?.[1];
+    if (!asset) return null;
+    const img = new Image();
+    img.src = asset.dataUrl;
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    return [...ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data].slice(0, 3);
+  }, { sessionId, stepId, x, y });
+}
+
+test('E-4: sensitive fields are covered in screenshots, and the covers are removed afterwards', async () => {
+  let pixels;
+  let leftover;
+  await record(
+    '/cover-fields',
+    `<div style="padding:40px;background:#fff">
+       <label for="pw">Password</label><input id="pw" type="password" style="width:300px;height:40px;background:#fff;border:1px solid #ccc">
+       <label for="note">Note</label><input id="note" style="width:300px;height:40px;background:#fff;border:1px solid #ccc">
+     </div>`,
+    async (page, { ctl, tabId, sessionId }) => {
+      await page.locator('#pw').fill('hunter22');
+      await page.locator('#note').fill('visible text');
+      await page.locator('#note').focus(); // a focused password field would skip the capture (T-03)
+      await page.waitForTimeout(900);
+      const shot = await send(ctl, { action: 'captureScreenshot', tabId });
+      expect(shot?.success, shot?.error).toBe(true);
+      await page.bringToFront();
+      const pw = await page.locator('#pw').boundingBox();
+      const note = await page.locator('#note').boundingBox();
+      pixels = {
+        password: await screenshotPixel(ctl, sessionId, shot.stepId, pw.x + pw.width / 2, pw.y + 8),
+        note: await screenshotPixel(ctl, sessionId, shot.stepId, note.x + note.width - 6, note.y + note.height / 2),
+      };
+      leftover = await page.evaluate(() => [...document.documentElement.children].filter((el) => /Hidden by TestSnapper|•••/.test(el.textContent || '')).length);
+    }
+  );
+  expect(pixels.password, 'password field is covered (#1f2937)').toEqual([31, 41, 55]);
+  expect(pixels.note, 'an ordinary field is not covered').toEqual([255, 255, 255]);
+  expect(leftover, 'covers are removed after the capture').toBe(0);
+});
+
+test('E-5: Escape, right-click and drag-and-drop are recorded', async () => {
+  const steps = await record(
+    '/more-capture',
+    `<div id="card" draggable="true" style="width:120px;height:40px;background:#ddd">Task A</div>
+     <div id="lane" aria-label="Done column" style="width:200px;height:120px;margin-top:20px;background:#eef"
+          ondragover="event.preventDefault()" ondrop="event.preventDefault()"></div>
+     <button id="menu" type="button" style="margin-top:20px">Row actions</button>`,
+    async (page) => {
+      await page.keyboard.press('Escape');
+      await page.click('#menu', { button: 'right' });
+      await page.keyboard.press('Escape'); // close the native context menu
+      await page.dragAndDrop('#card', '#lane');
+      await page.waitForTimeout(800);
+    }
+  );
+  const summary = steps.map((s) => [s.action, s.fieldName, s.value]);
+  expect(summary).toContainEqual(['keypress', 'Page', 'Escape']);
+  expect(summary).toContainEqual(['rightclick', 'Row actions', null]);
+  expect(steps.find((s) => s.action === 'drag'), JSON.stringify(summary)).toMatchObject({ fieldName: 'Task A', value: 'Done column' });
+});
+
+test('E-6: with "Ask for missing field names" off, no prompt appears and the step waits for a name', async () => {
+  const steps = await record(
+    '/no-prompt',
+    '<input>',
+    async (page) => {
+      await page.locator('input').fill('blue');
+      await page.waitForTimeout(1_500);
+      expect(await page.getByRole('dialog').count(), 'no naming prompt').toBe(0);
+    },
+    { settings: { askFieldNames: false } }
+  );
+  expect(steps.find((s) => s.action === 'type')).toMatchObject({ value: 'blue', fieldName: 'Unnamed field', needsName: true });
+});
+
+test('E-7: names and addresses are masked only when the option is on', async () => {
+  const body = `<label for="n">Full name</label><input id="n" autocomplete="name">
+                <label for="a">Street address</label><input id="a">`;
+  const type = async (page) => {
+    await page.locator('#n').fill('Jordan Avery');
+    await page.locator('#a').fill('12 High Street');
+    await page.locator('#n').focus();
+    await page.waitForTimeout(1_200);
+  };
+  const plain = await record('/personal-off', body, type);
+  expect(plain.filter((s) => s.action === 'type').map((s) => s.value)).toEqual(['Jordan Avery', '12 High Street']);
+
+  const masked = await record('/personal-on', body, type, { settings: { maskPersonalData: true } });
+  expect(masked.filter((s) => s.action === 'type').map((s) => s.value)).toEqual(['••••••••', '••••••••']);
+});
+
+test('E-4: "Hide an area" burns a box into the stored screenshot', async () => {
+  let stepId;
+  const steps = await record(
+    '/redact-tool',
+    '<div style="height:600px;background:#fff"><h1 style="margin:0;padding:40px">Account 12-3456-7890</h1></div>',
+    async (page, { ctl, tabId }) => {
+      await page.waitForTimeout(600);
+      const shot = await send(ctl, { action: 'captureScreenshot', tabId });
+      expect(shot?.success, shot?.error).toBe(true);
+      stepId = shot.stepId;
+    }
+  );
+
+  const review = await context.newPage();
+  await review.setViewportSize({ width: 1280, height: 900 });
+  await review.goto(`chrome-extension://${extensionId}/src/ui/review/review-standalone.html?sessionId=${steps.sessionId}`);
+  await review.locator(`.step-thumb[data-step-id="${stepId}"]`).click();
+  await review.click('#redactStartBtn');
+  const layer = await review.locator('#redactLayer').boundingBox();
+  // A box over the top-left quarter of the image.
+  await review.mouse.move(layer.x + 5, layer.y + 5);
+  await review.mouse.down();
+  await review.mouse.move(layer.x + layer.width / 2, layer.y + layer.height / 2, { steps: 5 });
+  await review.mouse.up();
+  await review.click('#redactSaveBtn');
+  await expect(review.locator('#message')).toContainText('hidden areas blacked out');
+
+  const ctl = await extensionPage();
+  const pixel = await screenshotPixel(ctl, steps.sessionId, stepId, 60, 60);
+  expect(pixel, 'the box is in the stored image').toEqual([17, 24, 39]);
+  await ctl.close();
+  await review.close();
 });
