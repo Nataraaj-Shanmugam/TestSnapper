@@ -275,7 +275,7 @@ src/
 │   ├── popup/                   Toolbar popup
 │   ├── review/                  Review and export page
 │   ├── theme.js, theme-init.js  Shared light/dark theme
-└── assets/icons/                16, 48, 128 px icons and SVG source
+└── assets/icons/                icon.svg + icon-small.svg sources; PNGs from `npm run icons`
 libs/                            Vendored docx.min.js and jspdf.umd.min.js (+ licence notices)
 tests/                           Vitest unit tests; tests/e2e for Playwright
 release/                         Packaging scripts and Web Store assets

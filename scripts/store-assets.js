@@ -6,9 +6,8 @@
  *   npm run build && npm run store-assets
  *
  * Output: release/store-assets/*.png (1280×800 screenshots, 440×280 and
- * 1400×560 promo tiles). The store icon (store-icon-128.png: the 128px icon
- * scaled to 96px with rounded corners, centred in 16px of transparent
- * padding) is made separately and is left untouched here.
+ * 1400×560 promo tiles). The store icon (store-icon-128.png) comes from
+ * `npm run icons` and is left untouched here.
  *
  * Everything shown is made up: the shop ("Brightline Outfitters"), the
  * customer, and the card number (Stripe's public test number, which the
@@ -303,12 +302,13 @@ function captioned(title, subtitle, imageFile, { crop = 'top' } = {}) {
       'Session details at the top, export one click away. Light and dark themes. Nothing leaves your computer.', raw('dark')),
       path.join(OUT, 'screenshot-5-export.png'));
 
-    const icon = dataUrl(path.join(ROOT, 'src', 'assets', 'icons', 'icon128.png'));
+    // Full-bleed mark (icon128.png carries Chrome's 16px padding).
+    const icon = dataUrl(path.join(ROOT, 'docs', 'assets', 'icon-128.png'));
     await compose(context, `<!doctype html><html><head><style>
         body { margin:0; width:440px; height:280px; overflow:hidden; background:linear-gradient(150deg, ${BRAND.blue}, ${BRAND.navy});
                font-family:"Segoe UI",system-ui,sans-serif; color:#fff; display:flex; flex-direction:column; justify-content:center; padding:0 36px; box-sizing:border-box; }
         .row { display:flex; align-items:center; gap:16px; }
-        img { width:76px; height:76px; border-radius:15px; }
+        img { width:76px; height:76px; }
         h1 { font-size:36px; margin:0; font-weight:700; letter-spacing:-.02em; }
         p { font-size:18px; margin:18px 0 0; color:#dbeafe; line-height:1.35; }
       </style></head><body><div class="row"><img src="${icon}"><h1>TestSnapper</h1></div>
@@ -320,7 +320,7 @@ function captioned(title, subtitle, imageFile, { crop = 'top' } = {}) {
                font-family:"Segoe UI",system-ui,sans-serif; color:#fff; }
         .text { position:absolute; left:80px; top:150px; width:520px; }
         .row { display:flex; align-items:center; gap:18px; }
-        img.icon { width:84px; height:84px; border-radius:17px; }
+        img.icon { width:84px; height:84px; }
         h1 { font-size:46px; margin:0; font-weight:700; letter-spacing:-.02em; }
         p { font-size:22px; color:#dbeafe; line-height:1.4; margin:24px 0 0; }
         .shot { position:absolute; left:660px; top:70px; width:820px; height:520px; border-radius:14px; overflow:hidden;

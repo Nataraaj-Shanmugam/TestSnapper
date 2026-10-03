@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- TestSnapper mark for 16–32px: flat fill, heavier strokes, shorter brackets. -->
+  <rect x="0.5" y="0.5" width="31" height="31" rx="7" fill="#33679E"/>
+  <g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-width="3" d="M6.5 12V8.5a2 2 0 0 1 2-2H12M20 6.5h3.5a2 2 0 0 1 2 2V12M25.5 20v3.5a2 2 0 0 1-2 2H20M12 25.5H8.5a2 2 0 0 1-2-2V20"/>
+    <path stroke-width="3.4" d="M11 16.5l3.5 3.5 6.5-7"/>
+  </g>
+</svg>

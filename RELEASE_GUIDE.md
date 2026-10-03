@@ -69,7 +69,7 @@ Everything the dashboard asks for is in `release/store-assets/`:
 
 | Dashboard field | File |
 |---|---|
-| Store icon (128×128) | `store-icon-128.png` |
+| Store icon (128×128) | `store-icon-128.png` (from `npm run icons`) |
 | Screenshots (1280×800, up to 5) | `screenshot-1-….png` … `screenshot-5-….png` |
 | Small promo tile (440×280) | `promo-small-440x280.png` |
 | Marquee promo tile (1400×560, optional) | `promo-marquee-1400x560.png` |

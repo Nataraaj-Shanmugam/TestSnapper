@@ -14,6 +14,7 @@
     "dev": "cross-env NODE_ENV=development webpack --mode=development --watch",
     "clean": "node -e \"require('fs').rmSync('dist', {recursive: true, force: true})\"",
     "setup-libs": "node scripts/download-libs.js",
+    "icons": "node scripts/build-icons.js",
     "store-assets": "node scripts/store-assets.js",
     "setup": "npm install && npm run setup-libs && npm run build",
     "test": "vitest run",
