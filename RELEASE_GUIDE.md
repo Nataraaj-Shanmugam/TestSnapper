@@ -20,7 +20,8 @@ The store refuses a version it has already seen, so every upload needs a higher 
 
 1. Set `version` in `package.json` — the build writes it into `dist/manifest.json` — and set the same
    number in `manifest.json` so the source never disagrees with the package.
-2. Add an entry to *Version history* in `README.md` and update `CLAUDE.md`'s *Current version*.
+2. Add an entry to `CHANGELOG.md`, update the version badge in `README.md` and `CLAUDE.md`'s
+   *Current version*.
 3. `npm install` so `package-lock.json` picks up the version.
 
 ## 3. Build and test
