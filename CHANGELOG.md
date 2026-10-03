@@ -25,6 +25,8 @@
 - Settings reset after the background worker restarted. A full storage dropped steps silently.
 - Search, filters and table view could lose edits or reorder the wrong step.
 - Buttons were named after nearby labels instead of their own text.
+- PDF and Markdown repeated the page URL under every step. Documents now use the review page's
+  sentences and show a URL only when the page changes.
 - Restores the v1.1.6 performance refactor that the 1.1.7 store sync had reverted.
 
 ## 1.1.7

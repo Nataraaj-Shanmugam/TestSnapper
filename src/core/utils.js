@@ -158,6 +158,39 @@ export const Utils = {
   truncate(text, maxLength = 50) {
     if (!text || text.length <= maxLength) return text;
     return text.substring(0, maxLength) + '...';
+  },
+
+  /**
+   * The plain sentence for a step — "Click "Sign in"", "Type "Jo" in Name",
+   * "Navigate to https://…". The review page and every document export use
+   * it, so a step reads the same everywhere. A description the user typed
+   * wins. Returns unescaped text; callers escape for their output.
+   * @param {Object} step
+   * @returns {string}
+   */
+  describeStep(step) {
+    if (step.description) return String(step.description);
+    const field = step.fieldName ? String(step.fieldName).trim() : '';
+    const value = step.value ? String(step.value).trim() : '';
+    switch (String(step.action || '').toLowerCase()) {
+      case 'click': return `Click "${field || 'element'}"`;
+      case 'rightclick': return `Right-click "${field || 'element'}"`;
+      case 'type': return `Type "${value || 'text'}" in ${field || 'field'}`;
+      case 'navigate': return `Navigate to ${value || step.url || 'a new page'}`;
+      case 'select': return `Select "${value || field}" from ${field && value ? field : 'dropdown'}`;
+      case 'check': return field ? `Check "${field}"` : 'Check the box';
+      case 'uncheck': return field ? `Uncheck "${field}"` : 'Uncheck the box';
+      case 'submit': return 'Submit the form';
+      case 'keypress':
+        if (field === 'Page') return `Press ${value || 'Escape'}`;
+        return `Press ${value || 'Enter'} in ${field || 'field'}`;
+      case 'drag': return `Drag "${field || 'item'}" to "${value || 'drop area'}"`;
+      case 'screenshot':
+        if (step.isManual) return 'Manual screenshot';
+        return step.screenshotTrigger === 'navigation' ? 'Navigation screenshot' : 'Automatic screenshot';
+      case 'apicall': return `API ${value} ${step.url || ''}`.trim();
+      default: return `${step.action || 'Step'} ${field} ${value ? `"${value}"` : ''}`.replace(/\s+/g, ' ').trim();
+    }
   }
 };
 

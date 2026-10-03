@@ -288,3 +288,54 @@ describe('ExportService — E-1 verdicts and E-2 report header', () => {
     expect(formatted.results).toEqual({ passed: 1, failed: 1, notChecked: 1 });
   });
 });
+
+describe('ExportService — T-48: a page URL only where the page changed', () => {
+  let service;
+  beforeEach(() => { service = new ExportService(fakeStorage); });
+
+  const product = 'https://shop.test/dp/B0F84?ref_=x';
+  const store = 'https://shop.test/stores/Samsung';
+  // The session from the report: navigate, screenshot, click on the same page, navigate…
+  const steps = [
+    { sequence: 1, action: 'navigate', value: product, url: product },
+    { sequence: 2, action: 'screenshot', isManual: true, url: product },
+    { sequence: 3, action: 'click', fieldName: 'Visit the Samsung Store', url: product },
+    { sequence: 4, action: 'navigate', value: store, url: store },
+    { sequence: 5, action: 'click', fieldName: 'New Releases', url: store },
+    { sequence: 6, action: 'type', fieldName: 'Search', value: 'tv', url: 'https://shop.test/stores/Samsung#q' },
+    { sequence: 7, action: 'apicall', value: 'GET', url: 'https://api.shop.test/x', apiStatus: 200 }
+  ];
+  const session = { name: 'Test', createdAt: '2026-10-03T08:34:00.000Z', stepCount: steps.length };
+
+  it('prints each URL once: in the navigation sentence, then only when the page changes', () => {
+    const { content } = service._exportMarkdown({ session, steps }, 's1');
+    expect(content.split(product).length - 1).toBe(1);   // only "Navigate to …"
+    expect(content.split(store).length - 1).toBe(2);     // "Navigate to …" + the #q page change
+    expect(content).toContain('### 3. Click "Visit the Samsung Store"');
+    expect(content).toContain('### 5. Click "New Releases"');
+    expect(content).toContain('- **Page:** `https://shop.test/stores/Samsung#q`');
+    expect(content).not.toContain('api.shop.test/x`');    // an API call's URL is not a page
+    expect(content).not.toContain('NAVIGATE');
+    expect(content).not.toContain('**URL:**');
+  });
+
+  it('shows the first page when the recording does not start with a navigation', () => {
+    const state = { page: null };
+    expect(service._pageChange({ action: 'click', url: product }, state)).toBe(product);
+    expect(service._pageChange({ action: 'click', url: product }, state)).toBeNull();
+  });
+
+  it('sentences match the review page', () => {
+    expect(Utils.describeStep({ action: 'navigate', value: store })).toBe(`Navigate to ${store}`);
+    expect(Utils.describeStep({ action: 'type', fieldName: 'Full name', value: 'Jo' })).toBe('Type "Jo" in Full name');
+    expect(Utils.describeStep({ action: 'select', fieldName: 'Country', value: 'Canada' })).toBe('Select "Canada" from Country');
+    expect(Utils.describeStep({ action: 'uncheck', fieldName: 'Newsletter' })).toBe('Uncheck "Newsletter"');
+    expect(Utils.describeStep({ action: 'screenshot', isManual: true })).toBe('Manual screenshot');
+    expect(Utils.describeStep({ action: 'click', fieldName: 'X', description: 'My own words' })).toBe('My own words');
+  });
+
+  it('strips tokens from the navigation sentence (SEC-003)', () => {
+    expect(service._stepSentence({ action: 'navigate', value: 'https://a.test/cb?token=SECRET&x=1' }))
+      .not.toContain('SECRET');
+  });
+});

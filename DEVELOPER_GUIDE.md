@@ -199,7 +199,9 @@ The popup and the review page each run their own `ExportService`. The worker nev
 3. Builds the file. If the docx library fails to load, Word falls back to an HTML `.doc`, and both
    pages warn about it.
 
-Step numbers come from `step.sequence`, so a step left out of the export leaves a gap. CSV cells are
+Word, PDF and Markdown print each step as the review page's sentence (`Utils.describeStep`), with a
+*Page* line only where the page changed without a navigation step. CSV and JSON keep a URL on every
+step. Step numbers come from `step.sequence`, so a step left out of the export leaves a gap. CSV cells are
 protected against formula injection, and Markdown values are escaped. `cancelExport` stops between
 chunks; call `resetCancellation` afterwards.
 

@@ -35,6 +35,7 @@
 import { ImageProcessor } from './image-processor.js';
 import { Logger } from './logger.js';
 import { sanitizeUrl, sanitizeSessionEnv } from './privacy-utils.js';
+import { Utils } from './utils.js';
 
 /**
  * T-36: cancellation is identified by `name === 'ExportCancelled'`. Callers
@@ -109,6 +110,42 @@ export class ExportService {
     // Delegate to the canonical implementation (privacy-utils) so capture-time
     // and export-time sanitization can never diverge (SEC-1).
     return sanitizeUrl(url);
+  }
+
+  /**
+   * The step's sentence, as the review page shows it ("Click "Sign in"",
+   * "Navigate to https://…"), with the navigation URL sanitised (SEC-003).
+   * Used by the document formats; CSV and JSON keep their columns.
+   */
+  _stepSentence(step) {
+    if (step.action === 'navigate' && !step.description) {
+      return Utils.describeStep({ ...step, value: this._sanitizeUrl(step.value || step.url) });
+    }
+    return Utils.describeStep(step);
+  }
+
+  /**
+   * T-48: the page a step happened on, only when a reader needs it.
+   * Every step carries its page URL, and the documents used to print it under
+   * each one — a click repeated the long URL its navigation had just shown.
+   * Now a step gets a "Page" line only when it happened somewhere the
+   * document hasn't shown yet (the first page, or a change no navigation step
+   * recorded). Navigation steps name their URL in the sentence; API calls
+   * carry the request URL, not the page, so they are skipped.
+   * @param {Object} step
+   * @param {{page: string|null}} state - per-export tracker, start with { page: null }
+   * @returns {string|null} sanitised URL to print, or null
+   */
+  _pageChange(step, state) {
+    if (step.action === 'navigate') {
+      state.page = this._sanitizeUrl(step.value || step.url) || state.page;
+      return null;
+    }
+    if (step.action === 'apicall' || step.action === 'screenshot' || !step.url) return null;
+    const url = this._sanitizeUrl(step.url);
+    if (!url || url === state.page) return null;
+    state.page = url;
+    return url;
   }
 
   /**
@@ -577,15 +614,18 @@ export class ExportService {
       ''
     ];
 
+    const pages = { page: null }; // T-48
     steps.forEach((step, i) => {
-      const safeUrl = this._sanitizeUrl(step.url);
       // Q-9: numbered by sequence, like every other format and the review page.
-      lines.push(`### Step ${step.sequence || i + 1}: ${this._mdText(step.action)}`);
-      if (step.fieldName) lines.push(`- **Field:** ${this._mdText(step.fieldName)}`);
-      if (step.value)     lines.push(`- **Value:** ${this._mdCode(step.value)}`);
-      // Unified export: no locator line (matches the Word doc).
+      // T-48: the step's sentence, as on the review page, instead of a bare
+      // action name plus Field / Value / URL lines.
+      const sentence = step.action === 'navigate' && !step.description
+        ? `Navigate to ${this._mdCode(this._sanitizeUrl(step.value || step.url))}` // a URL stays verbatim, in code
+        : this._mdText(this._stepSentence(step));
+      lines.push(`### ${step.sequence || i + 1}. ${sentence}`);
       // URLs go in a code span so page-controlled text cannot form a link.
-      if (safeUrl)        lines.push(`- **URL:** ${this._mdCode(safeUrl)}`);
+      const page = this._pageChange(step, pages);
+      if (page)           lines.push(`- **Page:** ${this._mdCode(page)}`);
       const verdict = this._verdictText(step); // E-1
       if (verdict)        lines.push(`- **Result:** ${this._mdText(verdict)}`);
       lines.push('');
@@ -711,6 +751,7 @@ export class ExportService {
     children.push(new Paragraph({ text: 'Test Execution Steps', heading: HeadingLevel.HEADING_2 }));
 
     const total = regularSteps.length;
+    const pages = { page: null }; // T-48
     let stepNumber = 0;
     for (const step of regularSteps) {
       if (this._isCancelled(session.id)) { this._clearCancellation(session.id); throw exportCancelledError(); }
@@ -720,19 +761,15 @@ export class ExportService {
       // "Step 7" named a different step in Word, PDF, CSV and Markdown.
       const shownNumber = step.sequence || stepNumber;
 
-      let text;
-      if (step.action === 'screenshot') {
-        const when = step.timestamp ? ` (${new Date(step.timestamp).toLocaleTimeString()})` : '';
-        text = step.isManual ? `${shownNumber}. Manual screenshot` : `${shownNumber}. Automatic screenshot${when}`;
-      } else if (step.description) {
-        text = `${shownNumber}. ${step.description}`;
-      } else {
-        text = `${shownNumber}. ${step.action.toUpperCase()}`;
-        if (step.fieldName && step.fieldName !== 'N/A') text += ` on "${step.fieldName}"`;
-        if (step.value && step.action !== 'navigate') text += ` with value "${step.value}"`;
-        if (step.action === 'navigate') text += ` to ${this._sanitizeUrl(step.value || step.url)}`;
+      let text = `${shownNumber}. ${this._stepSentence(step)}`; // T-48
+      if (step.action === 'screenshot' && !step.isManual && step.timestamp) {
+        text += ` (${new Date(step.timestamp).toLocaleTimeString()})`;
       }
       children.push(new Paragraph({ children: [new TextRun(text)], spacing: { before: 120 } }));
+      const page = this._pageChange(step, pages);
+      if (page) {
+        children.push(new Paragraph({ children: [new TextRun({ text: `Page: ${page}`, size: 16, color: '6B7280' })], indent: { left: 360 } }));
+      }
       if (step.verdict === 'pass' || step.verdict === 'fail') { // E-1
         const failed = step.verdict === 'fail';
         const runs = [new TextRun({ text: failed ? 'FAIL' : 'PASS', bold: true, color: failed ? 'B91C1C' : '15803D' })];
@@ -893,6 +930,7 @@ export class ExportService {
 
     const CHUNK_SIZE = 50;
     const totalSteps = regularSteps.length;
+    const pages = { page: null }; // T-48
     let processedCount = 0;
 
     for (let chunkStart = 0; chunkStart < totalSteps; chunkStart += CHUNK_SIZE) {
@@ -933,28 +971,12 @@ export class ExportService {
 
           html += `</li>`;
         } else {
-          if (step.description) {
-            oneliner = this._escapeHtml(step.description);
-          } else {
-            oneliner = `${step.action.toUpperCase()}`;
-
-            if (step.fieldName && step.fieldName !== 'N/A') {
-              oneliner += ` on "${this._escapeHtml(step.fieldName)}"`;
-            }
-
-            if (step.value && step.action !== 'navigate') {
-              oneliner += ` with value "${this._escapeHtml(step.value)}"`;
-            }
-
-            if (step.action === 'navigate') {
-              // SEC-003: sanitize navigate URL
-              const safeVal = this._sanitizeUrl(step.value || step.url);
-              oneliner += ` to ${this._escapeHtml(safeVal)}`;
-            }
-          }
+          oneliner = this._escapeHtml(this._stepSentence(step)); // T-48
+          const page = this._pageChange(step, pages);
+          const pageLine = page ? `<br><small style="color:#6B7280">Page: ${this._escapeHtml(page)}</small>` : '';
 
           const verdict = this._verdictText(step); // E-1
-          html += `<li>${oneliner}${verdict ? ` <b>[${this._escapeHtml(verdict)}]</b>` : ''}</li>`;
+          html += `<li>${oneliner}${verdict ? ` <b>[${this._escapeHtml(verdict)}]</b>` : ''}${pageLine}</li>`;
         }
 
         processedCount++;
@@ -1118,6 +1140,7 @@ export class ExportService {
     // accepted, and the loop never checked for cancellation — the PDF export
     // sat on one percentage and ignored Cancel until the file was finished.
     const notify = typeof progressCallback === 'function' ? progressCallback : () => {};
+    const pages = { page: null }; // T-48
     let stepNumber = 0;
     for (const step of steps) {
       if (this._isCancelled(session.id)) {
@@ -1140,10 +1163,7 @@ export class ExportService {
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(0, 0, 0);
 
-      const description = step.description ||
-        (isScreenshot
-          ? (step.isManual ? 'Manual screenshot' : 'Automated screenshot')
-          : `${step.action.toUpperCase()} ${step.fieldName || ''}`);
+      const description = this._stepSentence(step); // T-48: the review page's sentence
 
       // Q-9: same number as the review page and every other format.
       const lines = doc.splitTextToSize(`${step.sequence || stepNumber}. ${description}`, contentWidth);
@@ -1164,25 +1184,20 @@ export class ExportService {
         doc.setTextColor(0, 0, 0);
       }
 
-      // Metadata (selector / URL) for action steps only
+      // T-48: a Page line only where the page changed without a navigation
+      // step; repeating the URL under every click was noise.
       if (!isScreenshot) {
-        doc.setFontSize(8);
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(100, 100, 100);
-
-        // Unified export: no locator line (matches the Word doc).
-
-        // Sanitize URL shown in PDF
-        if (step.url) {
-          const safeUrl = this._sanitizeUrl(step.url);
-          const urlLines = doc.splitTextToSize(`URL: ${safeUrl}`, contentWidth - 5);
-          urlLines.forEach(line => {
+        const page = this._pageChange(step, pages);
+        if (page) {
+          doc.setFontSize(8);
+          doc.setFont('helvetica', 'normal');
+          doc.setTextColor(100, 100, 100);
+          doc.splitTextToSize(`Page: ${page}`, contentWidth - 5).forEach(line => {
             doc.text(line, margin + 5, yPosition);
             yPosition += 4;
           });
+          doc.setTextColor(0, 0, 0);
         }
-
-        doc.setTextColor(0, 0, 0);
         yPosition += 4;
       }
 

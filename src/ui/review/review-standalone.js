@@ -1113,39 +1113,12 @@ function renderStepMeta(step) {
  * the card persisted the "&amp;" into the description and every export.
  */
 function generateStepDescription(step) {
-  const action = step.action || 'Action';
-  const field = step.fieldName ? String(step.fieldName).trim() : '';
-  const value = step.value ? String(step.value).trim() : '';
-
-  switch (action.toLowerCase()) {
-    case 'click':
-      return `Click "${field || 'element'}"`;
-    case 'type':
-      return `Type "${value || 'text'}" in ${field || 'field'}`;
-    case 'navigate':
-      return `Navigate to ${value}`;
-    case 'select':
-      return `Select "${value || field}" from dropdown`;
-    case 'check':
-      return `Check the box ${field ? `for "${field}"` : ''}`;
-    case 'submit':
-      return `Submit the form`;
-    case 'keypress':
-      // Q-1: Enter in a field outside a form (e.g. a JS search box).
-      if (field === 'Page') return `Press ${value || 'Escape'}`; // E-5
-      return `Press ${value || 'Enter'} in ${field || 'field'}`;
-    case 'rightclick': // E-5
-      return `Right-click "${field || 'element'}"`;
-    case 'drag': // E-5
-      return `Drag "${field || 'item'}" to "${value || 'drop area'}"`;
-    case 'screenshot':
-      if (step.isManual) return '📸 Manual screenshot';
-      return step.screenshotTrigger === 'navigation' ? '📸 Navigation screenshot' : '📸 Auto screenshot';
-    case 'apicall':
-      return step.description ? `🌐 ${step.description}` : `🌐 API ${value}`.trim();
-    default:
-      return `${action} ${field} ${value ? `→ "${value}"` : ''}`.trim();
-  }
+  // The sentence is shared with every export (Utils.describeStep); the page
+  // adds an icon to screenshot and API steps.
+  const text = Utils.describeStep(step);
+  if (step.action === 'screenshot') return `📸 ${text}`;
+  if (step.action === 'apicall') return `🌐 ${text}`;
+  return text;
 }
 
 function attachStepEventListeners() {
