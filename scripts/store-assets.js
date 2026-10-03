@@ -97,6 +97,18 @@ ${shopHeader}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const dataUrl = (file) => `data:image/png;base64,${fs.readFileSync(file).toString('base64')}`;
 
+/**
+ * A project-site image. The browser runs at 2× device pixels, so this keeps
+ * every pixel and stays sharp on high-DPI screens; store images use
+ * `scale: 'css'` to stay at their exact 1× sizes. Pass `clip` to crop to the
+ * part of the UI a site card is about, or `locator` for one element.
+ */
+async function siteShot(page, name, { clip, locator } = {}) {
+  const options = { path: path.join(SITE, `${name}.jpg`), type: 'jpeg', quality: 90, scale: 'device' };
+  if (locator) await locator.screenshot(options);
+  else await page.screenshot({ ...options, clip });
+}
+
 function send(page, message) {
   return page.evaluate((m) => new Promise((resolve) => chrome.runtime.sendMessage(m, resolve)), message);
 }
@@ -107,7 +119,7 @@ async function compose(context, html, file, width = W, height = H) {
   await page.setViewportSize({ width, height });
   await page.setContent(html, { waitUntil: 'load' });
   await sleep(150);
-  await page.screenshot({ path: file, clip: { x: 0, y: 0, width, height } });
+  await page.screenshot({ path: file, clip: { x: 0, y: 0, width, height }, scale: 'css' });
   await page.close();
 }
 
@@ -138,12 +150,11 @@ function captioned(title, subtitle, imageFile, { crop = 'top' } = {}) {
   fs.mkdirSync(OUT, { recursive: true });
   fs.mkdirSync(SITE, { recursive: true });
   const raw = (name) => path.join(OUT, `_raw-${name}.png`);
-  const site = (name) => ({ path: path.join(SITE, `${name}.jpg`), type: 'jpeg', quality: 82 });
 
   const context = await chromium.launchPersistentContext('', {
     headless: false,
     viewport: { width: W, height: H },
-    deviceScaleFactor: 1,
+    deviceScaleFactor: 2, // site images keep it; store images use scale: 'css'
     args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`, '--no-sandbox'],
   });
 
@@ -188,8 +199,10 @@ function captioned(title, subtitle, imageFile, { crop = 'top' } = {}) {
     await shop.bringToFront();
     await sleep(600);
     // Screenshot 1 raw: the shop with TestSnapper's floating panel.
-    await shop.screenshot({ path: raw('recording') });
-    await shop.screenshot(site('recording'));
+    await shop.screenshot({ path: raw('recording'), scale: 'css' });
+    await siteShot(shop, 'recording');
+    // The site's "Record" card: the form and the floating panel, close up.
+    await siteShot(shop, 'recording-card', { clip: { x: 40, y: 0, width: 800, height: 550 } });
 
     // Popup during the recording. It is opened as a tab here, so tell it which
     // tab is being recorded (the toolbar popup gets that from the active tab).
@@ -202,8 +215,8 @@ function captioned(title, subtitle, imageFile, { crop = 'top' } = {}) {
     }, tabId);
     await popup.goto(ext('src/ui/popup/popup.html'));
     await sleep(1200);
-    await popup.screenshot({ path: raw('popup') });
-    await popup.screenshot(site('popup'));
+    await popup.screenshot({ path: raw('popup'), scale: 'css' });
+    await siteShot(popup, 'popup');
     await popup.close();
 
     await shop.bringToFront();
@@ -237,7 +250,9 @@ function captioned(title, subtitle, imageFile, { crop = 'top' } = {}) {
     await review.locator('#sessionName').focus();
     await review.locator('#sessionName').blur();
     await sleep(600);
-    await review.screenshot({ path: raw('review') });
+    await review.screenshot({ path: raw('review'), scale: 'css' });
+    // The site's "Export" card: session details, report fields and export, light theme.
+    await siteShot(review, 'export-card', { clip: { x: 170, y: 20, width: 930, height: 639 } });
 
     // Scrolled so a step with its screenshot is in view.
     await review.evaluate(() => {
@@ -248,16 +263,18 @@ function captioned(title, subtitle, imageFile, { crop = 'top' } = {}) {
       window.scrollBy(0, -20);
     });
     await sleep(800);
-    await review.screenshot({ path: raw('steps') });
-    await review.screenshot(site('review'));
+    await review.screenshot({ path: raw('steps'), scale: 'css' });
+    await siteShot(review, 'review');
+    // The site's "Review" card: the step cards with Pass / Fail, close up.
+    await siteShot(review, 'review-card', { clip: { x: 170, y: 160, width: 930, height: 639 } });
 
     // Privacy Audit.
     await review.evaluate(() => window.scrollTo(0, 0));
     await review.click('#privacyAuditBtn');
     await sleep(700);
-    await review.screenshot({ path: raw('audit') });
+    await review.screenshot({ path: raw('audit'), scale: 'css' });
     // The site shows just the dialog: the blurred page behind it is noise there.
-    await review.locator('#privacyAuditModal .modal-card').screenshot(site('privacy-audit'));
+    await siteShot(review, 'privacy-audit', { locator: review.locator('#privacyAuditModal .modal-card') });
     await review.keyboard.press('Escape');
     await sleep(300);
 
@@ -267,8 +284,7 @@ function captioned(title, subtitle, imageFile, { crop = 'top' } = {}) {
     await sleep(1800);
     await review.evaluate(() => { const d = document.getElementById('exportConfigDetails'); if (d) d.open = true; });
     await sleep(400);
-    await review.screenshot({ path: raw('dark') });
-    await review.screenshot(site('review-dark'));
+    await review.screenshot({ path: raw('dark'), scale: 'css' });
     await review.evaluate(() => { localStorage.setItem('theme', 'light'); localStorage.setItem('testsnapper_view', 'cards'); });
 
     // ── Compose ──
