@@ -37,18 +37,11 @@ npm run test:e2e       # end-to-end, real Chromium with dist/ loaded
 All must pass. The build fails on its own if `libs/docx.min.js` or `libs/jspdf.umd.min.js` is
 missing.
 
-## 4. Try it by hand (10 minutes)
+## 4. Test the output (about 60 minutes)
 
-Load `dist/` at `chrome://extensions` → **Developer mode** → **Load unpacked**, then:
-
-- [ ] Start a recording on a real site; the floating panel shows a green *Recording* dot.
-- [ ] Click, type, choose from a dropdown, tick a checkbox, move to another page.
-- [ ] Take a screenshot with `Ctrl+Shift+S`; try one with a password field focused (it is skipped).
-- [ ] Stop with `Ctrl+Shift+E` right after typing — the typed text is in the steps.
-- [ ] On the review page: rename, reorder, delete, undo, add a step, run the Privacy Audit.
-- [ ] Export Word, PDF, CSV, JSON and Markdown; open each file.
-- [ ] Turn on API call capture — Chrome asks for permission; turn it off again.
-- [ ] Switch light/dark theme on both pages.
+Follow [TEST_PLAN.md](TEST_PLAN.md). Record its scenarios on real sites, then read every export
+against its document checklist. Paste the filled-in results table into the release pull request.
+Don't package until its exit criteria are met.
 
 ## 5. Package
 

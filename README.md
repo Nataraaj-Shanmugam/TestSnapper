@@ -90,6 +90,7 @@ npm run test:e2e    # end-to-end, against dist/
 
 - [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md): how it works.
 - [onboard.md](onboard.md): your first day.
+- [TEST_PLAN.md](TEST_PLAN.md): what to test before a release.
 - [RELEASE_GUIDE.md](RELEASE_GUIDE.md): how to publish.
 
 Pull requests are welcome. Branch from `master` and run both test suites first.

@@ -50,6 +50,7 @@ stays on the user's device. Full technical reference: `DEVELOPER_GUIDE.md`.
 | `QUICK_START.md` | Using it |
 | `DEVELOPER_GUIDE.md` | How it works — flows, data, messages, privacy, export |
 | `onboard.md` | A new developer's first day |
+| `TEST_PLAN.md` | Release testing: scenarios on real sites, export checklist, exit criteria |
 | `RELEASE_GUIDE.md` | Packaging and Web Store upload |
 | `PRIVACY_POLICY.md` | Published policy |
 | `CHANGELOG.md`, `TODO.md` | History; open work |

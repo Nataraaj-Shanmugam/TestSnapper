@@ -74,5 +74,6 @@ CI (`.github/workflows/ci.yml`) runs both suites on pull requests.
 |---|---|
 | How it works: flows, data, messages, privacy | [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) |
 | What's open | [TODO.md](TODO.md); put the `T-` id in your commit |
+| Testing a release | [TEST_PLAN.md](TEST_PLAN.md) |
 | Publishing | [RELEASE_GUIDE.md](RELEASE_GUIDE.md) |
 | What users see | [QUICK_START.md](QUICK_START.md) |
