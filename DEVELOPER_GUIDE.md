@@ -20,9 +20,10 @@ tests/                         Vitest unit tests; tests/e2e = Playwright against
 ```
 
 Only `background.js` is bundled by Webpack. Everything else is copied to `dist/` unchanged by
-CopyPlugin, so extension pages import `src/core/*.js` directly and content scripts are loaded in the
-order listed in `manifest.json`: `logger.js → selector.js → field-name-resolver.js → redactor.js →
-content.js`.
+CopyPlugin, so extension pages import `src/core/*.js` directly. There is no `content_scripts` entry
+in `manifest.json`: the recorder files are listed once, in `CONTENT_SCRIPT_FILES` in
+`background.js`, and load in that order — `logger.js → selector.js → field-name-resolver.js →
+redactor.js → content.js`. `content.js` must stay last.
 
 ### Constraints that shape the code
 
@@ -68,7 +69,9 @@ stop:
 | `input` | `handleInput` | debounced 800ms per element, then `commitInput` → `type` |
 | `change` | `handleChange` | `select`, `check`, `uncheck` (radios and checkboxes) |
 | `submit` | `handleSubmit` | `submit` |
-| `keydown` | `handleKeydown` | Enter outside a form → commits pending text first, then `keypress` |
+| `keydown` | `handleKeydown` | Enter outside a form (commits pending text first) and Escape → `keypress` |
+| `contextmenu` | `handleContextMenu` | `rightclick` |
+| `dragstart` / `drop` | `handleDragStart` / `handleDrop` | `drag` — source and drop target in one step |
 
 Navigation is detected by polling `location.href` (SPAs included) and recorded as `navigate`.
 
@@ -105,8 +108,8 @@ clears state and badge, stops API capture, tells the content script to tear down
 *Keep recordings after stopping*, and opens the review page.
 
 ### Recovery
-On worker start, `activeRecording` is read back. If the tab still exists the content script is sent
-`restoreRecording`; otherwise the session is marked `incomplete: true` (shown as *Ended
+On worker start, `activeRecording` is read back. If the tab still exists the worker pings it,
+re-injects the recorder if nothing answers, and sends `restoreRecording`; otherwise the session is marked `incomplete: true` (shown as *Ended
 unexpectedly*) and a notification is raised.
 
 ---
@@ -126,6 +129,7 @@ unexpectedly*) and a notification is raised.
 | `testsnapper_export_config`, `testsnapper_view` | Review-page preferences |
 | `testsnapper_filesync` | Folder-sync state |
 | `settings`, `activeRecording` | Settings; live recording state for recovery |
+| `testsnapper_panel_position` | Where the user dragged the floating panel |
 
 Legacy keys (`testsnapper_data`, `testsnapper_assets_{id}`) are migrated on first read by
 `SchemaMigrator` and `StorageManager`. The migrator also strips pre-1.1.8 `"[INCOMPLETE] "` name
@@ -138,7 +142,8 @@ prefixes on every init.
   tabId,
   env: { url, title, ua, viewport: { width, height } },
   stepCount,
-  incomplete                    // true when recording ended without a clean stop
+  incomplete,                   // true when recording ended without a clean stop
+  testCaseId, buildVersion, testEnvironment, ticketRef   // optional report fields (review page)
 }
 ```
 
@@ -146,12 +151,14 @@ prefixes on every init.
 ```js
 {
   id, sessionId, sequence, timestamp,
-  action,        // click | type | select | check | uncheck | submit | keypress | navigate | screenshot | apicall | custom
+  action,        // click | rightclick | drag | type | select | check | uncheck | submit | keypress
+                 // | navigate | screenshot | apicall | custom
   fieldName, targetLabel, value, url,
   selector,      // internal only — stripped from JSON export, never shown
   isSensitive, needsName, isManual,
   hasScreenshot, screenshotTrigger,   // screenshot steps: manual | auto | navigation
-  apiStatus                           // apicall steps (value holds the HTTP method)
+  apiStatus,                          // apicall steps (value holds the HTTP method)
+  verdict, actualResult               // 'pass' | 'fail' | unset; note shown for failures
 }
 ```
 
@@ -230,7 +237,10 @@ for WCAG AA in both themes. Green is reserved for the live *Recording* indicator
 **To content scripts** (`chrome.tabs.sendMessage`): `startRecording`, `restoreRecording`,
 `pauseRecording`, `resumeRecording`, `stopRecording`, `flushPendingInputs`, `beforeScreenshot`,
 `afterScreenshot`, `isSensitiveFieldActive`, `screenshotBlockedSensitive`, `screenshotRateLimited`,
-`getIframeLabel`.
+`storageFull`, `getIframeLabel`, `ping`.
+
+**Broadcasts to extension pages** (no reply expected): `sessionDataChanged`, `sessionNameUpdated`,
+`storageQuotaWarning`, `storageFull`, `flushRecordingBuffer`.
 
 Content-script senders are always identified by `sender.tab.id`; a `tabId` in the message is honoured
 only from the extension's own pages.
@@ -247,13 +257,16 @@ npm test               # Vitest unit tests
 npm run test:e2e       # Playwright: launches Chromium with dist/ loaded (build first)
 ```
 
-- Unit tests stub `chrome.*`; see `tests/core/schema-migrator.test.js` for the in-memory storage mock.
+- Unit tests run in jsdom against `tests/helpers/chrome-mock.js`, an in-memory `chrome.*` (storage,
+  tabs, scripting, runtime messaging). It loads `background.js`, the content scripts and `popup.js`
+  for real, so message handlers are tested end to end without a browser.
 - E2E tests drive the real extension on routed pages (`http://testsnapper-e2e.test/...`) and read
   steps back through the background — see `tests/e2e/defect-regressions.spec.js` for the pattern.
 - New behaviour gets a test that fails without the change.
 
 ### Releasing
-1. Bump `version` in `package.json` and `manifest.json` (the build copies the manifest; keep both equal).
+1. Bump `version` in `package.json` — the build writes it into `dist/manifest.json` — and keep
+   `manifest.json` matching.
 2. `npm run clean && npm run build`, then `npm test` and `npm run test:e2e`.
 3. `release/create-release-zip.sh` (or `.bat`) → upload the zip in the Chrome Web Store dashboard.
 4. Store images and listing text: `release/store-assets/`. Full checklist: [RELEASE_GUIDE.md](RELEASE_GUIDE.md).

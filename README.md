@@ -35,7 +35,7 @@ a finished document. Everything stays on your computer.
 |---|---|
 | Click **Continue to Payment** | `Click` · Continue to Payment |
 | Type `Jane Doe` into *Full Name* | `Type` · Full Name · "Jane Doe" |
-| Type a card number | `Type` · Card Number · `**** **** **** ****` (masked before saving) |
+| Type a card number into *Card Number* | `Type` · Card Number · `••••••••` (masked before saving) |
 | Choose *Canada* from *Country* | `Select` · Country · "Canada" |
 | Move to another page | `Navigate` · the new URL (tokens stripped from the query string) |
 | Press **Ctrl+Shift+S** | a screenshot step |
@@ -214,17 +214,21 @@ npm run build        # production build → dist/
 npm run build:dev    # development build with source maps
 npm run dev          # rebuild on change
 npm run clean        # remove dist/
+npm run icons        # render the SVG icons to the PNG sizes
+npm run store-assets # re-capture store screenshots, promo tiles and site images (build first)
 ```
 
 ### Tests
 ```bash
-npm test             # unit tests (Vitest) — 443 tests
-npm run build && npm run test:e2e   # end-to-end (Playwright, real Chrome with the built extension) — 45 tests
+npm test                            # unit tests (Vitest, jsdom)
+npm run build && npm run test:e2e   # end-to-end (Playwright, Chromium with the built extension)
 ```
-The e2e suite loads `dist/` into a headed Chromium, so build first.
+The e2e suite loads `dist/` into a headed Chromium, so build first. GitHub Actions
+(`.github/workflows/ci.yml`) runs both, plus the build, on pull requests and on pushes to `master`, `V*` and `fix/` branches.
 
 ### Releasing
-Bump `version` in `package.json` and `manifest.json`, build, then run
+Bump `version` in `package.json` (the build writes it into `dist/manifest.json`; keep
+`manifest.json` matching), build, then run
 `release/create-release-zip.sh` (or `.bat` on Windows) to produce the Web Store zip. Store listing
 images and copy live in `release/store-assets/`. See [RELEASE_GUIDE.md](RELEASE_GUIDE.md).
 
@@ -270,14 +274,15 @@ src/
 │   ├── recorder-utils.js        Duplicate detection, API-call filtering, settings validation
 │   ├── storage-keys.js          Storage key names, in one place
 │   ├── logger.js                Levelled logging
-│   └── utils.js                 Shared helpers (UUID, escaping, messages, downloads)
+│   └── utils.js                 Shared helpers (UUID, escaping, data URLs, messages, dates)
 ├── ui/
 │   ├── popup/                   Toolbar popup
 │   ├── review/                  Review and export page
-│   ├── theme.js, theme-init.js  Shared light/dark theme
+│   └── theme.js, theme-init.js  Shared light/dark theme
 └── assets/icons/                icon.svg + icon-small.svg sources; PNGs from `npm run icons`
 libs/                            Vendored docx.min.js and jspdf.umd.min.js (+ licence notices)
 tests/                           Vitest unit tests; tests/e2e for Playwright
+scripts/                         download-libs, build-icons, store-assets
 release/                         Packaging scripts and Web Store assets
 docs/                            Project web page
 ```

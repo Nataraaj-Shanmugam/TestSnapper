@@ -2,7 +2,7 @@
 
 **Project type**: Chrome Extension (Manifest V3)
 **Primary language**: JavaScript
-**Date generated**: 2026-03-21 · **Updated for**: 1.1.8 (2026-09-26)
+**Date generated**: 2026-03-21 · **Updated for**: 1.1.8 (2026-10-03)
 
 ---
 
@@ -18,7 +18,7 @@ TestSnapper is a Chrome browser extension that records UI test sessions with aut
 - [ ] `npm run setup` — installs deps, downloads vendored libs into `libs/`, builds to `dist/`
 - [ ] Open `chrome://extensions`, enable Developer Mode, click "Load unpacked", select `dist/`
 - [ ] Verify the TestSnapper icon appears in the Chrome toolbar
-- [ ] Read `manifest.json` — understand permissions, CSP (`script-src 'self'`), and content script injection order
+- [ ] Read `manifest.json` — permissions, optional `webRequest`, CSP (`script-src 'self'`); note there is no `content_scripts` entry
 - [ ] Read `src/background/background.js` — the orchestration hub for all recording actions
 - [ ] Read `src/content/content.js` — event capture, modal queue, floating panel (note: uses `var`, not `let`)
 - [ ] Read `src/core/storage.js` — split-key storage architecture and why it exists
@@ -98,15 +98,15 @@ No environment variables are required. The only variable used at build time is `
 | Directory | Purpose | Key Files |
 |-----------|---------|-----------|
 | `src/background/` | Service worker — recording orchestration, chrome API calls, session recovery | `background.js` |
-| `src/content/` | Scripts injected into every recorded web page; use globals, not ES imports | `content.js`, `selector.js`, `field-name-resolver.js`, `redactor.js` |
+| `src/content/` | Scripts attached to the recorded tab's pages while a recording runs; use globals, not ES imports | `logger.js`, `selector.js`, `field-name-resolver.js`, `redactor.js`, `content.js` |
 | `src/core/` | Shared business logic; can use ES modules; imported by background and UI pages (not content scripts) | `storage.js`, `fs-storage.js`, `export-service.js`, `file-sync.js`, `image-processor.js`, `compression.js`, `utils.js`, `logger.js`, `quota-monitor.js`, `schema-migrator.js`, `orphan-cleaner.js`, `flush-utils.js`, `privacy-utils.js`, `recorder-utils.js`, `storage-keys.js` |
 | `src/ui/popup/` | Small popup that appears on extension icon click — start/stop/pause controls | `popup.js`, `popup.html` |
 | `src/ui/review/` | Full browser tab opened after recording stops — step editing, reordering, export | `review-standalone.js`, `review-standalone.html` |
-| `src/ui/` | Shared UI helpers | `theme.js` |
+| `src/ui/` | Shared light/dark theme | `theme.js`, `theme-init.js` |
 | `libs/` | Vendored `docx.min.js` and `jspdf.umd.min.js` — required because extension pages may only run their own scripts | `docx.min.js`, `jspdf.umd.min.js` |
-| `scripts/` | Build-time helper that downloads vendored libs from unpkg | `download-libs.js` |
+| `scripts/` | Build-time helpers: vendored libs (SHA-384 checked), icon PNGs, store and site images | `download-libs.js`, `build-icons.js`, `store-assets.js` |
 | `dist/` | Build output — load this folder in Chrome; not committed to git | — |
-| `tests/` | Unit tests (`content/`, `core/`, `export/`, `ui/`) and e2e tests (`e2e/`) | — |
+| `tests/` | Unit tests (`background/`, `content/`, `core/`, `export/`, `ui/`, shared `helpers/`) and e2e tests (`e2e/`) | `helpers/chrome-mock.js` |
 
 ### Entry Points
 
@@ -124,14 +124,15 @@ No environment variables are required. The only variable used at build time is `
 ```
 DOM click event
   └─> src/content/content.js (captureEvent handler)
-        ├─> src/content/selector.js       → { primary, alternatives, css, xpath }
         ├─> src/content/field-name-resolver.js → "Submit Button"
+        │     (no reliable name → a modal asks, or "Unnamed field" when prompts are off)
+        ├─> src/content/selector.js       → { primary, alternatives, css, xpath } (internal only)
         ├─> src/content/redactor.js        → masks PII
-        ├─> Opens modal → user confirms/edits field name
         └─> chrome.runtime.sendMessage({ action: 'addStep', stepData })
               └─> src/background/background.js (addStep handler)
+                    ├─> _isConsecutiveDuplicate() check (recorder-utils.js)
                     ├─> RecordingStateManager.incrementStepCount() (sequence lock)
-                    ├─> _isConsecutiveDuplicate() check
+                    ├─> sanitizeStepForStorage() (privacy-utils.js backstop)
                     ├─> src/core/storage.js → chrome.storage.local.set({ testsnapper_steps_{id} })
                     └─> persistActiveRecording()
 ```
@@ -141,21 +142,24 @@ DOM click event
 ```
 Popup → { action: 'stopRecording' }
   └─> src/background/background.js (stopRecording)
+        ├─> flushPendingInputs → content.js commits text typed in the last 800 ms
         ├─> content.js removes event listeners, hides floating panel
-        ├─> broadcastSessionChange(sessionId, 'created')
-        ├─> chrome.tabs.create({ url: review-standalone.html?sessionId=... })
-        └─> FSStorageManager flushes buffer → src/core/file-sync.js writes to disk
+        ├─> broadcastSessionChange(...) + flushRecordingBuffer broadcast
+        └─> chrome.tabs.create({ url: review-standalone.html?sessionId=... })
+
+Popup / review page (only when "Save to a folder" is on)
+  └─> FSStorageManager flushes the session → src/core/file-sync.js writes it to the folder
 
 Review page loads
   └─> src/ui/review/review-standalone.js
-        ├─> FSStorageManager.getSession() + getSteps() (reads from disk via FileSync)
+        ├─> FSStorageManager.getSession() + getSteps() (folder copy if synced, else chrome.storage)
         ├─> Renders step cards with screenshots
         └─> User clicks Export → { format: 'docx' }
               └─> src/core/export-service.js
                     ├─> Reads asset.dataUrl (NOT asset.blob — Blobs don't survive storage)
                     ├─> src/core/image-processor.js — processes screenshots
                     ├─> Loads libs/docx.min.js (local; CDN blocked on extension pages)
-                    └─> chrome.runtime.sendMessage → background.js calls chrome.downloads.download()
+                    └─> the page itself calls chrome.downloads.download() — the worker has no export path
 ```
 
 **Scenario 3 — Service worker restarts mid-recording:**
@@ -165,7 +169,8 @@ Chrome restarts the service worker
   └─> src/background/background.js (startup IIFE)
         ├─> chrome.storage.local.get('activeRecording')
         ├─> Validates session data and tab existence (chrome.tabs.get)
-        ├─> If tab still exists → re-injects content scripts via chrome.scripting.executeScript
+        ├─> If tab still exists → pings it, re-injects the recorder if nothing answers,
+        │   then sends restoreRecording
         └─> If tab is gone → marks session incomplete + chrome.notifications.create(...)
 ```
 
@@ -211,28 +216,33 @@ This is not a web app — there is no dev server. The loop is:
 | Watch mode | `npm run test:watch` |
 | Run single test file | `npx vitest run tests/core/utils.test.js` |
 | Coverage | `npm run test:coverage` (v8 provider, covers `src/**/*.js`) |
-| Unit test locations | `tests/content/`, `tests/core/`, `tests/export/`, `tests/ui/` |
+| Unit test locations | `tests/background/`, `tests/content/`, `tests/core/`, `tests/export/`, `tests/ui/` |
+| `chrome.*` in unit tests | `tests/helpers/chrome-mock.js` — in-memory storage, tabs, scripting and messaging |
 | E2e framework | Playwright 1.58+ |
-| E2e environment | Real Chrome with extension loaded from `dist/` (non-headless, 1 worker) |
+| E2e environment | Playwright's Chromium with the extension loaded from `dist/` (headed, 1 worker) |
 | Run e2e tests | `npm run build && npm run test:e2e` |
 | E2e test location | `tests/e2e/` |
 
 ### CI/CD
 
-No CI/CD configuration is present. There are no `.github/workflows/`, `.gitlab-ci.yml`, or equivalent pipeline files.
+GitHub Actions (`.github/workflows/ci.yml`) runs on pull requests and on pushes to `master`, `V*`
+and `fix/**` branches: `npm ci` → `npm run setup-libs` → `npm test` → `npm run build` → the
+Playwright suite under `xvfb-run`; the Playwright report is uploaded as an artifact. Publishing to
+the Chrome Web Store is manual — see [RELEASE_GUIDE.md](RELEASE_GUIDE.md).
 
 ### Deployment
 
+Full checklist: [RELEASE_GUIDE.md](RELEASE_GUIDE.md). In short:
+
 ```bash
-# 1. Bump version — both files must match exactly
-#    manifest.json  → "version": "X.Y.Z"
-#    package.json   → "version": "X.Y.Z"
+# 1. Bump version in package.json (the build writes it into dist/manifest.json)
+#    and keep manifest.json matching
 
 # 2. Production build
 npm run build
 
 # 3. Package for Chrome Web Store
-bash release/create-release-zip.sh
+bash release/create-release-zip.sh      # or release\create-release-zip.bat on Windows
 # Outputs: testsnapper-vX.Y.Z-YYYYMMDD-HHMMSS.zip in project root
 
 # 4. Upload at https://chrome.google.com/webstore/devconsole
@@ -255,7 +265,7 @@ bash release/create-release-zip.sh
 | Chrome message actions | camelCase strings | `'startRecording'`, `'addStep'`, `'captureScreenshot'` |
 | Window globals (content scripts) | PascalCase on `window` | `window.SelectorEngine`, `window.Redactor`, `window.FieldNameResolver` |
 | Content script top-level vars | `var` only — never `let`/`const` | see `src/content/content.js` |
-| Bug fix references in comments | `BUG-NNN` / `BG-NNN` / `STR-NNN` | `// BUG FIX: BG-002` |
+| Fix references in comments | The finding's id — `T-NN` from `TODO.md` (older code also has `Q-`, `BUG-`, `MED-` ids) | `// T-46: …` |
 
 ### Code Patterns
 
@@ -263,7 +273,7 @@ bash release/create-release-zip.sh
 
 **Data validation:** Settings are validated on both save and load (`SettingsManager.get()` / `SettingsManager.save()` in `background.js`). Numeric fields are clamped with `Math.max`/`Math.min`. Screenshot `dataUrl` is validated with `dataUrl.startsWith('data:image/')` plus a regex before storage.
 
-**Logging:** `console.log/warn/error` calls throughout `background.js` and content scripts use emoji prefixes: ✅ success, ❌ error, ⚠️ warning, 📸 screenshot, 📄 export, 🧹 cleanup, 🔄 recovery. `src/core/logger.js` exports a `Logger` class with `{ setLevel, debug, info, warn, error }` and `[TestSnapper]` prefix — auto-set to `'warn'` in production. The Logger is not yet universally adopted; direct `console.*` calls coexist.
+**Logging:** all logging goes through `Logger` — `src/core/logger.js` (`{ setLevel, debug, info, warn, error }`, `[TestSnapper]` prefix, `'warn'` in production) or `window.Logger` from `src/content/logger.js` in content scripts. There are no raw `console.*` calls in `src/`; keep it that way.
 
 **Theme:** Theme state is tracked via `document.body.dataset.theme` — NOT `classList`. The canonical check is `document.body.dataset.theme === 'dark'`. CSS uses `[data-theme="dark"]` attribute selectors.
 
@@ -275,9 +285,9 @@ bash release/create-release-zip.sh
 |-------------|-------------|-----------|
 | `StorageManager` | All CRUD for sessions/steps/assets via `chrome.storage.local`; compression, retry, quota, migration | `src/core/storage.js` |
 | `FSStorageManager` | Proxy that routes calls to buffer or FileSync; same API as `StorageManager` — used by popup and review page | `src/core/fs-storage.js` |
-| `ExportService` | Multi-format export (JSON, CSV, DOCX, PDF) with progress callbacks and cancellation | `src/core/export-service.js` |
-| `SelectorEngine` | Generates and scores CSS/XPath selectors via 13 strategies; WeakMap cache | `src/content/selector.js` |
-| `FieldNameResolver` | Resolves human-readable label for a DOM element via 9 ordered strategies | `src/content/field-name-resolver.js` |
+| `ExportService` | Multi-format export (DOCX, PDF, CSV, JSON, Markdown) with progress callbacks and cancellation | `src/core/export-service.js` |
+| `SelectorEngine` | Generates and scores CSS/XPath selectors (internal only — used for duplicate detection); WeakMap cache | `src/content/selector.js` |
+| `FieldNameResolver` | Resolves a human-readable name for a DOM element via 10 ordered strategies (buttons and links use their own order) | `src/content/field-name-resolver.js` |
 | `Redactor` | Detects sensitive fields and masks PII before recording | `src/content/redactor.js` |
 | `RecordingStateManager` | In-memory state machine for recording lifecycle with step sequencing lock | `background.js` (local class) |
 | `Utils` | Shared helpers available as ES module export and `window.TestSnapperUtils` | `src/core/utils.js` |
@@ -289,31 +299,24 @@ bash release/create-release-zip.sh
 
 ### Chrome Runtime Message API
 
-**Popup → Background:**
+Every handler replies `{ success: true, … }` or `{ success: false, error }`. The most used ones:
 
-| Action | Payload | Response |
-|--------|---------|----------|
-| `startRecording` | `{ tabInfo }` | `{ success, sessionId }` |
-| `pauseRecording` | — | `{ success }` |
-| `resumeRecording` | — | `{ success }` |
-| `stopRecording` | — | `{ success, sessionId }` |
-| `captureScreenshot` | — | `{ success, stepId }` |
-| `getState` | — | `{ state, session, stepCount }` |
-| `exportSession` | `{ sessionId, format }` | `{ success, filename }` |
-| `getAllSessions` | — | `{ success, sessions[] }` |
-| `deleteSession` | `{ sessionId }` | `{ success }` |
-| `getSettings` / `saveSettings` | `{ settings }` | `{ success }` |
-| `getStorageUsage` | — | `{ success, usage }` |
-| `exportAllData` / `importAllData` | `{ data }` | `{ success }` |
+| Action (to the background) | Sent by | Does |
+|--------|---------|------|
+| `startRecording` / `pauseRecording` / `resumeRecording` / `stopRecording` | Popup, floating panel | Recording lifecycle (keyboard shortcuts are handled in the worker directly) |
+| `getState` | Popup, content scripts | Current state, session and step count |
+| `addStep` | Content scripts | Dedup, sequence, sanitise and store one step |
+| `captureScreenshot` | Popup, floating panel | One screenshot step (skipped while a sensitive field is focused) |
+| `getAllSessions` / `getSession` / `getSessionSteps` | Popup, review page | Read sessions and steps |
+| `updateAllSteps` / `updateSessionName` / `deleteSession` / `clearAllSessions` | Review page, popup | Write back edits |
+| `getSettings` / `saveSettings` | Popup | Settings (validated on save and load) |
+| `getStorageUsage`, `exportAllData` / `importAllData` | Popup | Storage breakdown, backup and restore |
 
-**Background → UI broadcasts (no response):**
+**Background → extension pages (broadcast, no reply):** `sessionDataChanged`, `sessionNameUpdated`,
+`storageQuotaWarning`, `storageFull`, `flushRecordingBuffer`.
 
-| Action | When sent |
-|--------|-----------|
-| `sessionDataChanged` | CRUD operations |
-| `exportProgress` | During export |
-| `storageQuotaWarning` | 80%+ threshold hit |
-| `flushRecordingBuffer` | After recording stops |
+Exports run inside the popup or review page — there is no export message. The complete list, including
+the messages sent to content scripts, is in [DEVELOPER_GUIDE.md §7](DEVELOPER_GUIDE.md#7-messages).
 
 ---
 
@@ -323,12 +326,12 @@ bash release/create-release-zip.sh
 |---------|-----------|---------------|---------------|
 | Session | A single recorded test run with metadata (URL, viewport, timestamps) | `testsnapper_sessions` key in `src/core/storage.js` | Has many Steps, has many Assets |
 | Step | A single recorded user action (click, type, select, screenshot, navigate) | `testsnapper_steps_{sessionId}` in storage | Belongs to a Session; may have Assets |
-| Asset | A screenshot stored as a `dataUrl` string tied to a Step | `testsnapper_assets_{sessionId}` in storage | Belongs to a Step — linked by `stepId` |
+| Asset | A screenshot stored as a `dataUrl` string tied to a Step | `testsnapper_assetIndex_{sessionId}` (ids) + one `testsnapper_asset_{sessionId}_{assetId}` key each | Belongs to a Step — linked by `stepId` |
 | Selector | `{ primary, alternatives[], all[], element: {tag, text, role, path} }` for locating a DOM element | `src/content/selector.js` | Used in Steps; `selector.css` is the primary locator |
 | FieldName | Human-readable label for the interacted element (e.g. "Email Address") | Resolved by `FieldNameResolver` | Stored on Step as `step.fieldName` |
 | Recording State | Lifecycle of a recording: idle → recording → paused → idle (or exporting) | `RecordingStateManager` in `background.js` | Controls badge, content script notifications, `activeRecording` persistence |
 | Active Recording | Persisted snapshot of in-progress recording for crash recovery | `chrome.storage.local` key `'activeRecording'` | Written after every state change; read on service worker startup |
-| Pending Flush | List of sessionIds recorded but not yet flushed to filesystem | `chrome.storage.local` key `'testsnapper_pendingFlush'`; `src/core/flush-utils.js` | Written on stop; consumed by popup/review to trigger FileSync flush |
+| Pending Flush | List of sessionIds recorded but not yet flushed to the sync folder | `chrome.storage.local` key `testsnapper_pending_index`; `src/core/flush-utils.js` | Written on stop; consumed by popup/review to trigger the FileSync flush |
 | Modal Queue | Serialized queue of field-name entry dialogs injected into the page | `modalQueue` in `content.js` | Prevents race condition when multiple interactions need manual field name entry |
 | Duplicate Detection | Two layers, both at capture time — the content script (same element within 300/800 ms) and the background (same as the last stored step; repeated clicks only within 500 ms) | `isDuplicateInteraction` in `content.js`; `_isConsecutiveDuplicate` in `recorder-utils.js` | `screenshot` and `navigate` actions are never deduplicated |
 | Sequence | Monotonically increasing integer assigned to each step under a `sequenceLock` | `stateManager.stepSequence` in `background.js` | Used to re-sort steps after storage round-trips |
@@ -340,11 +343,12 @@ bash release/create-release-zip.sh
 | Package | Purpose |
 |---------|---------|
 | `webpack 5` + `babel-loader` | Bundles `background.js` so the service worker can use ES `import`. Only background is bundled; all other files are copied verbatim to `dist/`. |
-| `copy-webpack-plugin` | Copies `src/content/`, `src/ui/`, `src/core/`, `libs/`, `docs/` into `dist/` unchanged. |
+| `copy-webpack-plugin` | Copies `src/content/`, `src/ui/`, `src/core/`, `src/assets/` and `libs/` into `dist/` unchanged, and writes `package.json`'s version into `dist/manifest.json`. |
 | `cross-env` | Makes `NODE_ENV=production` work on Windows, macOS, and Linux in npm scripts. |
 | `libs/docx.min.js` (vendored) | Generates `.docx` files in the browser. Must be local — extension CSP blocks CDN scripts. Downloaded via `npm run setup-libs`. |
 | `libs/jspdf.umd.min.js` (vendored) | Generates PDF files in the browser. Same CSP constraint. |
-| `vitest` + `jsdom` | Unit test runner for `src/core/` utilities. Does not test chrome API interactions. |
+| `vitest` + `jsdom` | Unit tests for the core modules, content scripts, background worker and popup, with `chrome.*` mocked in memory. |
+| `fake-indexeddb` | IndexedDB for unit tests (folder-sync handles are kept there). |
 | `@playwright/test` | End-to-end tests against the real extension in Chrome. |
 
 ---
@@ -353,7 +357,7 @@ bash release/create-release-zip.sh
 
 1. **Using `let` or `const` at the top level of content scripts causes a silent SyntaxError on re-injection.** Content scripts can be injected multiple times. Always use `var` for top-level declarations in `src/content/`.
 
-2. **Only call the pure helpers of `utils.js` from `background.js`.** `dom-utils.js` was merged into `utils.js` (FUNC-021), so it now holds both pure helpers (`generateUUID`, `escapeHtml`, `generateStepDescription`) and DOM helpers (`showMessage`, `downloadFile`). Importing it in the service worker is fine; calling a DOM helper there throws, because `document` does not exist.
+2. **Only call the pure helpers of `utils.js` from `background.js`.** `dom-utils.js` was merged into `utils.js` (FUNC-021), so it now holds both pure helpers (`generateUUID`, `escapeHtml`, `blobToDataURL`, `truncate`) and the DOM helper `showMessage`. Importing it in the service worker is fine; calling a DOM helper there throws, because `document` does not exist.
 
 3. **Screenshot assets must be stored as `dataUrl` strings, never as `Blob` objects.** `Blob` objects do not survive `chrome.storage.local` JSON serialization — they come back as `{}`. Always write `{ dataUrl: '...' }` to storage.
 
@@ -361,7 +365,7 @@ bash release/create-release-zip.sh
 
 5. **There is no CDN fallback for the DOCX and PDF libraries.** Extension pages may only run their own scripts, and the extension makes no network requests. If `libs/docx.min.js` is missing from `dist/libs/`, Word export degrades to a basic HTML `.doc` (with a warning); if `jspdf.umd.min.js` is missing, PDF export fails. Run `npm run setup-libs` before building.
 
-6. **Content scripts load in injection order and `content.js` must come last.** The manifest declares: `logger.js` → `selector.js` → `field-name-resolver.js` → `redactor.js` → `content.js`. `content.js` calls `new window.SelectorEngine()` etc. in `initModules()`. New content script dependencies must appear before `content.js` in the manifest.
+6. **Content scripts load in order and `content.js` must come last.** The order lives in `CONTENT_SCRIPT_FILES` in `background.js` (used for both registration and injection — the manifest has no `content_scripts`): `logger.js` → `selector.js` → `field-name-resolver.js` → `redactor.js` → `content.js`. `content.js` calls `new window.SelectorEngine()` etc. in `initModules()`, so a new dependency goes before it in that list.
 
 7. **The extension loads from `dist/`, not `src/`.** Editing files in `src/` has no effect until you rebuild. Run `npm run dev` for watch mode or `npm run build:dev` for a one-off dev build.
 
@@ -377,13 +381,13 @@ bash release/create-release-zip.sh
 
 | # | File | Why read it |
 |---|------|-------------|
-| 1 | `manifest.json` | Source of truth for permissions, CSP, content script injection order — explains why many patterns exist |
+| 1 | `manifest.json` | Permissions, optional `webRequest`, CSP and shortcuts — explains why many patterns exist |
 | 2 | `src/background/background.js` | The "brain" — all recording orchestration, every message handler, session recovery |
 | 3 | `src/content/content.js` | Most complex content script — event capture, modal queue, floating panel; demonstrates `var` and `window.*` patterns |
-| 4 | `src/core/storage.js` | Split-key storage architecture; why 5 MB per-key quota forces the design |
+| 4 | `src/core/storage.js` | Split-key storage: each write touches one session's steps or one screenshot instead of rewriting everything |
 | 5 | `src/core/fs-storage.js` | Storage proxy used by popup and review page — the "storage bridge" |
 | 6 | `src/core/file-sync.js` | File System Access API wrapper; explains the dual-storage design (chrome.storage.local during recording, disk after stop) |
 | 7 | `src/core/export-service.js` | Export orchestration across 5 formats; contains the `asset.dataUrl` vs `asset.blob` fix |
-| 8 | `src/content/selector.js` | 13-strategy selector engine with scoring (ID=95, data-testid=90, XPath-absolute=10) |
-| 9 | `src/content/field-name-resolver.js` | 9-strategy field name extractor; proximity scoring via `getBoundingClientRect` |
+| 8 | `src/content/selector.js` | Selector engine with strategy scoring (ID=95, data-testid=90, absolute XPath=10) |
+| 9 | `src/content/field-name-resolver.js` | 10-strategy field name extractor; proximity scoring via `getBoundingClientRect` |
 | 10 | `webpack.config.js` | Why only `background.js` is bundled; how `CopyPlugin` keeps `dist/` in sync with `src/` |

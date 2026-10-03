@@ -10,12 +10,15 @@ data goes. In short: **everything stays on your device.**
 
 Only while you are recording, and only in the tab you started recording in, TestSnapper records:
 
-- the actions you take — clicks, typing, selections, checkbox changes, form submits, Enter key
-  presses and page navigation;
+- the actions you take — clicks and right-clicks, typing, selections, checkbox changes, form
+  submits, Enter and Escape key presses, drag and drop, and page navigation;
 - the name of the field or button involved, the value you typed or chose, and the page URL;
 - screenshots of the visible tab, when you take one or turn on automatic capture;
 - if you turn on **API Call Capture** (off by default): the HTTP method, URL and status code of
   XHR/fetch requests made by the recorded tab. Request and response bodies and headers are never read.
+
+It also keeps what you add yourself on the review page — step names, Pass/Fail results and notes,
+report details (test case ID, build, environment, ticket) and any image you attach to a step.
 
 It records nothing when you are not recording and nothing from other tabs.
 

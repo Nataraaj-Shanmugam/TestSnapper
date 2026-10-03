@@ -28,7 +28,7 @@ Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** 
    - clicks on buttons, links and other controls
    - what you type (recorded once you pause typing, or press Enter)
    - dropdown choices, checkboxes and radio buttons
-   - form submits and page changes
+   - form submits, Enter and Escape, right-clicks, drag and drop, and page changes
 4. Take a screenshot whenever the screen shows something worth keeping: **Capture Screenshot** in the
    popup, the camera button on the floating panel, or `Ctrl+Shift+S`.
 5. If TestSnapper can't find a field's name it asks you. Type a name, or choose **Name later** to keep
@@ -52,7 +52,8 @@ Press **Stop** (popup, floating panel, or `Ctrl+Shift+E`). The review page opens
 - **Steps** — edit a field name or value in place; drag the `⋮⋮` handle or use ▲/▼ to reorder;
   the **+** between steps adds one there; tick several and **Delete Selection**.
 - **Undo / redo** any edit, addition, deletion or reorder.
-- **Search and filters** narrow the list by text or action type; **Cards / Table** switches the view.
+- **Search and filters** narrow the list by text, action type, failed steps or steps that need a name;
+  **Cards / Table** switches the view.
 - **Privacy Audit** lists every value that was masked and flags masked steps that also have a
   screenshot. Sensitive form fields are covered in screenshots automatically; use **Hide an area**
   for anything else on the page.
@@ -69,7 +70,7 @@ Choose a format in the top panel and press **Export Documentation**.
 |---|---|
 | **Word (.docx)** | Test cases, bug reports, anything you'll edit further |
 | **PDF** | Sharing and archiving a fixed copy |
-| **CSV** | Spreadsheets and test-management imports (*Step, Action, Field Name, Value, URL*) |
+| **CSV** | Spreadsheets and test-management imports (*Step, Action, Field Name, Value, URL, Result, Actual Result*) |
 | **JSON** | Processing steps in your own tools |
 | **Markdown** | Wikis, tickets and pull requests |
 

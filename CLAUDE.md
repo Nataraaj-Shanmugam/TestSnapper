@@ -18,10 +18,11 @@ TestSnapper is a Chrome browser extension (Manifest V3) that records UI test ses
 ### Manifest V3 Extension
 - **Background:** Service worker (`src/background/background.js`) — ES module, handles recording state, screenshots, exports, session recovery
 - **Content Scripts:** Registered with `chrome.scripting.registerContentScripts` only while recording (all frames, `document_end`) and injected into the recorded tab at start; no static `content_scripts` in the manifest
+  - `src/content/logger.js` — `window.Logger` for content scripts (loaded first)
   - `src/content/selector.js` — Multi-strategy selector engine (CSS, XPath, framework-specific) with JSDoc
-  - `src/content/redactor.js` — Privacy redaction for sensitive data (21 patterns)
-  - `src/content/field-name-resolver.js` — Advanced field name extraction with 9 strategies
-  - `src/content/content.js` — Event capture, floating panel, modal system
+  - `src/content/redactor.js` — Privacy redaction: sensitive-field detection, PII value masks, optional name/address masking, screenshot covers
+  - `src/content/field-name-resolver.js` — Field name extraction with 10 ordered strategies (buttons/links use their own order)
+  - `src/content/content.js` — Event capture, floating panel, modal system (load order: `CONTENT_SCRIPT_FILES` in background.js)
 - **Popup UI:** `src/ui/popup/popup.js` — Extension popup with recording controls
 - **Review UI:** `src/ui/review/review-standalone.js` — Full session review page with drag-and-drop reordering
 - **Theme UI:** `src/ui/theme.js` — Shared theme management (light/dark modes)
@@ -36,7 +37,7 @@ TestSnapper is a Chrome browser extension (Manifest V3) that records UI test ses
   - `src/core/fs-storage.js` — Hybrid storage abstraction (chrome.storage + filesystem) with Proxy pattern
   - `src/core/logger.js` — Configurable logging with levels (debug, info, warn, error)
   - `src/core/compression.js` — GZIP compression via CompressionStream
-  - `src/core/utils.js` — Shared pure utilities (UUID, escapeHtml, blobToDataURL) plus DOM-dependent helpers (downloadFile, showMessage) — dom-utils.js was merged in here (FUNC-021)
+  - `src/core/utils.js` — Shared pure utilities (UUID, escapeHtml, blobToDataURL) plus the DOM-dependent showMessage — dom-utils.js was merged in here (FUNC-021)
   - `src/core/flush-utils.js` — Shared flush coordination between storage and filesystem
   - `src/core/recorder-utils.js` — Pure recording helpers (consecutive-step dedup with a 500ms click window, API-call filtering, settings validation)
   - `src/core/privacy-utils.js` — Server-side PII masking backstop applied to every step before it is stored

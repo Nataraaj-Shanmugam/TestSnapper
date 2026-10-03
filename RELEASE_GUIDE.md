@@ -18,8 +18,8 @@ Store item: `bmfadpkojaocmadfomifleaghfnipala` ·
 
 The store refuses a version it has already seen, so every upload needs a higher number.
 
-1. Set `version` in **both** `package.json` and `manifest.json` (keep them equal; the build copies
-   `package.json`'s version into `dist/manifest.json`).
+1. Set `version` in `package.json` — the build writes it into `dist/manifest.json` — and set the same
+   number in `manifest.json` so the source never disagrees with the package.
 2. Add an entry to *Version history* in `README.md` and update `CLAUDE.md`'s *Current version*.
 3. `npm install` so `package-lock.json` picks up the version.
 
@@ -56,16 +56,18 @@ bash release/create-release-zip.sh      # macOS / Linux (needs the zip CLI)
 release\create-release-zip.bat          # Windows
 ```
 
-Both check `dist/` and write `testsnapper-v<version>-<timestamp>.zip` from its contents (the zip
-must have `manifest.json` at its root, not inside a `dist/` folder). Git Bash on Windows has no
-`zip` — use the `.bat`.
+Both check `dist/` and write `testsnapper-v<version>-<timestamp>.zip` to the project root from its
+contents (the zip must have `manifest.json` at its root, not inside a `dist/` folder). Git Bash on
+Windows has no `zip` — use the `.bat`, which waits for a key press when it finishes.
 
 Check the zip before uploading: no `_harness.html`, `.map` or test files; `libs/` contains only the
 two libraries and their `.LICENSE.txt` files.
 
 ## 6. Store listing
 
-Everything the dashboard asks for is in `release/store-assets/`:
+Everything the dashboard asks for is in `release/store-assets/`. If the UI or icon changed,
+regenerate the images first: `npm run icons`, then `npm run build && npm run store-assets` (this also
+refreshes the project site's screenshots in `docs/assets/screens/`).
 
 | Dashboard field | File |
 |---|---|
