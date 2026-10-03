@@ -54,7 +54,8 @@ Press **Stop** (popup, floating panel, or `Ctrl+Shift+E`). The review page opens
 - **Undo / redo** any edit, addition, deletion or reorder.
 - **Search and filters** narrow the list by text or action type; **Cards / Table** switches the view.
 - **Privacy Audit** lists every value that was masked and flags masked steps that also have a
-  screenshot — screenshots themselves are not redacted.
+  screenshot. Sensitive form fields are covered in screenshots automatically; use **Hide an area**
+  for anything else on the page.
 
 Changes save as you go. You can reopen any session later from the popup's **Export** tab → **View Steps**.
 
@@ -119,9 +120,9 @@ Settings can be exported and imported as a file (**Export** / **Import** next to
 
 Everything stays in your browser; TestSnapper makes no network requests. Passwords, card numbers,
 SSNs, security codes, dates of birth, phone numbers and email addresses are masked **before** they
-are saved, and tokens are stripped from URLs. Screenshots are pictures of the screen and are **not**
-masked, so check them — the Privacy Audit shows which ones to look at. See
-[PRIVACY_POLICY.md](PRIVACY_POLICY.md).
+are saved, and tokens are stripped from URLs. In screenshots, sensitive form fields are blacked out
+automatically; text shown elsewhere on the page is not detected, so check screenshots before sharing
+and use **Hide an area** where needed. See [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
 
 ---
 
