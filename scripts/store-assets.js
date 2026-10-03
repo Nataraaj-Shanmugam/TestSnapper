@@ -21,6 +21,8 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const EXTENSION = path.join(ROOT, 'dist');
 const OUT = path.join(ROOT, 'release', 'store-assets');
+// Uncaptioned UI captures for the project site (docs/index.html).
+const SITE = path.join(ROOT, 'docs', 'assets', 'screens');
 const SHOP = 'https://shop.brightline.test';
 const W = 1280;
 const H = 800;
@@ -135,7 +137,9 @@ function captioned(title, subtitle, imageFile, { crop = 'top' } = {}) {
     throw new Error('dist/ is missing — run "npm run build" first.');
   }
   fs.mkdirSync(OUT, { recursive: true });
+  fs.mkdirSync(SITE, { recursive: true });
   const raw = (name) => path.join(OUT, `_raw-${name}.png`);
+  const site = (name) => ({ path: path.join(SITE, `${name}.jpg`), type: 'jpeg', quality: 82 });
 
   const context = await chromium.launchPersistentContext('', {
     headless: false,
@@ -186,6 +190,7 @@ function captioned(title, subtitle, imageFile, { crop = 'top' } = {}) {
     await sleep(600);
     // Screenshot 1 raw: the shop with TestSnapper's floating panel.
     await shop.screenshot({ path: raw('recording') });
+    await shop.screenshot(site('recording'));
 
     // Popup during the recording. It is opened as a tab here, so tell it which
     // tab is being recorded (the toolbar popup gets that from the active tab).
@@ -199,6 +204,7 @@ function captioned(title, subtitle, imageFile, { crop = 'top' } = {}) {
     await popup.goto(ext('src/ui/popup/popup.html'));
     await sleep(1200);
     await popup.screenshot({ path: raw('popup') });
+    await popup.screenshot(site('popup'));
     await popup.close();
 
     await shop.bringToFront();
@@ -218,6 +224,17 @@ function captioned(title, subtitle, imageFile, { crop = 'top' } = {}) {
     await review.fill('#sessionName', 'Guest checkout — happy path');
     await review.fill('#sessionAuthor', 'QA — Sprint 14');
     await review.locator('#sessionAuthor').blur();
+    // E-2 report fields and E-1 verdicts, so the screenshots show test evidence.
+    for (const [id, value] of [['#sessionTestCaseId', 'TC-142'], ['#sessionBuild', '2.4.1 (build 318)'],
+      ['#sessionTestEnvironment', 'Staging · Chrome'], ['#sessionTicket', 'QA-2281']]) {
+      await review.fill(id, value);
+      await review.locator(id).blur();
+    }
+    const passButtons = review.locator('.verdict-btn[data-verdict="pass"]');
+    for (let i = 0; i < Math.min(8, await passButtons.count()); i++) {
+      await passButtons.nth(i).click();
+      await sleep(80);
+    }
     await review.locator('#sessionName').focus();
     await review.locator('#sessionName').blur();
     await sleep(600);
@@ -233,12 +250,15 @@ function captioned(title, subtitle, imageFile, { crop = 'top' } = {}) {
     });
     await sleep(800);
     await review.screenshot({ path: raw('steps') });
+    await review.screenshot(site('review'));
 
     // Privacy Audit.
     await review.evaluate(() => window.scrollTo(0, 0));
     await review.click('#privacyAuditBtn');
     await sleep(700);
     await review.screenshot({ path: raw('audit') });
+    // The site shows just the dialog: the blurred page behind it is noise there.
+    await review.locator('#privacyAuditModal .modal-card').screenshot(site('privacy-audit'));
     await review.keyboard.press('Escape');
     await sleep(300);
 
@@ -249,6 +269,7 @@ function captioned(title, subtitle, imageFile, { crop = 'top' } = {}) {
     await review.evaluate(() => { const d = document.getElementById('exportConfigDetails'); if (d) d.open = true; });
     await sleep(400);
     await review.screenshot({ path: raw('dark') });
+    await review.screenshot(site('review-dark'));
     await review.evaluate(() => { localStorage.setItem('theme', 'light'); localStorage.setItem('testsnapper_view', 'cards'); });
 
     // ── Compose ──

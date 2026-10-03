@@ -2133,3 +2133,13 @@ td.table-editable:focus {
 /* .btn's own display beat the [hidden] attribute, so "Hide an area" stayed on
    screen next to "Save screenshot" in draw mode. */
 .redact-toolbar [hidden] { display: none; }
+
+/* E-2 added a row of report fields, which pushed Created / Steps / Result into
+   one narrow grid cell, so the result summary wrapped word by word. Give the
+   meta line the full width of the panel. */
+.session-panel-meta {
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+.session-panel-meta .meta-item { display: flex; gap: var(--space-2); align-items: baseline; white-space: nowrap; }
