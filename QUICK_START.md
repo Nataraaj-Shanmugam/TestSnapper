@@ -90,5 +90,7 @@ folder on your computer.
 - **One flow per session** — "Login", "Checkout". Name it on the review page.
 - **Name fields the way readers think** — "Billing ZIP code", not "input1".
 - **Screenshot the result**, not the click. The outcome is usually the evidence.
+- **To capture an open dropdown or menu**, use `Ctrl+Shift+S` or the panel's camera button. Opening
+  the popup takes focus from the page, and many dropdowns close when that happens.
 - **Check screenshots before sharing.** Only form fields are covered automatically; use *Hide an
   area* for anything else. See [PRIVACY_POLICY.md](PRIVACY_POLICY.md).

@@ -556,3 +556,43 @@ test('E-4: "Hide an area" burns a box into the stored screenshot', async () => {
   await ctl.close();
   await review.close();
 });
+
+test('T-66: the panel\'s Screenshot button leaves an open dropdown as it is', async () => {
+  let pageState;
+  const steps = await record(
+    '/dropdown-shot',
+    // A searchable dropdown that, like React-Select, clears unconfirmed text
+    // when it loses focus, and a menu that closes on any outside mousedown.
+    '<label for="combo">Country</label><input id="combo" autocomplete="off">' +
+    '<ul id="list" hidden><li>Canada</li></ul>' +
+    '<button id="menu-btn" type="button">Size</button><ul id="menu" hidden><li>Large</li></ul>' +
+    '<script>' +
+    'combo.addEventListener("input", () => { list.hidden = !combo.value; });' +
+    'combo.addEventListener("blur", () => { combo.value = ""; list.hidden = true; });' +
+    'document.addEventListener("mousedown", e => { if (e.target !== menuBtn()) menu.hidden = true; }, true);' +
+    'function menuBtn() { return document.getElementById("menu-btn"); }' +
+    '</script>',
+    async (page) => {
+      const shot = page.locator('#testsnapper-control-panel-container').locator('#btn-screenshot');
+      await shot.waitFor({ timeout: 5_000 });
+      await page.locator('#combo').click();
+      await page.keyboard.type('Can', { delay: 30 });
+      await shot.click();
+      await page.waitForTimeout(1_500);
+      pageState = await page.evaluate(() => ({
+        text: document.getElementById('combo').value,
+        listOpen: !document.getElementById('list').hidden,
+        focused: document.activeElement && document.activeElement.id
+      }));
+      await page.locator('#menu-btn').click();
+      await page.evaluate(() => { document.getElementById('menu').hidden = false; });
+      await shot.click();
+      await page.waitForTimeout(1_500);
+      pageState.menuOpen = await page.evaluate(() => !document.getElementById('menu').hidden);
+    }
+  );
+  expect(pageState, 'typed text, open list and focus survive the click').toMatchObject({ text: 'Can', listOpen: true, focused: 'combo' });
+  expect(pageState.menuOpen, 'an open menu stays open').toBe(true);
+  expect(steps.filter((s) => s.action === 'screenshot'), 'both screenshots were taken').toHaveLength(2);
+  expect(steps.some((s) => s.action === 'click' && /screenshot/i.test(s.fieldName || '')), 'the panel click is not a step').toBe(false);
+});

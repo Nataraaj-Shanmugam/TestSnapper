@@ -99,6 +99,10 @@ Rules that keep the steps honest:
 - **Some events don't prompt at all.** A text field's `change` fires on the mousedown of the
   next click, and an overlay there would swallow that click. The step is kept as "Unnamed
   field" instead.
+- **The floating panel is invisible to the page.** A window-level capture listener stops every
+  pointer, mouse and click event aimed at the panel before page listeners run, cancels the
+  mousedown (focus stays put), and runs the panel's buttons and drag itself. Otherwise its
+  Screenshot button closed the very dropdown being captured.
 - **Some clicks aren't steps.** A click on a `<label>` is passed on to its control, which is
   recorded. A click on plain content with nothing to name it by is empty space.
 

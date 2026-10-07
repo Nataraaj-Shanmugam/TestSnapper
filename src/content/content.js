@@ -1990,8 +1990,8 @@ function addRecordingIndicator(startTime = Date.now()) {
   let initialX;
   let initialY;
 
-  const handleMouseDown = (e) => {
-    if (e.target.closest('button')) return;
+  const handleMouseDown = (e, inner) => {
+    if ((inner || e.target).closest('button')) return;
     isDragging = true;
 
     // Get current visual position
@@ -2036,7 +2036,41 @@ function addRecordingIndicator(startTime = Date.now()) {
     document.removeEventListener('mouseup', handleMouseUp);
   };
 
-  panel.addEventListener('mousedown', handleMouseDown);
+  // T-66: clicks on the panel are the panel's business, not the page's. A
+  // plain click on its Screenshot button moved keyboard focus off the page and
+  // told the page "someone clicked outside": a searchable dropdown cleared
+  // the text typed into it, open menus closed, and the screenshot showed an
+  // empty dropdown. This window-level capture listener runs before any page
+  // listener, keeps the press from moving focus, hides it from the page, and
+  // runs the panel's own buttons and drag itself.
+  const panelActions = {
+    'btn-pause': () => chrome.runtime.sendMessage({ action: 'pauseRecording' }),
+    'btn-resume': () => chrome.runtime.sendMessage({ action: 'resumeRecording' }),
+    'btn-stop': () => chrome.runtime.sendMessage({ action: 'stopRecording' }),
+    'btn-screenshot': () => chrome.runtime.sendMessage({ action: 'captureScreenshot' })
+  };
+  const shieldPanelEvent = (e) => {
+    if (!e.isTrusted) return;
+    const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+    if (path.indexOf(panelContainer) === -1) return;
+    const inner = path[0] && path[0].nodeType === 1 ? path[0] : panel;
+    e.stopImmediatePropagation();
+    if (e.type === 'mousedown') {
+      e.preventDefault(); // focus stays where the user left it
+      if (e.button === 0) handleMouseDown(e, inner);
+    } else if (e.type === 'mouseup') {
+      if (isDragging) handleMouseUp();
+    } else if (e.type === 'click') {
+      const button = inner.closest('button');
+      if (button && !button.disabled && panelActions[button.id]) panelActions[button.id]();
+    }
+  };
+  const shieldOptions = eventListenerController
+    ? { capture: true, signal: eventListenerController.signal } : { capture: true };
+  ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick', 'auxclick',
+    'contextmenu', 'touchstart', 'touchend'].forEach((type) => {
+    window.addEventListener(type, shieldPanelEvent, shieldOptions);
+  });
 
   // T-23: the panel could only be moved with a mouse. It is now focusable
   // (Tab reaches it like any toolbar) and the arrow keys nudge it; Shift moves
@@ -2058,22 +2092,7 @@ function addRecordingIndicator(startTime = Date.now()) {
   });
 
   // --- Event Wiring ---
-  shadow.getElementById('btn-pause').onclick = (e) => {
-    e.stopPropagation();
-    chrome.runtime.sendMessage({ action: 'pauseRecording' });
-  };
-  shadow.getElementById('btn-resume').onclick = (e) => {
-    e.stopPropagation();
-    chrome.runtime.sendMessage({ action: 'resumeRecording' });
-  };
-  shadow.getElementById('btn-stop').onclick = (e) => {
-    e.stopPropagation();
-    chrome.runtime.sendMessage({ action: 'stopRecording' });
-  };
-  shadow.getElementById('btn-screenshot').onclick = (e) => {
-    e.stopPropagation();
-    chrome.runtime.sendMessage({ action: 'captureScreenshot' });
-  };
+  // The buttons are run by shieldPanelEvent above (mouse and keyboard alike).
 
   // --- Timer ---
   recordingSeconds = Math.floor((Date.now() - startTime) / 1000);

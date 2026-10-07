@@ -40,6 +40,8 @@
 - CSV opened in Excel with garbled accents and symbols (now saved with a UTF-8 BOM).
 - Clicking a label recorded two steps, and the naming prompt could swallow the click on a form's
   submit button.
+- The panel's Screenshot button closed open dropdowns and cleared text typed into searchable ones,
+  so the screenshot showed an empty field. Panel clicks no longer reach the page or move focus.
 - Restores the v1.1.6 performance refactor that the 1.1.7 store sync had reverted.
 
 ## 1.1.7
