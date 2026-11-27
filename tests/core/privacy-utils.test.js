@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { sanitizeUrl, maskGenericPII } from '../../src/core/privacy-utils.js';
+import { sanitizeUrl, maskGenericPII, sanitizeSessionEnv } from '../../src/core/privacy-utils.js';
 
 // ──────────────────────────────────────────────
 // sanitizeUrl (SEC-1 / SEC-6)
@@ -74,5 +74,26 @@ describe('maskGenericPII', () => {
   it('is idempotent (re-masking already-masked text is stable)', () => {
     const once = maskGenericPII('card 4111 1111 1111 1111 phone (555) 123-4567');
     expect(maskGenericPII(once)).toBe(once);
+  });
+});
+
+// ──────────────────────────────────────────────
+// sanitizeSessionEnv (T-02)
+// ──────────────────────────────────────────────
+
+describe('sanitizeSessionEnv', () => {
+  it('strips tokens from the recorded start URL without touching the original', () => {
+    const session = { sessionId: 's1', env: { url: 'https://app.test/cb?code=abc&page=2#access_token=xyz', title: 'Callback' } };
+    const out = sanitizeSessionEnv(session);
+    expect(out.env.url).toBe('https://app.test/cb?page=2');
+    expect(out.env.title).toBe('Callback');
+    expect(session.env.url).toContain('code=abc');
+  });
+
+  it('returns the same object when there is nothing to remove or no env', () => {
+    const clean = { env: { url: 'https://app.test/cart?page=2' } };
+    expect(sanitizeSessionEnv(clean)).toBe(clean);
+    const legacy = { sessionId: 'old' };
+    expect(sanitizeSessionEnv(legacy)).toBe(legacy);
   });
 });

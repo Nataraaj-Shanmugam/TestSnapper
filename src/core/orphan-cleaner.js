@@ -10,8 +10,7 @@
 
 import { Logger } from './logger.js';
 
-const META_KEY = 'testsnapper_meta';
-const SESSIONS_KEY = 'testsnapper_sessions';
+import { META_KEY, SESSION_SCOPED_KEY_RE } from './storage-keys.js';
 const CLEANUP_INTERVAL_DAYS = 7;
 
 // Regex to extract sessionId from orphan-candidate keys.
@@ -20,7 +19,7 @@ const CLEANUP_INTERVAL_DAYS = 7;
 //   testsnapper_assets_{sessionId}          (legacy single-array key)
 //   testsnapper_assetIndex_{sessionId}      (PERF-002 index key)
 //   testsnapper_asset_{sessionId}_{assetId} (PERF-002 per-asset key)
-const ORPHAN_KEY_RE = /^testsnapper_(?:steps|assets|assetIndex|asset)_([^_]+)/;
+const ORPHAN_KEY_RE = SESSION_SCOPED_KEY_RE;
 
 export class OrphanCleaner {
     /**
@@ -96,13 +95,18 @@ export class OrphanCleaner {
         }
 
         // ── Phase 2: key sweep for fully-orphaned sessions ───────────────────
-        // Detect keys whose session was deleted
-        let allStorage;
+        // Detect keys whose session was deleted.
+        // T-14: only the key NAMES are needed. get(null) pulled every stored
+        // screenshot into the service worker's heap to read them; getKeys()
+        // (Chrome 130+) lists names alone. Older Chrome keeps the old path.
+        let allKeys;
         try {
-            allStorage = await chrome.storage.local.get(null);
+            allKeys = typeof chrome.storage.local.getKeys === 'function'
+                ? await chrome.storage.local.getKeys()
+                : Object.keys(await chrome.storage.local.get(null));
         } catch (err) {
             Logger.warn('OrphanCleaner: could not enumerate all keys:', err);
-            allStorage = {};
+            allKeys = [];
         }
 
         // P1-4: liveSessionIds was snapshotted before Phase 1, which reads every
@@ -126,7 +130,7 @@ export class OrphanCleaner {
 
         const keysToRemove = [];
         if (currentLiveIds) {
-            for (const key of Object.keys(allStorage)) {
+            for (const key of allKeys) {
                 const match = ORPHAN_KEY_RE.exec(key);
                 if (!match) continue;
                 const sessionId = match[1];

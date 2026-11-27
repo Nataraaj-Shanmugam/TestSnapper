@@ -1,0 +1,81 @@
+# Changelog
+
+## 1.1.9 — unreleased
+
+Brings together the 1.1.8 store release and the 1.1.9 work on GitHub `master`, which had
+branched from an earlier 1.1.8.
+
+**Fixed**
+- A form submit is named after the button that sent it ("Sign in"), then the form's own name,
+  never the text of the whole form ("Username Password Sign in").
+- A field with no label of its own is no longer named after a label further back, past another
+  field.
+- Stopping while the field-name prompt is open keeps that step, and any queued behind it, as
+  "Unnamed field" instead of dropping them.
+
+**Changed**
+- `npm install` works on a clean checkout and `package-lock.json` is committed.
+- New GitHub Pages site with a walkthrough, sample exports and an FAQ.
+
+## 1.1.8 — 2026-09-26
+
+**Added**
+- Pass/Fail on each step, with the actual result. Totals appear on the review page and in every export.
+- Report details (test case ID, build, environment, ticket) in every export header.
+- *Copy steps*: a numbered list ready to paste into a ticket.
+- Sensitive fields are blacked out in screenshots. *Hide an area* covers anything else.
+- Escape, right-clicks, and drag and drop are recorded. Field names can be left for later.
+- Optional masking of names and addresses.
+- New popup and review page (light and dark). Includes session search, settings profiles,
+  settings import/export and a storage breakdown.
+
+**Changed**
+- `webRequest` is optional. Chrome asks for it only when you turn on API call capture.
+- The recorder is attached to pages only while a recording runs.
+- Sessions that end unexpectedly are flagged instead of renamed.
+- jsPDF 4.2.1 (was 2.5.1). CI runs the unit tests, the build and the end-to-end suite.
+
+**Fixed**
+- Text typed just before stopping was lost.
+- Deliberate repeated clicks were dropped. Enter in a search box was recorded before its text.
+- Screenshots weren't skipped while a card or password field inside an iframe had focus.
+- Settings reset after the background worker restarted. A full storage dropped steps silently.
+- Search, filters and table view could lose edits or reorder the wrong step.
+- Buttons were named after nearby labels instead of their own text.
+- PDF and Markdown repeated the page URL under every step. Documents now use the review page's
+  sentences and show a URL only when the page changes.
+- Unticking a checkbox was written "Check", and radio choices showed an internal code.
+- Enter: typed text could be recorded twice or the Enter step lost. In a form, Enter showed as a
+  click on the search button plus "Submit the form"; it is now "Press Enter in …".
+- Text typed just before Pause was lost, and text typed while paused appeared after Resume.
+- Quick repeated clicks, double-clicks and re-toggled checkboxes were merged into one step.
+- Field names: submit buttons use their label ("Go"); page text keeps its hyphens and case;
+  a field is no longer named after the field before it or a nearby button.
+- PDF: emoji, Arabic and "→" garbled the whole line; long titles ran off the page; a screenshot
+  could land on the next page without its step.
+- "Copy steps" numbered and worded steps differently from the exports.
+- CSV opened in Excel with garbled accents and symbols (now saved with a UTF-8 BOM).
+- Clicking a label recorded two steps, and the naming prompt could swallow the click on a form's
+  submit button.
+- The panel's Screenshot button closed open dropdowns and cleared text typed into searchable ones,
+  so the screenshot showed an empty field. Panel clicks no longer reach the page or move focus.
+- Restores the v1.1.6 performance refactor that the 1.1.7 store sync had reverted.
+
+## 1.1.7
+The version published on the Chrome Web Store before 1.1.8.
+
+## 1.1.5 — 2026-03-21
+- Internal refactor: storage split into smaller modules, shared theme and logging, JSDoc.
+
+## 1.1.3 — 2026-02-08
+- GZIP-compressed steps, light and dark themes, more redaction patterns.
+- Backup and restore, undo and redo, search and filters on the review page.
+
+## 1.1.2 — 2026-01-28
+- UI refresh, floating-panel and prompt improvements, theme toggle.
+
+## 1.1.0 — 2025-12-15
+- Recovery after a browser restart, better selectors, CSV improvements, storage warnings.
+
+## 1.0.0 — 2025-11-30
+- First release: recording, screenshots, DOCX/PDF/JSON/CSV export, basic redaction.

@@ -265,3 +265,44 @@ describe('StorageManager.exportAllData — size guard (fix #2)', () => {
     await expect(storage.exportAllData()).rejects.toThrow(/50MB safe limit/);
   });
 });
+
+describe('StorageManager — T-13 live sessions', () => {
+  it('stores steps uncompressed while live and compresses them once at finalize', async () => {
+    const storage = makeStorage();
+    await storage.createSession({ ...sampleSession });
+    storage.markLive(sampleSession.sessionId);
+
+    const step = { ...sampleSteps[1], id: sampleSteps[1].stepId, sessionId: sampleSession.sessionId };
+    await storage.addStep(step);
+    const key = `testsnapper_steps_${sampleSession.sessionId}`;
+    expect(Array.isArray(chromeStore.get(key))).toBe(true);
+
+    await storage.finalizeSession(sampleSession.sessionId);
+    expect(typeof chromeStore.get(key)).toBe('string');
+
+    storage._stepsCache.clear(); // force a read from the stored (compressed) form
+    const steps = await storage.getSteps(sampleSession.sessionId);
+    expect(steps.map(s => s.id)).toEqual([step.id]);
+  });
+});
+
+describe('StorageManager.replaceAsset (E-4)', () => {
+  it('overwrites the image without adding a second index entry', async () => {
+    const storage = makeStorage();
+    await storage.createSession({ ...sampleSession });
+    const asset = { id: 'asset-1', sessionId: sampleSession.sessionId, stepId: 'step-1', type: 'screenshot', dataUrl: tinyPngDataURL };
+    await storage.addAsset(asset);
+    await storage.replaceAsset({ ...asset, dataUrl: 'data:image/png;base64,AAAA', redacted: true });
+
+    const assets = await storage.getAllAssets(sampleSession.sessionId);
+    expect(assets).toHaveLength(1);
+    expect(assets[0]).toMatchObject({ dataUrl: 'data:image/png;base64,AAAA', redacted: true });
+    expect(chromeStore.get(`testsnapper_assetIndex_${sampleSession.sessionId}`)).toEqual(['asset-1']);
+  });
+
+  it('refuses an asset that does not exist', async () => {
+    const storage = makeStorage();
+    await storage.createSession({ ...sampleSession });
+    await expect(storage.replaceAsset({ id: 'nope', sessionId: sampleSession.sessionId, dataUrl: tinyPngDataURL })).rejects.toThrow(/not found/);
+  });
+});

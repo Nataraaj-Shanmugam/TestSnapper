@@ -10,8 +10,13 @@
  *   import { _isConsecutiveDuplicate, shouldRecordRequest, validateSettings } from './recorder-utils.js';
  */
 
-/** A repeated identical click inside this window is treated as a double-fire (Q-2). */
-export const CLICK_REPEAT_WINDOW_MS = 500;
+/**
+ * A repeated identical click inside this window is treated as a double-fire (Q-2).
+ * T-52: was 500ms, which merged deliberate quick clicks ("+" pressed three
+ * times, a double-click that adds two rows). A real double-fire arrives
+ * within a few milliseconds.
+ */
+export const CLICK_REPEAT_WINDOW_MS = 60;
 
 /**
  * Detects if a step is a consecutive duplicate of the last added step.
@@ -52,7 +57,8 @@ export function _isConsecutiveDuplicate(stepData, lastStep, elapsedMs) {
   // long enough to absorb an event that fired twice, short of how fast
   // people deliberately repeat a click. Without elapsedMs the old untimed
   // rule applies.
-  if (stepData.action === 'click' && typeof elapsedMs === 'number' &&
+  // T-52 follow-up: a repeated Enter (or Escape) is a new step too.
+  if ((stepData.action === 'click' || stepData.action === 'keypress') && typeof elapsedMs === 'number' &&
       elapsedMs >= CLICK_REPEAT_WINDOW_MS) {
     return false;
   }
@@ -62,8 +68,9 @@ export function _isConsecutiveDuplicate(stepData, lastStep, elapsedMs) {
   if (lastStep.fieldName !== stepData.fieldName) return false;
   if (lastStep.url !== stepData.url) return false;
 
-  // For type/select actions, allow if value changed
-  if ((stepData.action === 'type' || stepData.action === 'select') &&
+  // For type/select actions, allow if value changed. T-52: a checkbox ticked
+  // then unticked is two steps (check / 'unchecked'), not a duplicate.
+  if ((stepData.action === 'type' || stepData.action === 'select' || stepData.action === 'check') &&
       stepData.value !== lastStep.value) {
     return false;
   }
@@ -120,34 +127,6 @@ export function shouldRecordRequest(details, filter, ok) {
   const failedOnly = filter.captureFailedCalls && !filter.captureAllCalls;
   if (failedOnly) return !ok;
   return true; // captureAllCalls, or master-on default → all
-}
-
-/**
- * Decide whether a page navigation should trigger an automatic screenshot.
- *
- * "Auto-Capture Screenshots" (settings.autoScreenshot) is the MASTER switch for
- * all automatic screenshots. "Screenshot Before Navigation"
- * (settings.captureOnNavigation) is a sub-option that only applies when the
- * master is on. A screenshot is also suppressed when a sensitive field is
- * focused (avoid capturing on-screen PII).
- *
- * NOTE: content.js (a classic script that cannot import ES modules) mirrors this
- * exact rule inline in captureNavigation(). Keep the two in sync — this copy is
- * the tested source of truth.
- *
- * @param {Object} settings - session settings ({ autoScreenshot, captureOnNavigation })
- * @param {boolean} sensitiveFieldActive - true if a sensitive field is focused
- * @returns {boolean} true if a navigation screenshot should be captured
- *
- * @example
- * shouldCaptureNavigationScreenshot({ autoScreenshot: false, captureOnNavigation: true }, false) → false
- * shouldCaptureNavigationScreenshot({ autoScreenshot: true,  captureOnNavigation: true }, false) → true
- */
-export function shouldCaptureNavigationScreenshot(settings, sensitiveFieldActive) {
-  const s = settings || {};
-  const autoCaptureOn = !!s.autoScreenshot;                // master OFF by default
-  const navOptIn = s.captureOnNavigation !== false;        // sub-option ON by default
-  return autoCaptureOn && navOptIn && !sensitiveFieldActive;
 }
 
 /**
@@ -221,6 +200,10 @@ export function validateSettings(raw, defaults) {
   }
   if (raw.smartDedup !== undefined) {
     validated.smartDedup = Boolean(raw.smartDedup);
+  }
+  // E-6 / E-4 / E-7
+  for (const key of ['askFieldNames', 'hideSensitiveInScreenshots', 'maskPersonalData']) {
+    if (raw[key] !== undefined) validated[key] = Boolean(raw[key]);
   }
 
   // Validate screenshotFormat (enum)

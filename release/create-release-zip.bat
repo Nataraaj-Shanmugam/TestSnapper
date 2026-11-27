@@ -72,10 +72,9 @@ echo All required files present!
 echo.
 
 REM Create release folder name with timestamp
-for /f "tokens=2 delims==" %%a in ('wmic OS Get localdatetime /value') do set "dt=%%a"
-set "YMD=%dt:~0,8%"
-set "HMS=%dt:~8,6%"
-set "RELEASE_NAME=testsnapper-v%PKG_VERSION%-%YMD%-%HMS%"
+REM wmic is gone from current Windows 11 builds; PowerShell gives a locale-independent stamp
+for /f "usebackq delims=" %%a in (`powershell -NoProfile -Command "Get-Date -Format yyyyMMdd-HHmmss"`) do set "STAMP=%%a"
+set "RELEASE_NAME=testsnapper-v%PKG_VERSION%-%STAMP%"
 set "RELEASE_ZIP=%RELEASE_NAME%.zip"
 
 echo Creating ZIP: %RELEASE_ZIP%

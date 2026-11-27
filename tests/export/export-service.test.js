@@ -48,21 +48,18 @@ describe('ExportService._formatSessionData', () => {
   });
 
   it('includes session id', () => {
-    const result = service._formatSessionData(session, 5);
-    const str = JSON.stringify(result);
-    expect(str).toContain('abc-123');
+    expect(service._formatSessionData(session, 5).id).toBe('abc-123');
   });
 
   it('includes session name', () => {
-    const result = service._formatSessionData(session, 5);
-    const str = JSON.stringify(result);
-    expect(str).toContain('Smoke Test');
+    expect(service._formatSessionData(session, 5).name).toBe('Smoke Test');
   });
 
+  // T-39: this used to check JSON.stringify(...).toContain('7'), which also
+  // passed with stepCount 0 because createdAt (1700000000000) contains a 7.
   it('includes step count', () => {
-    const result = service._formatSessionData(session, 7);
-    const str = JSON.stringify(result);
-    expect(str).toContain('7');
+    expect(service._formatSessionData(session, 7).stepCount).toBe(7);
+    expect(service._formatSessionData(session, 0).stepCount).toBe(0);
   });
 });
 
@@ -217,5 +214,155 @@ describe('ExportService — Author / Start Time / End Time in every export', () 
     expect(content).toContain('**Author:** Jane Doe');
     expect(content).toContain('**Start Time:**');
     expect(content).toContain('**End Time:**');
+  });
+});
+
+describe('ExportService.exportSession — late cancellation', () => {
+  const storage = {
+    getSession: async () => ({ sessionId: 's1', sessionName: 'Late cancel', createdAt: '2026-10-01T10:00:00Z' }),
+    getSteps: async () => [{ id: 'a', sequence: 1, action: 'click', fieldName: 'Save', url: 'https://app.test/' }],
+    getAllAssets: async () => [],
+  };
+
+  it('does not return a file when Cancel lands after the last checkpoint', async () => {
+    const service = new ExportService(storage);
+    const exporting = service.exportSession('s1', 'json', (p) => {
+      // The JSON builder has no checkpoints of its own; cancel as it starts.
+      if (/Preparing JSON/.test(p.status)) service.cancelExport('s1');
+    });
+    await expect(exporting).rejects.toThrow(/cancel/i);
+  });
+
+  it('still exports normally when nothing was cancelled', async () => {
+    const service = new ExportService(storage);
+    const result = await service.exportSession('s1', 'json', () => {});
+    expect(result.filename).toMatch(/\.json$/);
+  });
+});
+
+describe('ExportService — E-1 verdicts and E-2 report header', () => {
+  const service = new ExportService({});
+  const session = {
+    name: 'Checkout', author: 'QA', startTime: '2026-10-01T10:00:00Z', endTime: '',
+    testCaseId: 'TC-142', buildVersion: '2.4.1', testEnvironment: '', ticketRef: 'QA-2281', stepCount: 3
+  };
+  const steps = [
+    { id: 'a', sequence: 1, action: 'click', fieldName: 'Save', verdict: 'pass', url: 'https://app.test/' },
+    { id: 'b', sequence: 2, action: 'type', fieldName: 'Card', value: '••••', verdict: 'fail', actualResult: 'Declined', url: 'https://app.test/' },
+    { id: 'c', sequence: 3, action: 'screenshot', url: 'https://app.test/' },
+    { id: 'd', sequence: 4, action: 'click', fieldName: 'Back', url: 'https://app.test/' }
+  ];
+
+  it('header rows include the filled-in report fields and a result summary', () => {
+    const rows = Object.fromEntries(service._reportHeaderRows(session, steps));
+    expect(rows['Test Case ID']).toBe('TC-142');
+    expect(rows.Build).toBe('2.4.1');
+    expect(rows.Ticket).toBe('QA-2281');
+    expect(rows).not.toHaveProperty('Environment'); // empty fields are left out
+    expect(rows.Result).toBe('FAILED — 1 passed, 1 failed, 1 not checked');
+  });
+
+  it('no result row when nothing has a verdict', () => {
+    const rows = Object.fromEntries(service._reportHeaderRows(session, [{ action: 'click' }]));
+    expect(rows).not.toHaveProperty('Result');
+  });
+
+  it('CSV has Result and Actual Result columns', () => {
+    const { content } = service._exportCSV({ session, steps }, 's1');
+    expect(content).toContain('"Result","Actual Result"');
+    expect(content).toContain('"PASS",""');
+    expect(content).toContain('"FAIL","Declined"');
+    expect(content).toContain('"Test Case ID","TC-142"');
+  });
+
+  it('Markdown shows the header fields and each verdict', () => {
+    const { content } = service._exportMarkdown({ session, steps }, 's1');
+    expect(content).toContain('**Test Case ID:** TC-142');
+    expect(content).toContain('- **Result:** PASS');
+    expect(content).toContain('- **Result:** FAIL — actual result: Declined');
+  });
+
+  it('JSON carries the report fields and result counts', () => {
+    const formatted = { ...service._formatSessionData({ sessionId: 's1', sessionName: 'Checkout', testCaseId: 'TC-142' }, 4), results: service._resultCounts(steps) };
+    expect(formatted.testCaseId).toBe('TC-142');
+    expect(formatted.results).toEqual({ passed: 1, failed: 1, notChecked: 1 });
+  });
+});
+
+describe('ExportService — T-48: a page URL only where the page changed', () => {
+  let service;
+  beforeEach(() => { service = new ExportService(fakeStorage); });
+
+  const product = 'https://shop.test/dp/B0F84?ref_=x';
+  const store = 'https://shop.test/stores/Samsung';
+  // The session from the report: navigate, screenshot, click on the same page, navigate…
+  const steps = [
+    { sequence: 1, action: 'navigate', value: product, url: product },
+    { sequence: 2, action: 'screenshot', isManual: true, url: product },
+    { sequence: 3, action: 'click', fieldName: 'Visit the Samsung Store', url: product },
+    { sequence: 4, action: 'navigate', value: store, url: store },
+    { sequence: 5, action: 'click', fieldName: 'New Releases', url: store },
+    { sequence: 6, action: 'type', fieldName: 'Search', value: 'tv', url: 'https://shop.test/stores/Samsung#q' },
+    { sequence: 7, action: 'apicall', value: 'GET', url: 'https://api.shop.test/x', apiStatus: 200 }
+  ];
+  const session = { name: 'Test', createdAt: '2026-10-03T08:34:00.000Z', stepCount: steps.length };
+
+  it('prints each URL once: in the navigation sentence, then only when the page changes', () => {
+    const { content } = service._exportMarkdown({ session, steps }, 's1');
+    expect(content.split(product).length - 1).toBe(1);   // only "Navigate to …"
+    expect(content.split(store).length - 1).toBe(2);     // "Navigate to …" + the #q page change
+    expect(content).toContain('### 3. Click "Visit the Samsung Store"');
+    expect(content).toContain('### 5. Click "New Releases"');
+    expect(content).toContain('- **Page:** `https://shop.test/stores/Samsung#q`');
+    expect(content).not.toContain('api.shop.test/x`');    // an API call's URL is not a page
+    expect(content).not.toContain('NAVIGATE');
+    expect(content).not.toContain('**URL:**');
+  });
+
+  it('shows the first page when the recording does not start with a navigation', () => {
+    const state = { page: null };
+    expect(service._pageChange({ action: 'click', url: product }, state)).toBe(product);
+    expect(service._pageChange({ action: 'click', url: product }, state)).toBeNull();
+  });
+
+  it('sentences match the review page', () => {
+    expect(Utils.describeStep({ action: 'navigate', value: store })).toBe(`Navigate to ${store}`);
+    expect(Utils.describeStep({ action: 'type', fieldName: 'Full name', value: 'Jo' })).toBe('Type "Jo" in Full name');
+    expect(Utils.describeStep({ action: 'select', fieldName: 'Country', value: 'Canada' })).toBe('Select "Canada" from Country');
+    expect(Utils.describeStep({ action: 'uncheck', fieldName: 'Newsletter' })).toBe('Uncheck "Newsletter"');
+    expect(Utils.describeStep({ action: 'screenshot', isManual: true })).toBe('Manual screenshot');
+    expect(Utils.describeStep({ action: 'click', fieldName: 'X', description: 'My own words' })).toBe('My own words');
+  });
+
+  it('strips tokens from the navigation sentence (SEC-003)', () => {
+    expect(service._stepSentence({ action: 'navigate', value: 'https://a.test/cb?token=SECRET&x=1' }))
+      .not.toContain('SECRET');
+  });
+});
+
+describe('1.1.8 release-test fixes (T-49, T-54, T-56)', () => {
+  let service;
+  beforeEach(() => { service = new ExportService(fakeStorage); });
+
+  it('T-49: an untick reads "Uncheck", a radio reads its label', () => {
+    expect(Utils.describeStep({ action: 'check', fieldName: 'Checkbox 2', value: 'unchecked' })).toBe('Uncheck "Checkbox 2"');
+    expect(Utils.describeStep({ action: 'check', fieldName: 'Checkbox 1', value: 'checked' })).toBe('Check "Checkbox 1"');
+    expect(Utils.describeStep({ action: 'select_radio', fieldName: 'Express delivery', value: 'exp' })).toBe('Select "Express delivery"');
+  });
+
+  it('T-54: PDF text keeps WinAnsi characters and replaces the rest', () => {
+    const state = { lostChars: false };
+    expect(service._pdfSafe('Type "Ünïcödé" — ok • ••••', state)).toBe('Type "Ünïcödé" — ok • ••••');
+    expect(state.lostChars).toBe(false);
+    expect(service._pdfSafe('GET /api/report → 500', state)).toBe('GET /api/report -> 500');
+    expect(service._pdfSafe('Type "😀" in Reaction', state)).toBe('Type "?" in Reaction');
+    expect(service._pdfSafe('Type "مرحبا" in Greeting', state)).toBe('Type "?" in Greeting');
+    expect(state.lostChars).toBe(true);
+  });
+
+  it('T-56: CSV starts with a UTF-8 byte-order mark', () => {
+    const { content } = service._exportCSV({ session: { name: 'S' }, steps: [{ action: 'click', fieldName: 'Go', sequence: 1 }] }, 's1');
+    expect(content.charCodeAt(0)).toBe(0xFEFF);
+    expect(content.slice(1).split('\n').slice(0, 2)).toEqual(['"Session","S"', '"Author","N/A"']);
   });
 });

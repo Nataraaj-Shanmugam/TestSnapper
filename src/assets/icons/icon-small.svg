@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- TestSnapper icon for 16–32px: same tile, card and cursor; the REC badge
+       becomes its red dot (the lettering can't be read this small). -->
+  <rect width="32" height="32" rx="7" fill="#2F5FC4"/>
+  <circle cx="6.2" cy="6.2" r="3" fill="#E5484D" stroke="#fff" stroke-width="1.2"/>
+  <rect x="7" y="9" width="17" height="15.5" rx="2.2" fill="#fff"/>
+  <rect x="10" y="12.6" width="2.6" height="2.6" rx=".6" fill="#2F5FC4"/>
+  <rect x="14" y="13" width="7" height="1.8" rx=".9" fill="#C7D3EA"/>
+  <rect x="10" y="17.4" width="2.6" height="2.6" rx=".6" fill="#4FAE6E"/>
+  <rect x="14" y="17.8" width="7" height="1.8" rx=".9" fill="#C7D3EA"/>
+  <path d="M17.2 17.4v9.6l2.4-2.2 1.8 3.8 1.9-.9-1.8-3.7h3.3z" fill="#4FAE6E" stroke="#fff" stroke-width="1.1" stroke-linejoin="round"/>
+</svg>

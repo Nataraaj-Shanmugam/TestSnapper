@@ -36,12 +36,11 @@
 import { compress, decompress, isCompressed, isPlainFallback } from './compression.js';
 import { QuotaMonitor } from './quota-monitor.js';
 import { SchemaMigrator } from './schema-migrator.js';
+import { META_KEY, SESSIONS_KEY, stepsKey, assetIndexKey, assetKey, legacyAssetsKey } from './storage-keys.js';
 import { OrphanCleaner } from './orphan-cleaner.js';
 import { Logger } from './logger.js';
-import { sanitizeUrl } from './privacy-utils.js';
+import { sanitizeUrl, sanitizeSessionEnv } from './privacy-utils.js';
 
-const META_KEY = 'testsnapper_meta';
-const SESSIONS_KEY = 'testsnapper_sessions';
 const MAX_IMAGE_WIDTH = 1920;
 const MAX_IMAGE_HEIGHT = 1080;
 const IMAGE_QUALITY = 0.95;
@@ -74,6 +73,35 @@ class StorageManager {
 
     // In-memory steps cache: Map<sessionId, steps[]>
     this._stepsCache = new Map();
+
+    // T-13: sessions being recorded right now. Their steps are written
+    // uncompressed — gzipping the WHOLE array on every captured step made a
+    // session O(n²) — and compressed once by finalizeSession() at Stop.
+    // _readSteps accepts both forms, so nothing else changes.
+    this._liveSessions = new Set();
+  }
+
+  /**
+   * T-13: mark a session as being recorded, so step writes skip compression.
+   * @param {string} sessionId
+   */
+  markLive(sessionId) {
+    if (sessionId) this._liveSessions.add(sessionId);
+  }
+
+  /**
+   * T-13: recording ended — compress the session's steps once.
+   * @async
+   * @param {string} sessionId
+   * @returns {Promise<void>}
+   */
+  async finalizeSession(sessionId) {
+    if (!sessionId) return;
+    this._liveSessions.delete(sessionId);
+    return this._enqueue(async () => {
+      const steps = await this._readSteps(sessionId);
+      if (steps.length) await this._writeSteps(sessionId, steps);
+    });
   }
 
   // ════════════════════════════════════════════════════════════════
@@ -168,7 +196,7 @@ class StorageManager {
       return this._stepsCache.get(sessionId).slice();
     }
 
-    const key = `testsnapper_steps_${sessionId}`;
+    const key = stepsKey(sessionId);
     const result = await chrome.storage.local.get(key);
     const data = result[key];
 
@@ -205,18 +233,18 @@ class StorageManager {
    * @returns {Promise<void>}
    */
   async _writeSteps(sessionId, steps) {
-    const key = `testsnapper_steps_${sessionId}`;
-    const compressed = await compress(steps);
-    await chrome.storage.local.set({ [key]: compressed });
+    const key = stepsKey(sessionId);
+    const value = this._liveSessions.has(sessionId) ? steps : await compress(steps);
+    await chrome.storage.local.set({ [key]: value });
     // FIX: PERF-005 — keep cache in sync (size-bounded)
     this._cacheSteps(sessionId, steps);
   }
 
   // ──── Asset helpers (PERF-002 per-asset-key architecture) ──────────────
 
-  _assetIndexKey(sessionId) { return `testsnapper_assetIndex_${sessionId}`; }
-  _assetKey(sessionId, assetId) { return `testsnapper_asset_${sessionId}_${assetId}`; }
-  _legacyAssetKey(sessionId) { return `testsnapper_assets_${sessionId}`; }
+  _assetIndexKey(sessionId) { return assetIndexKey(sessionId); }
+  _assetKey(sessionId, assetId) { return assetKey(sessionId, assetId); }
+  _legacyAssetKey(sessionId) { return legacyAssetsKey(sessionId); }
 
   /**
    * Read asset index (array of assetId strings) for a session.
@@ -524,7 +552,7 @@ class StorageManager {
         return out;
       });
 
-      const entry = { ...session, steps: safeSteps, assets };
+      const entry = { ...sanitizeSessionEnv(session), steps: safeSteps, assets }; // T-02
       accumulatedBytes += JSON.stringify(entry).length;
       if (accumulatedBytes > MAX_EXPORT_BYTES) {
         throw new Error(
@@ -1077,6 +1105,24 @@ class StorageManager {
   }
 
   /**
+   * E-4: overwrite an existing screenshot (the review page's "Hide an area").
+   * addAsset() treats a known id as already stored and does nothing, and
+   * _writeAsset() appends to the index, so this writes the asset key only.
+   * @async
+   * @param {Object} asset - { id, sessionId, stepId, dataUrl, ... }
+   * @returns {Promise<Object>} the stored asset
+   */
+  async replaceAsset(asset) {
+    return this._enqueue(() => this._retryOperation(async () => {
+      const ids = await this._readAssetIndex(asset.sessionId);
+      if (!ids.includes(asset.id)) throw new Error(`Screenshot ${asset.id} not found`);
+      const stored = { ...asset, format: this._detectImageFormat(asset.dataUrl), originalSize: asset.dataUrl.length };
+      await chrome.storage.local.set({ [this._assetKey(asset.sessionId, asset.id)]: stored });
+      return stored;
+    }, 'replaceAsset'));
+  }
+
+  /**
    * Detect image format from data URL prefix
    * @private
    * @param {string} dataUrl - Data URL string
@@ -1170,7 +1216,7 @@ class StorageManager {
       if (idx === -1) return true; // already gone
 
       // FIX: PERF-013 — Remove DATA keys BEFORE updating the session index
-      const stepKey = `testsnapper_steps_${sessionId}`;
+      const stepKey = stepsKey(sessionId);
       const legacyAssetKey = this._legacyAssetKey(sessionId);
       const indexKey = this._assetIndexKey(sessionId);
 

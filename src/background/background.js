@@ -8,9 +8,10 @@
 import { StorageManager } from '../core/storage.js';
 import { ExportService } from '../core/export-service.js';
 import { Utils } from '../core/utils.js';
+import { ImageProcessor } from '../core/image-processor.js';
 import { addPendingFlush, removePendingFlush, getPendingFlush } from '../core/flush-utils.js';
 import { Logger } from '../core/logger.js';
-import { _isConsecutiveDuplicate, shouldRecordRequest } from '../core/recorder-utils.js';
+import { _isConsecutiveDuplicate, shouldRecordRequest, validateSettings } from '../core/recorder-utils.js';
 import { sanitizeUrl, maskGenericPII } from '../core/privacy-utils.js';
 
 /**
@@ -177,6 +178,9 @@ class SettingsManager {
       autoScreenshot: false,
       captureOnNavigation: true,
       smartDedup: true,
+      askFieldNames: true,               // E-6
+      hideSensitiveInScreenshots: true,  // E-4
+      maskPersonalData: false,           // E-7
       imageQuality: 0.92,
       screenshotFormat: 'png',
       exportImageQuality: 'auto'
@@ -187,48 +191,13 @@ class SettingsManager {
     if (this.cache) return this.cache;
 
     const result = await chrome.storage.local.get('settings');
-    const loadedSettings = result.settings || {};
-
-    const validated = {};
-
-    // Validate screenshotSeconds
-    if (loadedSettings.screenshotSeconds !== undefined) {
-      const val = parseInt(loadedSettings.screenshotSeconds);
-      validated.screenshotSeconds = isNaN(val) ? this.defaults.screenshotSeconds : Math.max(1, Math.min(60, val));
-    }
-
-    // Validate maxSessions
-    if (loadedSettings.maxSessions !== undefined) {
-      const val = parseInt(loadedSettings.maxSessions);
-      validated.maxSessions = isNaN(val) ? this.defaults.maxSessions : Math.max(1, Math.min(100, val));
-    }
-
-    // Validate imageQuality
-    if (loadedSettings.imageQuality !== undefined) {
-      const val = parseFloat(loadedSettings.imageQuality);
-      validated.imageQuality = isNaN(val) ? this.defaults.imageQuality : Math.max(0.1, Math.min(1.0, val));
-    }
-
-    // Validate boolean fields
-    if (loadedSettings.autoScreenshot !== undefined) {
-      validated.autoScreenshot = Boolean(loadedSettings.autoScreenshot);
-    }
-
-    // Validate screenshotFormat
-    if (loadedSettings.screenshotFormat !== undefined) {
-      const validFormats = ['png', 'jpeg-high'];
-      validated.screenshotFormat = validFormats.includes(loadedSettings.screenshotFormat)
-        ? loadedSettings.screenshotFormat : this.defaults.screenshotFormat;
-    }
-
-    // Validate exportImageQuality
-    if (loadedSettings.exportImageQuality !== undefined) {
-      const validExportQualities = ['auto', 'high', 'standard']; // P1-19: must match popup.html options and ExportService ALLOWED list
-      validated.exportImageQuality = validExportQualities.includes(loadedSettings.exportImageQuality)
-        ? loadedSettings.exportImageQuality : this.defaults.exportImageQuality;
-    }
-
-    this.cache = { ...this.defaults, ...validated };
+    // This had its own copy of the validation, covering only six settings
+    // and rebuilding the rest from defaults — so whenever the service worker
+    // restarted (about 30s idle), autoSave, captureApiCalls, smartDedup,
+    // captureOnNavigation, includeTimestamp and the API-capture filters
+    // silently reverted, and the popup showed the reverted values. Use the
+    // shared, tested validator, which keeps every known setting.
+    this.cache = validateSettings(result.settings || {}, this.defaults);
     return this.cache;
   }
 
@@ -236,36 +205,7 @@ class SettingsManager {
    * BUG FIX: BG-006 - Settings validation
    */
   async save(settings) {
-    // Validate settings
-    const validated = { ...settings };
-
-    if (validated.screenshotSeconds !== undefined) {
-      validated.screenshotSeconds = Math.max(1, Math.min(60, parseInt(validated.screenshotSeconds)));
-    }
-
-    if (validated.maxSessions !== undefined) {
-      validated.maxSessions = Math.max(1, Math.min(100, parseInt(validated.maxSessions)));
-    }
-
-    if (validated.imageQuality !== undefined) {
-      validated.imageQuality = Math.max(0.1, Math.min(1.0, parseFloat(validated.imageQuality)));
-    }
-
-    if (validated.screenshotFormat !== undefined) {
-      const validFormats = ['png', 'jpeg-high'];
-      if (!validFormats.includes(validated.screenshotFormat)) {
-        validated.screenshotFormat = this.defaults.screenshotFormat;
-      }
-    }
-
-    if (validated.exportImageQuality !== undefined) {
-      const validExportQualities = ['auto', 'high', 'standard']; // P1-19: must match popup.html options and ExportService ALLOWED list
-      if (!validExportQualities.includes(validated.exportImageQuality)) {
-        validated.exportImageQuality = this.defaults.exportImageQuality;
-      }
-    }
-
-    this.cache = { ...this.defaults, ...validated };
+    this.cache = validateSettings(settings || {}, this.defaults);
     await chrome.storage.local.set({ settings: this.cache });
   }
 
@@ -295,9 +235,52 @@ const CONTENT_SCRIPT_FILES = [
   'src/content/content.js'
 ];
 
+// T-17: the recorder used to be a static manifest content script, so ~147 KB
+// was parsed — and three engines constructed — in every frame of every page,
+// whether or not anything was being recorded. It is now registered only for
+// the lifetime of a recording. persistAcrossSessions keeps it registered
+// through service-worker and browser restarts, so recovery and navigation
+// mid-recording behave exactly as before.
+const RECORDER_SCRIPT_ID = 'testsnapper-recorder';
+
+async function registerRecorderScripts() {
+  try {
+    const existing = await chrome.scripting.getRegisteredContentScripts({ ids: [RECORDER_SCRIPT_ID] });
+    if (existing.length) return;
+    await chrome.scripting.registerContentScripts([{
+      id: RECORDER_SCRIPT_ID,
+      matches: ['<all_urls>'],
+      js: CONTENT_SCRIPT_FILES,
+      runAt: 'document_end',
+      allFrames: true,
+      persistAcrossSessions: true
+    }]);
+  } catch (err) {
+    Logger.warn('Could not register recorder content scripts:', err);
+  }
+}
+
+async function unregisterRecorderScripts() {
+  try {
+    await chrome.scripting.unregisterContentScripts({ ids: [RECORDER_SCRIPT_ID] });
+  } catch (_) {
+    // Not registered — nothing to do.
+  }
+}
+
+/** The recording is over: drop its persisted state and the recorder scripts (T-17). */
+async function clearActiveRecording() {
+  await chrome.storage.local.remove('activeRecording');
+  await unregisterRecorderScripts();
+}
+
 chrome.runtime.onInstalled.addListener((details) => {
-  // Opens a voluntary feedback form on uninstall — no data is sent automatically.
-  chrome.runtime.setUninstallURL('https://forms.gle/testsnapper-feedback');
+  // T-01: earlier versions pointed this at forms.gle/testsnapper-feedback, a
+  // short link that was never provisioned, so uninstalling opened a dead page
+  // — and the privacy policy says the extension contacts no server. Chrome
+  // keeps an uninstall URL across updates, so it has to be cleared explicitly;
+  // removing the call would leave existing installs with the old link.
+  chrome.runtime.setUninstallURL('');
 
   if (details.reason === 'install') {
     Logger.info('✅ TestSnapper installed successfully');
@@ -335,14 +318,17 @@ storage.onQuotaWarning((usage) => {
 const recoveryReady = (async () => {
   try {
     const { activeRecording } = await chrome.storage.local.get('activeRecording');
-    if (!activeRecording) return;
+    if (!activeRecording) {
+      await unregisterRecorderScripts(); // T-17: nothing is recording
+      return;
+    }
 
     Logger.debug('🔄 Recovering active recording:', activeRecording.sessionId);
 
     // Validate that the recording data is complete
     if (!activeRecording.session || !activeRecording.session.sessionId) {
       Logger.warn('⚠️ Invalid active recording data, clearing...');
-      await chrome.storage.local.remove('activeRecording');
+      await clearActiveRecording();
       return;
     }
 
@@ -386,7 +372,7 @@ const recoveryReady = (async () => {
       if (!alreadyInjected) {
         try {
           await chrome.scripting.executeScript({
-            target: { tabId: recordingTab.id },
+            target: { tabId: recordingTab.id, allFrames: true }, // T-17
             files: CONTENT_SCRIPT_FILES
           });
           Logger.debug('Content scripts re-injected');
@@ -396,7 +382,7 @@ const recoveryReady = (async () => {
             Logger.error('Failed to re-inject content scripts:', injectErr);
             await addPendingFlush(session.sessionId);
             await markSessionIncomplete(session.sessionId);
-            await chrome.storage.local.remove('activeRecording');
+            await clearActiveRecording();
             return;
           }
         }
@@ -426,6 +412,7 @@ const recoveryReady = (async () => {
         stateManager.session = activeRecording.session;
         stateManager.session.tabId = recordingTab.id; // Update tab ID
         stateManager.stepSequence = activeRecording.stepSequence;
+        storage.markLive(session.sessionId); // T-13
 
         // Restore badge
         if (activeRecording.state === 'recording') {
@@ -454,14 +441,14 @@ const recoveryReady = (async () => {
         Logger.error('Failed to restore recording state:', err);
         await addPendingFlush(session.sessionId);
         await markSessionIncomplete(session.sessionId);
-        await chrome.storage.local.remove('activeRecording');
+        await clearActiveRecording();
       }
     } else {
       // Tab is gone - mark session as incomplete
       Logger.warn('⚠️ Recording tab no longer exists, marking session incomplete');
       await addPendingFlush(session.sessionId);
       await markSessionIncomplete(session.sessionId);
-      await chrome.storage.local.remove('activeRecording');
+      await clearActiveRecording();
 
       try {
         await chrome.notifications.create('session-recovery-failed', {
@@ -478,7 +465,7 @@ const recoveryReady = (async () => {
   } catch (err) {
     Logger.error('Failed to recover active recording:', err);
     // Clear corrupt active recording data
-    await chrome.storage.local.remove('activeRecording');
+    await clearActiveRecording();
   }
 })();
 
@@ -568,7 +555,7 @@ async function createSession(tabInfo) {
     startTime: new Date().toISOString(),
     author: '',
     env: {
-      url: tabInfo.url,
+      url: sanitizeUrl(tabInfo.url), // T-02: the start URL skipped the SEC-1 sanitiser
       title: tabInfo.title,
       ua: navigator.userAgent,
       viewport: {
@@ -594,7 +581,7 @@ async function persistActiveRecording() {
       }
     });
   } else {
-    await chrome.storage.local.remove('activeRecording');
+    await clearActiveRecording();
   }
 }
 
@@ -620,7 +607,7 @@ async function captureScreenshot(tabId, isManual = true, forceAnyTab = false, tr
 
   if (!stateManager.session) {
     Logger.error('❌ No active session');
-    return { success: false, error: 'No active session' };
+    return { success: false, error: 'No active session', code: 'NO_SESSION' };
   }
 
   const recordedTabId = stateManager.session.tabId;
@@ -642,17 +629,12 @@ async function captureScreenshot(tabId, isManual = true, forceAnyTab = false, tr
   // the plaintext value on-screen just as unredacted as an auto one. Manual
   // captures still get a clear toast explaining the skip, since silently
   // doing nothing to an explicit user action reads as broken.
-  try {
-    const sensitiveCheck = await chrome.tabs.sendMessage(tabId, { action: 'isSensitiveFieldActive' });
-    if (sensitiveCheck?.sensitive) {
-      Logger.debug(`🔒 ${isManual ? 'Manual' : 'Auto'}-screenshot suppressed — sensitive field is active`);
-      if (isManual) {
-        chrome.tabs.sendMessage(tabId, { action: 'screenshotBlockedSensitive' }).catch(() => {});
-      }
-      return { success: false, error: 'Sensitive field active' };
+  if (await isSensitiveFieldFocused(tabId)) {
+    Logger.debug(`🔒 ${isManual ? 'Manual' : 'Auto'}-screenshot suppressed — sensitive field is active`);
+    if (isManual) {
+      chrome.tabs.sendMessage(tabId, { action: 'screenshotBlockedSensitive' }).catch(() => {});
     }
-  } catch (_) {
-    // Content script not yet ready; allow capture to proceed
+    return { success: false, error: 'Sensitive field active' };
   }
 
   try {
@@ -674,22 +656,32 @@ async function captureScreenshot(tabId, isManual = true, forceAnyTab = false, tr
     }
 
     await chrome.tabs.sendMessage(tabId, { action: 'beforeScreenshot' }).catch(() => { });
-    await new Promise(resolve => setTimeout(resolve, 150));
 
-    const settings = await settingsManager.get();
+    // T-05: beforeScreenshot hides the floating panel. afterScreenshot used to
+    // be sent only after a successful capture, so any failure in between
+    // (Chrome's captures-per-second limit, the tab closing, a protected page)
+    // left the panel — and its Stop button — hidden for the rest of the
+    // recording. Always restore it.
+    let settings;
+    let dataUrl;
+    try {
+      await new Promise(resolve => setTimeout(resolve, 150));
 
-    // Smart capture: PNG (lossless) by default, JPEG-high as user option
-    let captureOptions;
-    if (settings.screenshotFormat === 'jpeg-high') {
-      const quality = Math.round((settings.imageQuality || 0.92) * 100);
-      captureOptions = { format: 'jpeg', quality: quality };
-    } else {
-      captureOptions = { format: 'png' };
+      settings = await settingsManager.get();
+
+      // Smart capture: PNG (lossless) by default, JPEG-high as user option
+      let captureOptions;
+      if (settings.screenshotFormat === 'jpeg-high') {
+        const quality = Math.round((settings.imageQuality || 0.92) * 100);
+        captureOptions = { format: 'jpeg', quality: quality };
+      } else {
+        captureOptions = { format: 'png' };
+      }
+
+      dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, captureOptions);
+    } finally {
+      chrome.tabs.sendMessage(tabId, { action: 'afterScreenshot' }).catch(() => { });
     }
-
-    const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, captureOptions);
-
-    chrome.tabs.sendMessage(tabId, { action: 'afterScreenshot' }).catch(() => { });
 
     // Validate screenshot data URL format
     if (!dataUrl || !dataUrl.startsWith('data:image/')) {
@@ -732,12 +724,17 @@ async function captureScreenshot(tabId, isManual = true, forceAnyTab = false, tr
 
     await storage.addStep(step);
 
+    // T-15: no export uses more than 1920px, so don't store more than that.
+    const storedDataUrl = await ImageProcessor.downscaleForStorage(dataUrl, {
+      quality: settings.imageQuality || 0.92
+    });
+
     await storage.addAsset({
       id: Utils.generateUUID(),
       sessionId: stateManager.session.sessionId,
       stepId: step.id,
       type: 'screenshot',
-      dataUrl: dataUrl,
+      dataUrl: storedDataUrl,
       createdAt: new Date().toISOString()
     });
 
@@ -747,8 +744,36 @@ async function captureScreenshot(tabId, isManual = true, forceAnyTab = false, tr
     return { success: true, stepId: step.id };
   } catch (error) {
     Logger.error('❌ Screenshot capture failed:', error);
+    if (isStorageFull(error)) return await handleStorageFull();
     return { success: false, error: error.message };
   }
+}
+
+/**
+ * T-04: true for the error StorageManager throws once the store is past the
+ * critical quota threshold (QuotaMonitor names it StorageQuotaExceeded), and
+ * for Chrome's own quota error should a write get that far.
+ * @param {Error} error
+ * @returns {boolean}
+ */
+function isStorageFull(error) {
+  return error?.name === 'StorageQuotaExceeded' || /QUOTA_BYTES|quota exceeded/i.test(error?.message || '');
+}
+
+/**
+ * T-04: storage is full, so nothing more can be saved. Every step used to be
+ * dropped with only a log line while the panel and popup kept saying
+ * Recording. Pause instead, and tell the page and the popup why.
+ * @returns {Promise<{success: false, error: string, code: string}>}
+ */
+async function handleStorageFull() {
+  const tabId = stateManager.session?.tabId;
+  if (tabId && stateManager.isRecording()) {
+    await pauseRecording(tabId);
+    chrome.tabs.sendMessage(tabId, { action: 'storageFull' }).catch(() => {});
+  }
+  chrome.runtime.sendMessage({ action: 'storageFull' }).catch(() => {});
+  return { success: false, error: 'Storage full', code: 'STORAGE_FULL' };
 }
 
 // ==================== API Call Capture (webRequest) ====================
@@ -884,9 +909,11 @@ async function startRecording(tabId, tabInfo) {
 
     session = await createSession(tabInfo);
     stateManager.startRecording(session);
+    storage.markLive(session.sessionId); // T-13
     await persistActiveRecording();
 
     await BadgeManager.setRecording(tabId);
+    await registerRecorderScripts(); // T-17: pages loaded from now on get the recorder
 
     // Ping first to skip re-injection if content scripts are already loaded
     let alreadyLoaded = false;
@@ -900,7 +927,8 @@ async function startRecording(tabId, tabInfo) {
     if (!alreadyLoaded) {
       try {
         await chrome.scripting.executeScript({
-          target: { tabId },
+          // T-17: no static content script exists in iframes any more either.
+          target: { tabId, allFrames: true },
           files: CONTENT_SCRIPT_FILES
         });
       } catch (injectErr) {
@@ -949,6 +977,13 @@ async function startRecording(tabId, tabInfo) {
 }
 
 async function pauseRecording(tabId) {
+  if (!stateManager.isRecording()) {
+    return { success: false, error: 'Not recording' };
+  }
+
+  // T-51: commit text typed just before Pause while addStep still accepts it
+  // (as stopRecording does); it used to arrive after the pause and be dropped.
+  await flushPendingInputs(stateManager.session?.tabId ?? tabId);
   if (!stateManager.isRecording()) {
     return { success: false, error: 'Not recording' };
   }
@@ -1007,6 +1042,40 @@ async function flushPendingInputs(tabId) {
   }
 }
 
+/**
+ * T-03: is a password/payment field focused anywhere in the tab, including
+ * inside iframes (embedded card forms)?
+ *
+ * Every frame reports { sensitive, focused } via testSnapperFocusState().
+ * When the page has keyboard focus, only the focused frame chain reports
+ * `focused`, and only its innermost frame's activeElement is a real field —
+ * so that frame decides. When no frame has focus (e.g. the popup does), fall
+ * back to "any frame with a sensitive field selected": it may skip a capture
+ * that would have been safe, which is the right way to be wrong here.
+ * @param {number} tabId
+ * @returns {Promise<boolean>}
+ */
+async function isSensitiveFieldFocused(tabId) {
+  let states;
+  try {
+    const results = await chrome.scripting.executeScript({
+      target: { tabId, allFrames: true },
+      func: () => (typeof testSnapperFocusState === 'function' ? testSnapperFocusState() : null)
+    });
+    states = results.map(r => r.result).filter(Boolean);
+  } catch (err) {
+    // Page we can't script (chrome://, Web Store) — fall back to asking the tab.
+    try {
+      const reply = await chrome.tabs.sendMessage(tabId, { action: 'isSensitiveFieldActive' });
+      return !!reply?.sensitive;
+    } catch (_) {
+      return false; // no content script at all: nothing we could have masked either
+    }
+  }
+  const focused = states.filter(s => s.focused);
+  return (focused.length ? focused : states).some(s => s.sensitive);
+}
+
 async function stopRecording(tabId) {
   if (stateManager.isIdle()) {
     return { success: false, error: 'Not recording' };
@@ -1027,6 +1096,13 @@ async function stopRecording(tabId) {
     // can stamp the true stop moment as the report's default End Time.
     const endingSession = stateManager.session;
     const sessionId = stateManager.stopRecording();
+
+    // T-13: steps were stored uncompressed while recording; compress them now.
+    try {
+      await storage.finalizeSession(sessionId);
+    } catch (err) {
+      Logger.warn('Failed to compress session steps (kept uncompressed):', err);
+    }
 
     if (endingSession) {
       endingSession.endTime = new Date().toISOString();
@@ -1122,24 +1198,35 @@ async function stopRecording(tabId) {
 // ==================== Step Management ====================
 
 // Track the last step to detect consecutive duplicates at the background level
+/** T-25: longest stored text per step field; longer values are truncated. */
+const STEP_TEXT_LIMITS = { value: 5000, fieldName: 200, targetLabel: 500, url: 2048 };
+
 let _lastAddedStep = null;
 let _lastAddedAt = 0;
+let _addStepQueue = Promise.resolve();
+
+/** T-50: run addStep calls one at a time, in the order the messages arrived. */
+function enqueueAddStep(stepData, senderTabId) {
+  const run = _addStepQueue.then(() => addStep(stepData, senderTabId));
+  _addStepQueue = run.catch(() => {});
+  return run;
+}
 
 async function addStep(stepData, senderTabId) {
   // Reject steps when not actively recording (e.g. paused) — MED-001
   if (stateManager.state !== 'recording') {
-    return { success: false, error: 'Not recording' };
+    return { success: false, error: 'Not recording', code: 'NOT_RECORDING' };
   }
 
   // [FUNC-002]: Only accept steps from the recorded tab
   if (senderTabId && stateManager.session?.tabId && senderTabId !== stateManager.session.tabId) {
     Logger.warn(`addStep: ignored step from tab ${senderTabId}, recorded tab is ${stateManager.session.tabId}`);
-    return { success: false, error: 'Wrong tab' };
+    return { success: false, error: 'Wrong tab', code: 'WRONG_TAB' };
   }
 
   if (!stateManager.session) {
     Logger.error('❌ No active session - rejecting step');
-    return { success: false, error: 'No active session' };
+    return { success: false, error: 'No active session', code: 'NO_SESSION' };
   }
 
   try {
@@ -1152,12 +1239,21 @@ async function addStep(stepData, senderTabId) {
     }
     const sequence = await stateManager.incrementStepCount();
 
+    // T-25: the caller's data used to be spread LAST, so a page could
+    // overwrite the step's own id, session and sequence. Identity fields win
+    // now, and free-text fields are capped so synthetic multi-MB values can't
+    // flood storage.
     const step = {
+      ...stepData,
       id: Utils.generateUUID(),
       sessionId: stateManager.session.sessionId,
-      sequence: sequence,
-      ...stepData
+      sequence: sequence
     };
+    for (const [field, max] of Object.entries(STEP_TEXT_LIMITS)) {
+      if (typeof step[field] === 'string' && step[field].length > max) {
+        step[field] = step[field].slice(0, max) + '…';
+      }
+    }
 
     if (settings.includeTimestamp !== false) {
       step.timestamp = new Date().toISOString();
@@ -1176,6 +1272,7 @@ async function addStep(stepData, senderTabId) {
     return { success: true, step };
   } catch (error) {
     Logger.error('Failed to add step:', error);
+    if (isStorageFull(error)) return await handleStorageFull();
     return { success: false, error: error.message };
   }
 }
@@ -1263,8 +1360,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           break;
 
         case 'addStep':
-          // Pass content-script's tab ID for FUNC-002 validation
-          response = await addStep(message.stepData, sender?.tab?.id);
+          // Pass content-script's tab ID for FUNC-002 validation. T-50: steps
+          // are stored strictly in arrival order (Enter sends its text and the
+          // keypress back to back).
+          response = await enqueueAddStep(message.stepData, sender?.tab?.id);
           break;
 
         case 'getState': {

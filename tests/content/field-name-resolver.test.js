@@ -144,9 +144,17 @@ describe('FieldNameResolver._cleanFieldName', () => {
     expect(resolver._cleanFieldName('First   Name')).toBe('First Name');
   });
 
-  it('title-cases each word', () => {
+  it('title-cases identifiers and shouted labels', () => {
     expect(resolver._cleanFieldName('FIRST NAME')).toBe('First Name');
-    expect(resolver._cleanFieldName('first name')).toBe('First Name');
+    expect(resolver._cleanFieldName('first_name')).toBe('First Name');
+    expect(resolver._cleanFieldName('workEmail')).toBe('Work Email');
+  });
+
+  it('keeps the casing of a label written as words, capitalising the first letter', () => {
+    expect(resolver._cleanFieldName('first name')).toBe('First name');
+    expect(resolver._cleanFieldName('I agree to the terms of sale')).toBe('I agree to the terms of sale');
+    expect(resolver._cleanFieldName('Full Name')).toBe('Full Name');
+    expect(resolver._cleanFieldName('enter your ssn')).toBe('Enter your SSN');
   });
 
   it('handles mixed camelCase with underscores', () => {
@@ -200,7 +208,7 @@ describe('FieldNameResolver.resolve — placeholder (Strategy 3)', () => {
     const input = document.createElement('input');
     input.placeholder = 'Enter your email';
     document.body.appendChild(input);
-    expect(resolver.resolve(input)).toBe('Enter Your Email');
+    expect(resolver.resolve(input)).toBe('Enter your email');
   });
 
   it('does not return placeholder when aria-label is present (aria wins)', () => {
@@ -305,6 +313,21 @@ describe('FieldNameResolver.resolve — button context (Strategy 6)', () => {
     document.body.appendChild(img);
     expect(resolver.resolve(img)).toBe('Company Logo');
   });
+
+  it('T-46: prefers the visible text of a button over its id', () => {
+    const btn = document.createElement('button');
+    btn.id = 'done';
+    btn.textContent = 'Finish';
+    document.body.appendChild(btn);
+    expect(resolver.resolve(btn)).toBe('Finish');
+  });
+
+  it('T-46: still uses name/id for an input field', () => {
+    const input = document.createElement('input');
+    input.name = 'customerReference';
+    document.body.appendChild(input);
+    expect(resolver.resolve(input)).toBe('Customer Reference');
+  });
 });
 
 describe('FieldNameResolver.resolve — labels that belong to another field', () => {
@@ -325,12 +348,12 @@ describe('FieldNameResolver.resolve — labels that belong to another field', ()
 
   it('names a button by its text, not the previous field\'s label', () => {
     document.body.innerHTML = SIGN_IN;
-    expect(resolver.resolve(document.querySelector('button'))).toBe('Sign In');
+    expect(resolver.resolve(document.querySelector('button'))).toBe('Sign in');
   });
 
   it('names an input[type=submit] by its value, not a nearby label or its id', () => {
     document.body.innerHTML = SIGN_IN;
-    expect(resolver.resolve(document.getElementById('alt-submit'))).toBe('Log In');
+    expect(resolver.resolve(document.getElementById('alt-submit'))).toBe('Log in');
   });
 
   it('does not give an unlabelled input the label of the field before it', () => {
@@ -360,12 +383,12 @@ describe('FieldNameResolver.resolveForm', () => {
       <form><label for="u">Username</label><input id="u">
       <button type="submit">Sign in</button></form>`;
     const form = document.querySelector('form');
-    expect(resolver.resolveForm(form, form.querySelector('button'))).toBe('Sign In');
+    expect(resolver.resolveForm(form, form.querySelector('button'))).toBe('Sign in');
   });
 
   it('falls back to the form\'s own accessible name', () => {
     document.body.innerHTML = `<form aria-label="Newsletter signup"><input name="email"></form>`;
-    expect(resolver.resolveForm(document.querySelector('form'), null)).toBe('Newsletter Signup');
+    expect(resolver.resolveForm(document.querySelector('form'), null)).toBe('Newsletter signup');
   });
 
   it('never concatenates every label and button in the form', () => {
@@ -404,5 +427,69 @@ describe('FieldNameResolver.clearCache', () => {
   it('does not throw when called on a fresh instance', () => {
     const resolver = new FieldNameResolver();
     expect(() => resolver.clearCache()).not.toThrow();
+  });
+});
+
+describe('FieldNameResolver.resolve — buttons are named like assistive tech names them (T-46)', () => {
+  it('uses the button text, not a nearby form label', () => {
+    document.body.innerHTML = `<form><label><input type="checkbox"> I agree to the terms</label>
+      <button type="submit" id="continue">Continue to payment</button></form>`;
+    const resolver = new FieldNameResolver();
+    expect(resolver.resolve(document.getElementById('continue'))).toBe('Continue to payment');
+  });
+
+  it('prefers aria-label over the text', () => {
+    document.body.innerHTML = '<button aria-label="Close dialog">×</button>';
+    const resolver = new FieldNameResolver();
+    expect(resolver.resolve(document.querySelector('button'))).toBe('Close dialog');
+  });
+});
+
+describe('FieldNameResolver — T-53 (1.1.8 release test)', () => {
+  const resolve = (el) => new FieldNameResolver().resolve(el);
+
+  it('names a submit input by its visible value, not its id', () => {
+    document.body.innerHTML = '<input type="submit" id="nav-search-submit-button" value="Go">';
+    expect(resolve(document.querySelector('input'))).toBe('Go');
+  });
+
+  it('keeps the page\'s own text: hyphens and case are not rewritten', () => {
+    document.body.innerHTML = '<a href="/x">playwright-core</a><button>Bolt T-Shirt - $15.99</button>';
+    expect(resolve(document.querySelector('a'))).toBe('playwright-core');
+    expect(resolve(document.querySelector('button'))).toBe('Bolt T-Shirt - $15.99');
+  });
+
+  it('still turns identifiers into words', () => {
+    document.body.innerHTML = '<input name="first_name">';
+    expect(resolve(document.querySelector('input'))).toBe('First Name');
+  });
+
+  it('a placeholder-only field is not named after the previous group\'s label', () => {
+    document.body.innerHTML = `
+      <div class="form_group"><label for="fn">First name</label><input id="fn"></div>
+      <div class="form_group"><input id="ln" placeholder="Last name"></div>`;
+    expect(resolve(document.getElementById('ln'))).toBe('Last name');
+  });
+
+  it('aria-label wins over a neighbouring label', () => {
+    document.body.innerHTML = '<label for="fn">First name</label><input id="fn"><input id="pc" aria-label="Postal code">';
+    expect(resolve(document.getElementById('pc'))).toBe('Postal code');
+  });
+
+  it('a heading is named by its text, not its id', () => {
+    document.body.innerHTML = '<h2 id="pay-title" onclick="void 0">Payment</h2>';
+    expect(resolve(document.querySelector('h2'))).toBe('Payment');
+  });
+});
+
+describe('FieldNameResolver — T-53 follow-up', () => {
+  const resolve = (el) => new FieldNameResolver().resolve(el);
+  it('a link\'s aria-label is kept as written', () => {
+    document.body.innerHTML = '<a href="#" aria-label="playwright-core, (Directory)">playwright-core</a>';
+    expect(resolve(document.querySelector('a'))).toBe('playwright-core, (Directory)');
+  });
+  it('a field\'s aria-label is still a label', () => {
+    document.body.innerHTML = '<input aria-label="postal code">';
+    expect(resolve(document.querySelector('input'))).toBe('Postal code');
   });
 });

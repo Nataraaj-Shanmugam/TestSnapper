@@ -20,6 +20,7 @@ import { FSStorageManager } from '../../core/fs-storage.js';
 import { ExportService } from '../../core/export-service.js';
 import { Utils } from '../../core/utils.js';
 import { Logger } from '../../core/logger.js';
+import { stepsKey, assetIndexKey, assetKey } from '../../core/storage-keys.js';
 import { setupTheme } from '../theme.js';
 
 Logger.info("✅ TestSnapper Popup loaded");
@@ -87,6 +88,9 @@ const autoSave = document.getElementById("autoSave");
 const maxSessions = document.getElementById("maxSessions");
 
 let currentState = "idle";
+// "Stopped" (red) is only for a recording this popup saw end. Opened with
+// nothing recording, the popup reads "Ready" in neutral grey.
+let sawActiveRecording = false;
 let currentSessionId = null;
 
 // =====================
@@ -165,6 +169,11 @@ chrome.runtime.onMessage.addListener((message) => {
     // BUG FIX: POP-003 - Storage quota warning (only relevant if still using buffer)
     showMessage(`Storage ${(message.usage.percentage * 100).toFixed(1)}% full. Consider deleting old sessions.`, 'warning', 10000);
     updateStorageUsage();
+  } else if (message.action === 'storageFull') {
+    // T-04: steps can't be saved; the background paused the recording.
+    showMessage('Storage is full — recording paused. Export or delete old sessions, then press Resume.', 'error');
+    updateStorageUsage();
+    updateState();
   } else if (message.action === 'sessionDataChanged') {
     if (message.changeType !== 'deleted') loadSessions();
   } else if (message.action === 'flushRecordingBuffer') {
@@ -270,7 +279,10 @@ const SETTINGS_SCHEMA = {
   captureApiCalls: 'boolean',
   captureFailedCalls: 'boolean',
   captureAllCalls: 'boolean',
-  includeTimestamp: 'boolean'
+  includeTimestamp: 'boolean',
+  askFieldNames: 'boolean',
+  hideSensitiveInScreenshots: 'boolean',
+  maskPersonalData: 'boolean'
 };
 
 /** Read the Settings form into a settings object. */
@@ -288,7 +300,10 @@ function readSettingsForm() {
     captureApiCalls: captureApiCalls?.checked || false,
     captureFailedCalls: captureFailedCalls?.checked || false,
     captureAllCalls: captureAllCalls?.checked || false,
-    includeTimestamp: includeTimestamp?.checked !== false
+    includeTimestamp: includeTimestamp?.checked !== false,
+    askFieldNames: val('askFieldNames')?.checked !== false,
+    hideSensitiveInScreenshots: val('hideSensitiveInScreenshots')?.checked !== false,
+    maskPersonalData: val('maskPersonalData')?.checked === true
   };
 }
 
@@ -305,11 +320,25 @@ function applySettingsToForm(s) {
   const byId = (id) => document.getElementById(id);
   if (byId('captureOnNavigation')) byId('captureOnNavigation').checked = s.captureOnNavigation !== false;
   if (byId('smartDedup')) byId('smartDedup').checked = s.smartDedup !== false;
+  if (byId('askFieldNames')) byId('askFieldNames').checked = s.askFieldNames !== false;
+  if (byId('hideSensitiveInScreenshots')) byId('hideSensitiveInScreenshots').checked = s.hideSensitiveInScreenshots !== false;
+  if (byId('maskPersonalData')) byId('maskPersonalData').checked = s.maskPersonalData === true;
   if (byId('screenshotFormat')) byId('screenshotFormat').value = s.screenshotFormat || 'png';
   if (byId('exportImageQuality')) byId('exportImageQuality').value = s.exportImageQuality || 'auto';
   if (apiCallsOptions) apiCallsOptions.style.display = captureApiCalls?.checked ? "block" : "none";
   if (screenshotInterval) screenshotInterval.style.display = autoScreenshot?.checked ? "block" : "none";
   syncNavScreenshotDependency();
+
+  // T-17: a setting saved (or imported) as on is only effective with the
+  // optional webRequest permission; show the real state.
+  if (captureApiCalls?.checked && chrome.permissions?.contains) {
+    chrome.permissions.contains({ permissions: ['webRequest'] }).then((has) => {
+      if (!has) {
+        captureApiCalls.checked = false;
+        if (apiCallsOptions) apiCallsOptions.style.display = "none";
+      }
+    }).catch(() => {});
+  }
 }
 
 /**
@@ -413,10 +442,10 @@ function formatBytes(n) {
  * omitted the screenshots that make up nearly all of it.
  */
 async function sessionBytes(sessionId) {
-  const idxKey = `testsnapper_assetIndex_${sessionId}`;
+  const idxKey = assetIndexKey(sessionId);
   const r = await chrome.storage.local.get(idxKey);
   const ids = Array.isArray(r[idxKey]) ? r[idxKey] : [];
-  const keys = [`testsnapper_steps_${sessionId}`, idxKey, ...ids.map(id => `testsnapper_asset_${sessionId}_${id}`)];
+  const keys = [stepsKey(sessionId), idxKey, ...ids.map(id => assetKey(sessionId, id))];
   return new Promise(resolve => chrome.storage.local.getBytesInUse(keys, resolve));
 }
 
@@ -438,7 +467,13 @@ function applySessionSearch() {
     if (!opt.hidden) shown++;
   }
   const status = document.getElementById('sessionSearchStatus');
-  if (status) status.textContent = q ? `${shown} of ${total} sessions match` : '';
+  // T-27: with no sessions at all the tab showed a complete, disabled export
+  // form and nothing saying why.
+  if (status) {
+    status.textContent = total === 0
+      ? 'No recordings yet. Press Start on the Recording tab to make one.'
+      : (q ? `${shown} of ${total} sessions match` : '');
+  }
 }
 
 async function renderSessionSummary() {
@@ -558,7 +593,25 @@ function setupEventListeners() {
   // Settings interactivity
   // BUG-005 FIX: captureApiCalls, captureFailedCalls, captureAllCalls, includeTimestamp, apiCallsOptions
   // have no corresponding HTML elements — all inner references use optional chaining to avoid crashes.
-  captureApiCalls?.addEventListener("change", (e) => {
+  captureApiCalls?.addEventListener("change", async (e) => {
+    // T-17: webRequest is an optional permission now — asked for only when
+    // the user turns API capture on, and released when they turn it off. A
+    // standing webRequest grant for a feature that is off by default is a
+    // classic store-review flag. The request must run inside this click.
+    if (e.target.checked) {
+      let granted = false;
+      try {
+        granted = await chrome.permissions.request({ permissions: ['webRequest'] });
+      } catch (err) {
+        Logger.warn('webRequest permission request failed:', err);
+      }
+      if (!granted) {
+        e.target.checked = false;
+        showMessage('API call capture needs permission to observe network requests. It stays off.', 'warning');
+      }
+    } else {
+      chrome.permissions.remove({ permissions: ['webRequest'] }).catch(() => {});
+    }
     if (apiCallsOptions) apiCallsOptions.style.display = e.target.checked ? "block" : "none";
     if (!e.target.checked) {
       if (captureFailedCalls) captureFailedCalls.checked = false;
@@ -803,11 +856,14 @@ async function handleExport() {
   showExportProgress("Exporting...");
 
   try {
-    const result = await exportService.exportSession(sessionId, format, (pct) => {
-      // Progress callback: update the status message with percentage if provided
-      if (typeof pct === 'number') {
-        showExportProgress(`Exporting... ${Math.round(pct * 100)}%`);
-      }
+    // T-08: ExportService reports { percent: 0–100, status }. This callback
+    // expected a bare 0–1 number, so the check never matched and the popup sat
+    // on "Exporting..." for the whole export.
+    const result = await exportService.exportSession(sessionId, format, (progress) => {
+      const percent = Math.round(progress?.percent ?? 0);
+      showExportProgress(progress?.status
+        ? `Exporting... ${percent}% — ${progress.status}`
+        : `Exporting... ${percent}%`);
     });
 
     let downloadUrl;
@@ -941,7 +997,8 @@ async function handleBackupAll() {
     a.click();
     URL.revokeObjectURL(url);
 
-    showMessage(`Backup saved: ${filename}`, "success");
+    // T-28: say what the file holds — every screenshot, none of them redacted.
+    showMessage(`Backup saved: ${filename}. It includes every screenshot, and screenshots are not redacted — keep it as private as the pages you recorded.`, "success", 12000);
   } catch (err) {
     Logger.error("Backup failed:", err);
     showMessage("Error creating backup: " + err.message, "error");
@@ -1078,6 +1135,8 @@ async function loadSessions() {
     loadStorageBreakdown().catch(() => {});
   } catch (e) {
     Logger.error("Load sessions failed:", e);
+    // T-27: this used to fail silently, leaving an empty dropdown.
+    showMessage('Could not load your recordings. Close and reopen the popup to try again.', 'error');
   }
 }
 
@@ -1135,23 +1194,21 @@ async function updateState() {
       currentSessionId = response.session?.sessionId || null;
       // BUG-008 FIX: null-guard all DOM element accesses to avoid crashes if
       // an element is ever missing from the DOM.
-      // Not recording and not paused = stopped: shown red, labelled "Stopped"
-      // (was a grey "Idle"). Recording is green, paused amber.
-      const isStopped = currentState !== "recording" && currentState !== "paused";
+      // Recording is green, paused amber. Not recording is grey "Ready",
+      // unless this popup just watched a recording end: then red "Stopped".
+      const active = currentState === "recording" || currentState === "paused";
+      if (active) sawActiveRecording = true;
+      const view = active ? currentState : (sawActiveRecording ? "stopped" : "ready");
+      const LABELS = { recording: "Recording", paused: "Paused", stopped: "Stopped", ready: "Ready" };
       if (stateText) {
-        stateText.textContent = isStopped ? "Stopped"
-          : currentState.charAt(0).toUpperCase() + currentState.slice(1);
-        stateText.classList.toggle("recording", currentState === "recording");
-        stateText.classList.toggle("paused", currentState === "paused");
-        stateText.classList.toggle("stopped", isStopped);
+        stateText.textContent = LABELS[view];
+        for (const v of Object.keys(LABELS)) stateText.classList.toggle(v, v === view);
       }
       if (stateDot) {
-        stateDot.className = "state-dot " + (isStopped ? "stopped" : currentState);
+        stateDot.className = "state-dot " + view;
       }
       if (stateIndicator) {
-        stateIndicator.classList.toggle("is-recording", currentState === "recording");
-        stateIndicator.classList.toggle("is-paused", currentState === "paused");
-        stateIndicator.classList.toggle("is-stopped", isStopped);
+        for (const v of Object.keys(LABELS)) stateIndicator.classList.toggle("is-" + v, v === view);
       }
 
       // Animate stat values

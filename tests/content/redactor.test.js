@@ -185,3 +185,36 @@ describe('Redactor._luhnValid', () => {
 
 // NOTE: redactStep() was removed (SEC-2). The server-side backstop is now
 // covered by tests/core/privacy-utils.test.js (maskGenericPII).
+
+describe('Redactor — E-7 names and addresses (opt-in)', () => {
+  const field = (attrs) => {
+    const el = makeInput(attrs);
+    if (attrs.autocomplete) el.setAttribute('autocomplete', attrs.autocomplete);
+    return el;
+  };
+
+  it('leaves names and addresses alone by default', () => {
+    const r = new Redactor();
+    expect(r.shouldIgnoreField(field({ name: 'fullName' }))).toBe(false);
+    expect(r.shouldIgnoreField(field({ autocomplete: 'street-address' }))).toBe(false);
+  });
+
+  it('masks them when maskPersonalData is on', () => {
+    const r = new Redactor();
+    r.maskPersonalData = true;
+    for (const attrs of [
+      { autocomplete: 'given-name' }, { autocomplete: 'shipping postal-code' }, { name: 'lastName' },
+      { name: 'name' }, { placeholder: 'Full name' }, { id: 'street' }, { 'aria-label': 'Postcode' }, { name: 'city' }
+    ]) {
+      expect(r.shouldIgnoreField(field(attrs)), JSON.stringify(attrs)).toBe(true);
+    }
+  });
+
+  it('does not treat usernames, company names or email addresses as personal', () => {
+    const r = new Redactor();
+    r.maskPersonalData = true;
+    for (const attrs of [{ name: 'username' }, { name: 'companyName' }, { placeholder: 'Email address' }, { type: 'email', name: 'address' }]) {
+      expect(r.shouldIgnoreField(field(attrs)), JSON.stringify(attrs)).toBe(false);
+    }
+  });
+});

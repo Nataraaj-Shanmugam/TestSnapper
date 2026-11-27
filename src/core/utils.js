@@ -161,37 +161,41 @@ export const Utils = {
   },
 
   /**
-   * Generate a human-readable description for a recorded step.
+   * The plain sentence for a step — "Click "Sign in"", "Type "Jo" in Name",
+   * "Navigate to https://…". The review page and every document export use
+   * it, so a step reads the same everywhere. A description the user typed
+   * wins. Returns unescaped text; callers escape for their output.
+   * @param {Object} step
+   * @returns {string}
    */
-  generateStepDescription(step) {
-    const { action, fieldName, value, isManual, screenshotTrigger } = step;
-    const field = (fieldName || '').trim();
-    const val = (value || '').trim();
-    switch (action) {
-      case 'type':
-        if (val && field) return `Entered "${val}" in ${field} field`;
-        if (val) return `Entered "${val}"`;
-        if (field) return `Typed in ${field} field`;
-        return 'Typed in field';
-      case 'click':
-        return field ? `Clicked on ${field}` : 'Clicked on element';
-      case 'select':
-        if (val && field) return `Selected "${val}" from ${field} dropdown`;
-        if (val) return `Selected "${val}"`;
-        return field ? `Selected from ${field} dropdown` : 'Selected option';
+  describeStep(step) {
+    if (step.description) return String(step.description);
+    const field = step.fieldName ? String(step.fieldName).trim() : '';
+    const value = step.value ? String(step.value).trim() : '';
+    switch (String(step.action || '').toLowerCase()) {
+      case 'click': return `Click "${field || 'element'}"`;
+      case 'rightclick': return `Right-click "${field || 'element'}"`;
+      case 'type': return `Type "${value || 'text'}" in ${field || 'field'}`;
+      case 'navigate': return `Navigate to ${value || step.url || 'a new page'}`;
+      case 'select': return `Select "${value || field}" from ${field && value ? field : 'dropdown'}`;
+      // T-49: a checkbox is recorded as action 'check' with value
+      // 'checked' / 'unchecked'; the value decides the verb.
       case 'check':
-        return `Checked the ${field} checkbox`;
-      case 'uncheck':
-        return `Unchecked the ${field} checkbox`;
-      case 'submit':
-        return `Submitted the ${field} form`;
-      case 'navigate':
-        return val ? `Navigated to ${val}` : 'Navigated to page';
+        if (value === 'unchecked') return field ? `Uncheck "${field}"` : 'Uncheck the box';
+        return field ? `Check "${field}"` : 'Check the box';
+      case 'uncheck': return field ? `Uncheck "${field}"` : 'Uncheck the box';
+      // T-49: a radio's field name is its label; its value is an internal code.
+      case 'select_radio': return `Select "${field || value || 'option'}"`;
+      case 'submit': return 'Submit the form';
+      case 'keypress':
+        if (field === 'Page') return `Press ${value || 'Escape'}`;
+        return `Press ${value || 'Enter'} in ${field || 'field'}`;
+      case 'drag': return `Drag "${field || 'item'}" to "${value || 'drop area'}"`;
       case 'screenshot':
-        if (isManual) return 'Manual screenshot taken';
-        return screenshotTrigger === 'navigation' ? 'Navigation screenshot captured' : 'Auto screenshot captured';
-      default:
-        return field ? `${action} on ${field}` : action;
+        if (step.isManual) return 'Manual screenshot';
+        return step.screenshotTrigger === 'navigation' ? 'Navigation screenshot' : 'Automatic screenshot';
+      case 'apicall': return `API ${value} ${step.url || ''}`.trim();
+      default: return `${step.action || 'Step'} ${field} ${value ? `"${value}"` : ''}`.replace(/\s+/g, ' ').trim();
     }
   }
 };

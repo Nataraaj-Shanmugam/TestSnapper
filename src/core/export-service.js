@@ -34,7 +34,41 @@
 
 import { ImageProcessor } from './image-processor.js';
 import { Logger } from './logger.js';
-import { sanitizeUrl } from './privacy-utils.js';
+import { sanitizeUrl, sanitizeSessionEnv } from './privacy-utils.js';
+import { Utils } from './utils.js';
+
+/**
+ * T-36: cancellation is identified by `name === 'ExportCancelled'`. Callers
+ * used to match /cancel/i against the message, and four different message
+ * strings were thrown — rewording one would have turned a cancel into an
+ * "Export failed" error.
+ * @returns {Error}
+ */
+/** E-2: optional session fields shown in every report header, in this order. */
+/** T-54: the Windows-1252 characters outside Latin-1 that jsPDF's standard fonts can draw. */
+const WIN_ANSI_EXTRA = new Set([0x20AC, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030,
+  0x0160, 0x2039, 0x0152, 0x017D, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC,
+  0x2122, 0x0161, 0x203A, 0x0153, 0x017E, 0x0178]);
+
+/** T-54: ASCII stand-ins for common symbols the PDF fonts lack. */
+const PDF_STAND_INS = {
+  '\u2192': '->', '\u2190': '<-', '\u2194': '<->', '\u21D2': '=>', '\u2212': '-', '\u2010': '-',
+  '\u2011': '-', '\u2012': '-', '\u2015': '-', '\u2713': 'v', '\u2714': 'v', '\u2715': 'x', '\u2717': 'x',
+  '\u2009': ' ', '\u200A': ' ', '\u202F': ' ', '\u2007': ' '
+};
+
+export const REPORT_FIELDS = [
+  ['Test Case ID', 'testCaseId'],
+  ['Build', 'buildVersion'],
+  ['Environment', 'testEnvironment'],
+  ['Ticket', 'ticketRef']
+];
+
+export function exportCancelledError() {
+  const error = new Error('Export cancelled');
+  error.name = 'ExportCancelled';
+  return error;
+}
 
 export class ExportService {
   constructor(storage) {
@@ -91,6 +125,71 @@ export class ExportService {
   }
 
   /**
+   * The step's sentence, as the review page shows it ("Click "Sign in"",
+   * "Navigate to https://…"), with the navigation URL sanitised (SEC-003).
+   * Used by the document formats; CSV and JSON keep their columns.
+   */
+  _stepSentence(step) {
+    if (step.action === 'navigate' && !step.description) {
+      return Utils.describeStep({ ...step, value: this._sanitizeUrl(step.value || step.url) });
+    }
+    return Utils.describeStep(step);
+  }
+
+  /**
+   * T-54: make text drawable with jsPDF's built-in Helvetica, which only has
+   * the WinAnsi (Windows-1252) character set. Arrows and a few common symbols
+   * get ASCII stand-ins; any other unsupported run (emoji, Arabic, CJK)
+   * becomes one "?", and `state.lostChars` is set so the PDF can say so.
+   * Without this, jsPDF wrote the whole line as 2-byte text: letter-spaced
+   * gibberish ("6 . G E T  h t t p ...").
+   * @param {*} text
+   * @param {{lostChars: boolean}} [state]
+   * @returns {string}
+   */
+  _pdfSafe(text, state) {
+    let out = '';
+    let lastWasLost = false;
+    for (const ch of String(text ?? '').normalize('NFC')) {
+      const cp = ch.codePointAt(0);
+      let mapped = null;
+      if (PDF_STAND_INS[ch] !== undefined) mapped = PDF_STAND_INS[ch];
+      else if (cp === 9 || cp === 10 || (cp >= 0x20 && cp <= 0x7E) || (cp >= 0xA0 && cp <= 0xFF) || WIN_ANSI_EXTRA.has(cp)) mapped = ch;
+      if (mapped !== null) { out += mapped; lastWasLost = false; continue; }
+      // Joiners and variation selectors belong to the character before them.
+      if (cp === 0x200D || (cp >= 0xFE00 && cp <= 0xFE0F)) continue;
+      if (!lastWasLost) out += '?';
+      lastWasLost = true;
+      if (state) state.lostChars = true;
+    }
+    return out;
+  }
+
+  /**
+   * T-48: the page a step happened on, only when a reader needs it.
+   * Every step carries its page URL, and the documents used to print it under
+   * each one — a click repeated the long URL its navigation had just shown.
+   * Now a step gets a "Page" line only when it happened somewhere the
+   * document hasn't shown yet (the first page, or a change no navigation step
+   * recorded). Navigation steps name their URL in the sentence; API calls
+   * carry the request URL, not the page, so they are skipped.
+   * @param {Object} step
+   * @param {{page: string|null}} state - per-export tracker, start with { page: null }
+   * @returns {string|null} sanitised URL to print, or null
+   */
+  _pageChange(step, state) {
+    if (step.action === 'navigate') {
+      state.page = this._sanitizeUrl(step.value || step.url) || state.page;
+      return null;
+    }
+    if (step.action === 'apicall' || step.action === 'screenshot' || !step.url) return null;
+    const url = this._sanitizeUrl(step.url);
+    if (!url || url === state.page) return null;
+    state.page = url;
+    return url;
+  }
+
+  /**
    * Main export orchestrator
    */
   async exportSession(sessionId, format, progressCallback, options = {}) {
@@ -109,7 +208,7 @@ export class ExportService {
     // cancelExport() called before exportSession() is actually honoured).
     if (this._isCancelled(sessionId)) {
       this._clearCancellation(sessionId);
-      throw new Error('Export cancelled');
+      throw exportCancelledError();
     }
 
     notify({ percent: 5, status: 'Loading session...' });
@@ -144,12 +243,12 @@ export class ExportService {
     });
 
     const exportData = {
-      session: this._formatSessionData(session, steps.length),
+      session: { ...this._formatSessionData(session, steps.length), results: this._resultCounts(steps) },
       steps: steps
     };
 
     try {
-      switch (format.toLowerCase()) {
+      const result = await (async () => { switch (format.toLowerCase()) {
         case 'json':
           notify({ percent: 90, status: 'Preparing JSON export...' });
           return this._exportJSON(exportData, sessionId);
@@ -162,7 +261,7 @@ export class ExportService {
           return await this._exportDOCX(exportData, sessionId, notify);
 
         case 'pdf':
-          notify({ percent: 90, status: 'Preparing PDF export...' });
+          notify({ percent: 30, status: 'Building PDF...' });
           return await this._exportPDF(exportData, sessionId, notify);
 
         case 'markdown':
@@ -171,7 +270,15 @@ export class ExportService {
 
         default:
           throw new Error(`Unsupported format: ${format}`);
+      } })();
+
+      // A Cancel that arrives after a builder's last checkpoint (while the
+      // final file is being assembled) used to let the download go ahead
+      // while the page said "Export cancelled.". Honour it here too.
+      if (this._isCancelled(sessionId)) {
+        throw exportCancelledError();
       }
+      return result;
     } finally {
       this._clearCancellation(sessionId);
       this._imgOptsMap.delete(sessionId);
@@ -250,6 +357,58 @@ export class ExportService {
     return opts;
   }
 
+  /**
+   * E-2: rows for the report header shared by every document format —
+   * author and times, then the optional test-evidence fields the review page
+   * collects, then the pass/fail summary (E-1) when any step has a verdict.
+   * @param {Object} session - formatted session (see _formatSessionData)
+   * @param {Array} steps
+   * @returns {Array<[string, string]>}
+   */
+  _reportHeaderRows(session, steps = []) {
+    const rows = [
+      ['Author', session.author || 'N/A'],
+      ['Start Time', this._formatExportTime(session.startTime)],
+      ['End Time', this._formatExportTime(session.endTime)]
+    ];
+    for (const [label, key] of REPORT_FIELDS) {
+      if (session[key]) rows.push([label, session[key]]);
+    }
+    const summary = this._resultSummary(steps);
+    if (summary) rows.push(['Result', summary]);
+    return rows;
+  }
+
+  /**
+   * E-1: verdict counts over the steps that can have one (not screenshots).
+   * @returns {{passed: number, failed: number, notChecked: number}}
+   */
+  _resultCounts(steps = []) {
+    const counts = { passed: 0, failed: 0, notChecked: 0 };
+    for (const step of steps) {
+      if (step.action === 'screenshot') continue;
+      if (step.verdict === 'pass') counts.passed++;
+      else if (step.verdict === 'fail') counts.failed++;
+      else counts.notChecked++;
+    }
+    return counts;
+  }
+
+  /** E-1: "FAILED — 3 passed, 1 failed, 2 not checked", or '' when nothing was checked. */
+  _resultSummary(steps = []) {
+    const { passed, failed, notChecked } = this._resultCounts(steps);
+    if (!passed && !failed) return '';
+    const overall = failed ? 'FAILED' : (notChecked ? 'IN PROGRESS' : 'PASSED');
+    return `${overall} — ${passed} passed, ${failed} failed, ${notChecked} not checked`;
+  }
+
+  /** E-1: "PASS", "FAIL — actual result: …", or '' for a step without a verdict. */
+  _verdictText(step) {
+    if (step.verdict === 'pass') return 'PASS';
+    if (step.verdict === 'fail') return step.actualResult ? `FAIL — actual result: ${step.actualResult}` : 'FAIL';
+    return '';
+  }
+
   _formatSessionData(session, stepCount) {
     return {
       id: session.sessionId,
@@ -261,7 +420,12 @@ export class ExportService {
       author: session.author || '',
       startTime: session.startTime || session.createdAt,
       endTime: session.endTime || '',
-      environment: session.env,
+      environment: sanitizeSessionEnv(session).env, // T-02: also covers sessions stored before the fix
+      // E-2: test-evidence fields from the review page's session panel.
+      testCaseId: session.testCaseId || '',
+      buildVersion: session.buildVersion || '',
+      testEnvironment: session.testEnvironment || '',
+      ticketRef: session.ticketRef || '',
       stepCount
     };
   }
@@ -401,14 +565,10 @@ export class ExportService {
 
     // Metadata preamble (Author / Start Time / End Time), then a blank line,
     // then the step table. Every value is run through _csvSafeCell (CWE-1236).
-    const metaRows = [
-      ['Author', session.author || 'N/A'],
-      ['Start Time', this._formatExportTime(session.startTime)],
-      ['End Time', this._formatExportTime(session.endTime)]
-    ];
+    const metaRows = [['Session', session.name || 'Untitled Session'], ...this._reportHeaderRows(session, steps)]; // E-2
 
     // Unified export: no locator column (matches the Word doc).
-    const headers = ['Step', 'Action', 'Field Name', 'Value', 'URL'];
+    const headers = ['Step', 'Action', 'Field Name', 'Value', 'URL', 'Result', 'Actual Result'];
     const rows = steps
       .filter(s => s.action !== 'screenshot')
       .map((step, index) => {
@@ -422,15 +582,22 @@ export class ExportService {
           // Q-9: was index + 1 AFTER screenshot rows were filtered out, so CSV
           // numbering drifted from Word/PDF. Gaps now mark omitted steps.
           step.sequence || index + 1,
-          step.action,
+          // The readable action (radio and untick were internal codes).
+          step.action === 'select_radio' ? 'select'
+            : (step.action === 'check' && step.value === 'unchecked') ? 'uncheck' : step.action,
           step.fieldName || 'N/A',
           safeValue,
-          safeUrl
+          safeUrl,
+          // E-1
+          step.verdict === 'pass' ? 'PASS' : step.verdict === 'fail' ? 'FAIL' : '',
+          step.verdict === 'fail' ? (step.actualResult || '') : ''
         ];
       });
 
     const toLine = (row) => row.map(cell => `"${this._csvSafeCell(cell).replace(/"/g, '""')}"`).join(',');
-    const content = [...metaRows.map(toLine), '', headers, ...rows].map(row => Array.isArray(row) ? toLine(row) : row).join('\n');
+    // T-56: a UTF-8 byte-order mark, so Excel on Windows reads the file as
+    // UTF-8 rather than the ANSI code page ("—", "Ü" and emoji were mojibake).
+    const content = '﻿' + [...metaRows.map(toLine), '', headers, ...rows].map(row => Array.isArray(row) ? toLine(row) : row).join('\n');
 
     // Unified filename: same session-name convention as DOCX/PDF/JSON (was
     // previously the outlier using testsnapper_<id>_<timestamp>).
@@ -485,24 +652,27 @@ export class ExportService {
     const lines = [
       `# ${this._mdText(sessionName)}`,
       '',
-      `**Author:** ${this._mdText(session.author || 'N/A')}  `,
-      `**Start Time:** ${this._mdText(this._formatExportTime(session.startTime))}  `,
-      `**End Time:** ${this._mdText(this._formatExportTime(session.endTime))}  `,
+      ...this._reportHeaderRows(session, steps).map(([label, value]) => `**${label}:** ${this._mdText(value)}  `), // E-2
       `**Steps:** ${steps.length}`,
       '',
       '---',
       ''
     ];
 
+    const pages = { page: null }; // T-48
     steps.forEach((step, i) => {
-      const safeUrl = this._sanitizeUrl(step.url);
       // Q-9: numbered by sequence, like every other format and the review page.
-      lines.push(`### Step ${step.sequence || i + 1}: ${this._mdText(step.action)}`);
-      if (step.fieldName) lines.push(`- **Field:** ${this._mdText(step.fieldName)}`);
-      if (step.value)     lines.push(`- **Value:** ${this._mdCode(step.value)}`);
-      // Unified export: no locator line (matches the Word doc).
+      // T-48: the step's sentence, as on the review page, instead of a bare
+      // action name plus Field / Value / URL lines.
+      const sentence = step.action === 'navigate' && !step.description
+        ? `Navigate to ${this._mdCode(this._sanitizeUrl(step.value || step.url))}` // a URL stays verbatim, in code
+        : this._mdText(this._stepSentence(step));
+      lines.push(`### ${step.sequence || i + 1}. ${sentence}`);
       // URLs go in a code span so page-controlled text cannot form a link.
-      if (safeUrl)        lines.push(`- **URL:** ${this._mdCode(safeUrl)}`);
+      const verdict = this._verdictText(step); // E-1
+      if (verdict)        lines.push(`- **Result:** ${this._mdText(verdict)}`);
+      const page = this._pageChange(step, pages);
+      if (page)           lines.push(`- **Page:** ${this._mdCode(page)}`);
       lines.push('');
     });
 
@@ -560,7 +730,7 @@ export class ExportService {
       try {
         return await this._buildDocxBlob(exportData, sessionId, notify);
       } catch (err) {
-        if (err && /cancelled/i.test(err.message || '')) throw err;
+        if (err?.name === 'ExportCancelled') throw err; // T-36: a cancel must not fall back to .doc
         Logger.warn('[ExportService] docx-library build failed, falling back to HTML .doc:', err);
       }
     }
@@ -612,43 +782,47 @@ export class ExportService {
     }
     screenshotAssets.length = 0;
 
-    const automatedScreenshots = [];
-    const regularSteps = [];
-    steps.forEach(step => {
-      if (step.action === 'screenshot' && !step.isManual) automatedScreenshots.push(step);
-      else regularSteps.push(step);
-    });
+    // Q-9: automatic screenshots used to be moved into an "Automated
+    // Screenshots" appendix, away from the steps they show. Every step,
+    // screenshots included, now stays in recorded order (as in the PDF).
+    const regularSteps = steps;
 
     const children = [];
     children.push(new Paragraph({ text: `${session.name || 'Untitled Session'} - Test Document`, heading: HeadingLevel.HEADING_1 }));
-    children.push(new Paragraph({ children: [new TextRun({ text: 'Author: ', bold: true }), new TextRun(session.author || 'N/A')] }));
-    children.push(new Paragraph({ children: [new TextRun({ text: 'Start Time: ', bold: true }), new TextRun(this._formatExportTime(session.startTime))] }));
-    children.push(new Paragraph({ children: [new TextRun({ text: 'End Time: ', bold: true }), new TextRun(this._formatExportTime(session.endTime))] }));
+    for (const [label, value] of this._reportHeaderRows(session, steps)) { // E-2
+      children.push(new Paragraph({ children: [new TextRun({ text: `${label}: `, bold: true }), new TextRun(String(value))] }));
+    }
     children.push(new Paragraph({ children: [new TextRun({ text: 'Total Steps: ', bold: true }), new TextRun(String(session.stepCount))] }));
     children.push(new Paragraph({ text: 'Test Execution Steps', heading: HeadingLevel.HEADING_2 }));
 
     const total = regularSteps.length;
+    const pages = { page: null }; // T-48
     let stepNumber = 0;
     for (const step of regularSteps) {
-      if (this._isCancelled(session.id)) { this._clearCancellation(session.id); throw new Error('Export cancelled by user'); }
+      if (this._isCancelled(session.id)) { this._clearCancellation(session.id); throw exportCancelledError(); }
       stepNumber++;
       // Q-9: print the number the user sees on the review page. Each format
       // used to run its own counter over a differently-filtered list, so
       // "Step 7" named a different step in Word, PDF, CSV and Markdown.
       const shownNumber = step.sequence || stepNumber;
 
-      let text;
-      if (step.action === 'screenshot') {
-        text = `${shownNumber}. Manual screenshot`;
-      } else if (step.description) {
-        text = `${shownNumber}. ${step.description}`;
-      } else {
-        text = `${shownNumber}. ${step.action.toUpperCase()}`;
-        if (step.fieldName && step.fieldName !== 'N/A') text += ` on "${step.fieldName}"`;
-        if (step.value && step.action !== 'navigate') text += ` with value "${step.value}"`;
-        if (step.action === 'navigate') text += ` to ${this._sanitizeUrl(step.value || step.url)}`;
+      let text = `${shownNumber}. ${this._stepSentence(step)}`; // T-48
+      if (step.action === 'screenshot' && !step.isManual && step.timestamp) {
+        text += ` (${new Date(step.timestamp).toLocaleTimeString()})`;
       }
-      children.push(new Paragraph({ children: [new TextRun(text)], spacing: { before: 120 } }));
+      // T-54: a step's lines stay on the same page as its image.
+      const keepNext = assetIndex.has(step.id);
+      children.push(new Paragraph({ children: [new TextRun(text)], spacing: { before: 120 }, keepNext }));
+      if (step.verdict === 'pass' || step.verdict === 'fail') { // E-1
+        const failed = step.verdict === 'fail';
+        const runs = [new TextRun({ text: failed ? 'FAIL' : 'PASS', bold: true, color: failed ? 'B91C1C' : '15803D' })];
+        if (failed && step.actualResult) runs.push(new TextRun(` — actual result: ${step.actualResult}`));
+        children.push(new Paragraph({ children: runs, indent: { left: 360 }, keepNext }));
+      }
+      const page = this._pageChange(step, pages);
+      if (page) {
+        children.push(new Paragraph({ children: [new TextRun({ text: `Page: ${page}`, size: 16, color: '6B7280' })], indent: { left: 360 }, keepNext }));
+      }
 
       const imgPara = await this._docxImageParagraph(assetIndex.get(step.id), this._imgOptsMap.get(sessionId));
       if (imgPara) children.push(imgPara);
@@ -656,18 +830,6 @@ export class ExportService {
 
       if (stepNumber % 10 === 0) {
         notify({ percent: 30 + Math.floor((stepNumber / Math.max(total, 1)) * 55), status: `Processing step ${stepNumber}/${total}...` });
-      }
-    }
-
-    if (automatedScreenshots.length > 0) {
-      children.push(new Paragraph({ text: 'Automated Screenshots', heading: HeadingLevel.HEADING_2 }));
-      for (let i = 0; i < automatedScreenshots.length; i++) {
-        if (this._isCancelled(session.id)) { this._clearCancellation(session.id); throw new Error('Export cancelled by user'); }
-        const shot = automatedScreenshots[i];
-        children.push(new Paragraph({ children: [new TextRun({ text: `Auto Screenshot ${i + 1}`, bold: true }), new TextRun(` - ${new Date(shot.timestamp).toLocaleTimeString()}`)] }));
-        const imgPara = await this._docxImageParagraph(assetIndex.get(shot.id), this._imgOptsMap.get(sessionId));
-        if (imgPara) children.push(imgPara);
-        assetIndex.delete(shot.id);
       }
     }
 
@@ -773,9 +935,7 @@ export class ExportService {
   <h1>${this._escapeHtml(session.name)} - Test Document</h1>
 
   <div class='info'>
-    <p><b>Author:</b> ${this._escapeHtml(session.author || 'N/A')}</p>
-    <p><b>Start Time:</b> ${this._formatExportTime(session.startTime)}</p>
-    <p><b>End Time:</b> ${this._formatExportTime(session.endTime)}</p>
+    ${this._reportHeaderRows(session, steps).map(([label, value]) => `<p><b>${this._escapeHtml(label)}:</b> ${this._escapeHtml(value)}</p>`).join('\n    ')}
     <p><b>Total Steps:</b> ${session.stepCount}</p>
   </div>
 
@@ -817,6 +977,7 @@ export class ExportService {
 
     const CHUNK_SIZE = 50;
     const totalSteps = regularSteps.length;
+    const pages = { page: null }; // T-48
     let processedCount = 0;
 
     for (let chunkStart = 0; chunkStart < totalSteps; chunkStart += CHUNK_SIZE) {
@@ -826,7 +987,7 @@ export class ExportService {
       for (const step of chunk) {
         if (this._isCancelled(session.id)) {
           this._clearCancellation(session.id);
-          throw new Error('Export cancelled by user');
+          throw exportCancelledError();
         }
 
         let oneliner;
@@ -857,27 +1018,12 @@ export class ExportService {
 
           html += `</li>`;
         } else {
-          if (step.description) {
-            oneliner = this._escapeHtml(step.description);
-          } else {
-            oneliner = `${step.action.toUpperCase()}`;
+          oneliner = this._escapeHtml(this._stepSentence(step)); // T-48
+          const page = this._pageChange(step, pages);
+          const pageLine = page ? `<br><small style="color:#6B7280">Page: ${this._escapeHtml(page)}</small>` : '';
 
-            if (step.fieldName && step.fieldName !== 'N/A') {
-              oneliner += ` on "${this._escapeHtml(step.fieldName)}"`;
-            }
-
-            if (step.value && step.action !== 'navigate') {
-              oneliner += ` with value "${this._escapeHtml(step.value)}"`;
-            }
-
-            if (step.action === 'navigate') {
-              // SEC-003: sanitize navigate URL
-              const safeVal = this._sanitizeUrl(step.value || step.url);
-              oneliner += ` to ${this._escapeHtml(safeVal)}`;
-            }
-          }
-
-          html += `<li>${oneliner}</li>`;
+          const verdict = this._verdictText(step); // E-1
+          html += `<li>${oneliner}${verdict ? ` <b>[${this._escapeHtml(verdict)}]</b>` : ''}${pageLine}</li>`;
         }
 
         processedCount++;
@@ -908,7 +1054,7 @@ export class ExportService {
       for (let i = 0; i < automatedScreenshots.length; i++) {
         if (this._isCancelled(session.id)) {
           this._clearCancellation(session.id);
-          throw new Error('Export cancelled by user');
+          throw exportCancelledError();
         }
 
         const screenshot = automatedScreenshots[i];
@@ -978,7 +1124,7 @@ export class ExportService {
    *
    * SEC-003: sanitizes step URLs.
    */
-  async _exportPDF(exportData, sessionId) {
+  async _exportPDF(exportData, sessionId, progressCallback) {
     const { session, steps } = exportData;
 
     // Load local jsPDF, NOT CDN
@@ -1008,21 +1154,53 @@ export class ExportService {
     const contentWidth = pageWidth - (2 * margin);
     let yPosition = margin;
 
+    // T-54: the built-in Helvetica only has WinAnsi glyphs; anything else
+    // (emoji, Arabic, "→") made jsPDF write the whole line as garbled 2-byte
+    // text. Every string goes through _pdfSafe, and the PDF says so at the end.
+    const pdfState = { lostChars: false };
+    const safe = (text) => this._pdfSafe(text, pdfState);
+
+    // T-54: the title and header rows wrap instead of running off the page.
     doc.setFontSize(24);
     doc.setFont('helvetica', 'bold');
-    doc.text(session.name || 'Test Documentation', pageWidth / 2, yPosition, { align: 'center' });
-    yPosition += 15;
+    for (const line of doc.splitTextToSize(safe(session.name || 'Test Documentation'), contentWidth)) {
+      doc.text(line, pageWidth / 2, yPosition, { align: 'center' });
+      yPosition += 10;
+    }
+    yPosition += 5;
 
     doc.setFontSize(10);
     doc.setFont('helvetica', 'normal');
-    doc.text(`Author: ${session.author || 'N/A'}`, margin, yPosition);
-    yPosition += 6;
-    doc.text(`Start Time: ${this._formatExportTime(session.startTime)}`, margin, yPosition);
-    yPosition += 6;
-    doc.text(`End Time: ${this._formatExportTime(session.endTime)}`, margin, yPosition);
-    yPosition += 6;
-    doc.text(`Total Steps: ${session.stepCount}`, margin, yPosition);
-    yPosition += 15;
+    for (const [label, value] of [...this._reportHeaderRows(session, steps), ['Total Steps', session.stepCount]]) { // E-2
+      for (const line of doc.splitTextToSize(safe(`${label}: ${value}`), contentWidth)) {
+        if (yPosition > pageHeight - margin) { doc.addPage(); yPosition = margin; }
+        doc.text(line, margin, yPosition);
+        yPosition += 5;
+      }
+      yPosition += 1;
+    }
+    yPosition += 4;
+
+    // T-54: say up front when some text can't be shown (it used to be a
+    // last line that could land alone on an extra page).
+    const probe = { lostChars: pdfState.lostChars };
+    for (const step of steps) {
+      this._pdfSafe(this._stepSentence(step), probe);
+      this._pdfSafe(this._verdictText(step), probe);
+    }
+    if (probe.lostChars) {
+      doc.setFontSize(8);
+      doc.setFont('helvetica', 'italic');
+      doc.setTextColor(100, 100, 100);
+      const note = 'Some characters (emoji or non-Latin scripts) can\'t be shown in a PDF and appear as "?". ' +
+        'The Word, Markdown and JSON exports contain the exact text.';
+      doc.splitTextToSize(note, contentWidth).forEach(line => {
+        doc.text(line, margin, yPosition);
+        yPosition += 4;
+      });
+      doc.setTextColor(0, 0, 0);
+    }
+    yPosition += 5;
 
     doc.setFontSize(16);
     doc.setFont('helvetica', 'bold');
@@ -1039,55 +1217,43 @@ export class ExportService {
     }
     screenshotAssets.length = 0;
 
+    // T-09: the dispatcher passed a progress callback this method never
+    // accepted, and the loop never checked for cancellation — the PDF export
+    // sat on one percentage and ignored Cancel until the file was finished.
+    const notify = typeof progressCallback === 'function' ? progressCallback : () => {};
+    const pages = { page: null }; // T-48
     let stepNumber = 0;
     for (const step of steps) {
+      if (this._isCancelled(session.id)) {
+        this._clearCancellation(session.id);
+        throw exportCancelledError();
+      }
       const isScreenshot = step.action === 'screenshot';
       stepNumber++;
-
-      if (yPosition > pageHeight - 30) {
-        doc.addPage();
-        yPosition = margin;
-      }
-
-      doc.setFontSize(11);
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(0, 0, 0);
-
-      const description = step.description ||
-        (isScreenshot
-          ? (step.isManual ? 'Manual screenshot' : 'Automated screenshot')
-          : `${step.action.toUpperCase()} ${step.fieldName || ''}`);
-
-      // Q-9: same number as the review page and every other format.
-      const lines = doc.splitTextToSize(`${step.sequence || stepNumber}. ${description}`, contentWidth);
-      lines.forEach(line => {
-        doc.text(line, margin, yPosition);
-        yPosition += 5;
+      notify({
+        percent: 30 + Math.round((stepNumber / steps.length) * 60),
+        status: `Building PDF — step ${stepNumber} of ${steps.length}`
       });
 
-      // Metadata (selector / URL) for action steps only
-      if (!isScreenshot) {
-        doc.setFontSize(8);
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(100, 100, 100);
+      // T-54: work out the step's text and its screenshot first, so a step
+      // line and its image always land on the same page. The image used to
+      // move to the next page alone, leaving "7. Manual screenshot" behind.
+      doc.setFontSize(11);
+      doc.setFont('helvetica', 'bold');
+      // Q-9: same number as the review page and every other format.
+      const lines = doc.splitTextToSize(safe(`${step.sequence || stepNumber}. ${this._stepSentence(step)}`), contentWidth);
+      const verdict = this._verdictText(step); // E-1
+      doc.setFontSize(9);
+      const verdictLines = verdict ? doc.splitTextToSize(safe(verdict), contentWidth - 5) : [];
+      // T-48: a Page line only where the page changed without a navigation step.
+      const page = isScreenshot ? null : this._pageChange(step, pages);
+      doc.setFontSize(8);
+      doc.setFont('helvetica', 'normal');
+      const pageLines = page ? doc.splitTextToSize(safe(`Page: ${page}`), contentWidth - 5) : [];
+      const textHeight = lines.length * 5 + verdictLines.length * 4.5 + pageLines.length * 4 + (isScreenshot ? 0 : 4);
 
-        // Unified export: no locator line (matches the Word doc).
-
-        // Sanitize URL shown in PDF
-        if (step.url) {
-          const safeUrl = this._sanitizeUrl(step.url);
-          const urlLines = doc.splitTextToSize(`URL: ${safeUrl}`, contentWidth - 5);
-          urlLines.forEach(line => {
-            doc.text(line, margin + 5, yPosition);
-            yPosition += 4;
-          });
-        }
-
-        doc.setTextColor(0, 0, 0);
-        yPosition += 4;
-      }
-
-      // EXP-IMG-001: embed this step's screenshot, if any
+      // EXP-IMG-001: this step's screenshot, if any, processed before layout.
+      let image = null;
       const asset = assetIndex.get(step.id);
       if (asset) {
         const rawUrl = await this._resolveAssetUrl(asset);
@@ -1097,27 +1263,65 @@ export class ExportService {
             maxWidth: 1920, maxHeight: 1080,
             ...(this._imgOptsMap.get(sessionId) || { format: 'auto', quality: 0.92 })
           });
-          // jsPDF needs 'PNG' or 'JPEG'; derive from the actual mime type
-          const fmt = /^data:image\/png/i.test(result.dataUrl) ? 'PNG' : 'JPEG';
           const ratio = result.actualHeight / result.actualWidth;
-          let imgW = contentWidth;
-          let imgH = imgW * ratio;
-          const maxImgH = pageHeight - (2 * margin);
-          if (imgH > maxImgH) { imgH = maxImgH; imgW = imgH / ratio; }
-          // Page-fit: don't split the image across a page boundary
-          if (yPosition + imgH > pageHeight - margin) {
-            doc.addPage();
-            yPosition = margin;
-          }
-          try {
-            doc.addImage(result.dataUrl, fmt, margin, yPosition, imgW, imgH, undefined, 'SLOW');
-            yPosition += imgH + 6;
-          } catch (err) {
-            Logger.warn('PDF addImage failed for step', step.id, err);
-          }
-          result.dataUrl = null;
+          let w = contentWidth;
+          let h = w * ratio;
+          // Leave room for the step line above it on a fresh page.
+          const maxImgH = pageHeight - (2 * margin) - textHeight;
+          if (h > maxImgH) { h = maxImgH; w = h / ratio; }
+          // jsPDF needs 'PNG' or 'JPEG'; derive from the actual mime type
+          image = { result, fmt: /^data:image\/png/i.test(result.dataUrl) ? 'PNG' : 'JPEG', w, h };
         }
         assetIndex.delete(step.id);
+      }
+
+      const blockHeight = textHeight + (image ? image.h + 6 : 0);
+      if (yPosition > margin && yPosition + blockHeight > pageHeight - margin) {
+        doc.addPage();
+        yPosition = margin;
+      }
+
+      doc.setFontSize(11);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(0, 0, 0);
+      lines.forEach(line => {
+        doc.text(line, margin, yPosition);
+        yPosition += 5;
+      });
+
+      if (verdictLines.length) {
+        doc.setFontSize(9);
+        doc.setFont('helvetica', 'bold');
+        if (step.verdict === 'fail') doc.setTextColor(185, 28, 28); else doc.setTextColor(21, 128, 61);
+        verdictLines.forEach(line => {
+          doc.text(line, margin + 5, yPosition);
+          yPosition += 4.5;
+        });
+        doc.setTextColor(0, 0, 0);
+      }
+
+      if (!isScreenshot) {
+        if (pageLines.length) {
+          doc.setFontSize(8);
+          doc.setFont('helvetica', 'normal');
+          doc.setTextColor(100, 100, 100);
+          pageLines.forEach(line => {
+            doc.text(line, margin + 5, yPosition);
+            yPosition += 4;
+          });
+          doc.setTextColor(0, 0, 0);
+        }
+        yPosition += 4;
+      }
+
+      if (image) {
+        try {
+          doc.addImage(image.result.dataUrl, image.fmt, margin, yPosition, image.w, image.h, undefined, 'SLOW');
+          yPosition += image.h + 6;
+        } catch (err) {
+          Logger.warn('PDF addImage failed for step', step.id, err);
+        }
+        image.result.dataUrl = null;
       }
     }
 

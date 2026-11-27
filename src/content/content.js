@@ -47,6 +47,13 @@ var promptReleases;
 var settlingPrompts;
 var lastNavigationUrl;
 var sessionSettings;
+// T-50/T-51: per field, the raw text last recorded (or typed while paused), so
+// a later 'change' event with the same text records nothing.
+var recordedValues;
+// T-50: the form an Enter keypress or a submit-button click just submitted;
+// the click Chrome synthesises and the submit event belong to that step.
+var enterSubmit;
+var submitTrigger;
 
 if (!window.__testSnapperInitialized) {
   window.__testSnapperInitialized = true;
@@ -77,6 +84,9 @@ if (!window.__testSnapperInitialized) {
   settlingPrompts = false;
   lastNavigationUrl = '';
   sessionSettings = {};
+  recordedValues = new WeakMap();
+  enterSubmit = null;
+  submitTrigger = null;
 }
 
 // Initialize modules
@@ -458,7 +468,9 @@ function showManualEntryModalInternal(element, action, stepData, modalId) {
     var modalBorder = isLight ? '#dee2e6' : TS_SLATE_700;
     var modalShadow = isLight ? '0 10px 25px -5px rgba(0,0,0,0.1)' : '0 10px 25px -5px rgba(0,0,0,0.5)';
     var textPrimary = isLight ? '#212529' : '#ececef';
-    var textMuted = isLight ? '#868e96' : '#71717a';
+    // T-21: was #868e96 (3.3:1 on white) / #71717a (3.0:1 on slate-900) for
+    // the explanation text and the Skip button; both now clear 4.5:1.
+    var textMuted = isLight ? '#5f666d' : '#a1a1aa';
     var borderColor = isLight ? '#dee2e6' : TS_SLATE_700;
     var inputBg = isLight ? '#ffffff' : TS_SLATE_900;
     var cancelHoverBg = isLight ? '#e9ecef' : TS_SLATE_700;
@@ -491,8 +503,9 @@ function showManualEntryModalInternal(element, action, stepData, modalId) {
       '.ts-btn { padding: 8px 16px; border-radius: 6px; font-size: 13px; font-weight: 500; cursor: pointer; transition: background 0.15s ease; }',
       '.ts-btn-cancel { border: 1px solid ' + borderColor + '; background: transparent; color: ' + textMuted + '; }',
       '.ts-btn-cancel:hover { background: ' + cancelHoverBg + '; }',
-      '.ts-btn-confirm { border: none; background: ' + TS_BLUE + '; color: #fff; }',
-      '.ts-btn-confirm:hover { background: ' + TS_BLUE_DARK + '; }'
+      // T-21: white on TS_BLUE was 4.2:1; TS_BLUE_DARK is 5.9:1.
+      '.ts-btn-confirm { border: none; background: ' + TS_BLUE_DARK + '; color: #fff; }',
+      '.ts-btn-confirm:hover { background: #2F5580; }'
     ].join('\n');
 
     var overlayDiv = document.createElement('div');
@@ -549,7 +562,9 @@ function showManualEntryModalInternal(element, action, stepData, modalId) {
     overlayDiv.appendChild(modalDiv);
     shadow.appendChild(style);
     shadow.appendChild(overlayDiv);
-    document.body.appendChild(shadowHost);
+    // T-23: <html>, not <body> — a transform/filter on body would re-anchor
+    // position: fixed and shrink the overlay to the body box.
+    document.documentElement.appendChild(shadowHost);
 
     var input = shadow.getElementById(inputId);
     var cancelBtn = shadow.getElementById(cancelId);
@@ -631,6 +646,14 @@ function showManualEntryModalInternal(element, action, stepData, modalId) {
       };
     }
 
+    // T-22: key events leave the shadow root and bubble to the page's own
+    // handlers, so typing a field name on a site with single-key shortcuts
+    // ("/", "j", "k", "?") scrolled or navigated the page being recorded.
+    // Keep keystrokes typed into this dialog inside it.
+    ['keydown', 'keyup', 'keypress'].forEach(function(type) {
+      overlayDiv.addEventListener(type, function(e) { e.stopPropagation(); });
+    });
+
     resetTimeout();
   });
 }
@@ -642,6 +665,19 @@ async function processStepWithManualEntry(element, action, stepData) {
   let fieldName = stepData.fieldName;
 
   if (!fieldName || fieldName === 'Unknown Field' || fieldName.trim() === '') {
+    // T-06: the prompt is a full-viewport overlay appended to THIS frame. In
+    // an embedded iframe (payment widget, CRM pane) that blacked out the
+    // iframe — often off screen — while the top-frame panel kept reading
+    // Recording. Keep the step and let the review page ask for the name.
+    // E-6: the user can also choose not to be interrupted at all, and name
+    // fields afterwards (review page → filter "Needs a name").
+    if (window !== window.top || (sessionSettings && sessionSettings.askFieldNames === false)) {
+      window.Logger?.debug('⏭️ Field name not detected — keeping step as "Unnamed field" to name later');
+      stepData.fieldName = 'Unnamed field';
+      stepData.needsName = true;
+      return stepData;
+    }
+
     window.Logger?.debug('⚠️ Field name not detected, requesting manual entry...');
 
     // Stop must not lose a step whose prompt is still open: flushPendingInputs
@@ -730,8 +766,14 @@ function createHighlight(element) {
     transition: all 0.2s;
   `;
 
-  document.body.appendChild(highlightOverlay);
-  setTimeout(removeHighlight, 1000);
+  document.documentElement.appendChild(highlightOverlay); // T-23
+  // T-38: remove THIS overlay. The timer used to remove whichever overlay was
+  // current, so a second click within a second lost its own highlight early.
+  const overlay = highlightOverlay;
+  setTimeout(function() {
+    overlay.remove();
+    if (highlightOverlay === overlay) highlightOverlay = null;
+  }, 1000);
 }
 
 function removeHighlight() {
@@ -748,9 +790,12 @@ function isDuplicateInteraction(element, action, value = null) {
   // Smarter duplicate detection with action-specific time windows
   let timeWindow = 500; // Default 500ms
 
-  // Stricter window for rapid clicks
-  if (action === 'click' || action === 'submit') {
-    timeWindow = 300; // 300ms for clicks to allow intentional double-clicks
+  // T-52: a click handler firing twice for one click does so within a few
+  // milliseconds; 300ms swallowed deliberate quick clicks and double-clicks.
+  if (action === 'click') {
+    timeWindow = 60;
+  } else if (action === 'submit') {
+    timeWindow = 300;
   }
   // More lenient for typing to handle debouncing
   else if (action === 'type' || action === 'select') {
@@ -761,8 +806,9 @@ function isDuplicateInteraction(element, action, value = null) {
     lastInteraction.action === action &&
     timeSinceLastAction < timeWindow) {
 
-    // Allow if value changed (important for typing)
-    if ((action === 'type' || action === 'select') && value !== lastInteraction.value) {
+    // Allow if value changed (important for typing; T-52: and a checkbox
+    // toggled back within the window)
+    if ((action === 'type' || action === 'select' || action === 'check') && value !== lastInteraction.value) {
       return false;
     }
 
@@ -805,12 +851,42 @@ function resolveInteractiveTarget(node) {
   return node.closest(INTERACTIVE_ANCESTOR_SELECTOR) || node;
 }
 
+/** T-50: a control that submits its form when clicked. */
+function isSubmitControl(element) {
+  if (!element || !element.tagName) return false;
+  var tag = element.tagName.toLowerCase();
+  var type = (element.getAttribute('type') || '').toLowerCase();
+  if (tag === 'button') return type === '' || type === 'submit';
+  return tag === 'input' && (type === 'submit' || type === 'image');
+}
+
+/** T-51: a click on this is likely to take the browser to another page. */
+function mayNavigate(element) {
+  if (!element || typeof element.closest !== 'function') return false;
+  if (element.closest('a[href]')) return true;
+  return isSubmitControl(element) && !!element.form;
+}
+
 async function handleClick(event) {
   if (!isRecording || !selectorEngine || !redactor || isModalOpen) return;
+  // T-25: ignore events a page script dispatched; only real user input is recorded.
+  if (!event.isTrusted) return;
   try {
     const element = resolveInteractiveTarget(event.target);
 
     if (element.id?.startsWith('testsnapper-')) return;
+    // A click on empty page space is not a step (it was named after the page's text).
+    if (element === document.documentElement || element === document.body) return;
+    // A click on a <label> is passed on by the browser to its control, which
+    // is recorded (Check / Select / focus); recording the label too doubled it.
+    if (element.tagName === 'LABEL' && element.control) return;
+
+    // T-50: the click Chrome synthesises on the submit button when Enter
+    // submits a form (detail 0, no pointer) is the Enter step already recorded.
+    if (enterSubmit && event.detail === 0 && isSubmitControl(element) &&
+        element.form === enterSubmit.form && Date.now() - enterSubmit.at < 1000) {
+      return;
+    }
 
     if (isInputElement(element) && element.type !== 'radio' && element.type !== 'checkbox' && element.type !== 'submit' && element.type !== 'button') {
       window.Logger?.debug('Skipping click on input field - will capture as type/change');
@@ -846,8 +922,23 @@ async function handleClick(event) {
       isSensitive: false
     };
 
-    stepData = await processStepWithManualEntry(element, action, stepData);
-    if (!stepData) return;
+    // A click on plain content (no interactive ancestor) with nothing to name
+    // it by is empty space, not a step, and must not open the naming prompt.
+    if (!stepData.fieldName && !event.target.closest?.(INTERACTIVE_ANCESTOR_SELECTOR)) return;
+
+    // T-50: this click submits its form; the submit event that follows is
+    // part of it, not a separate "Submit the form" step.
+    if (isSubmitControl(element) && element.form) submitTrigger = { form: element.form, at: Date.now() };
+
+    // T-51: a click that may navigate (a link, a submit button) can't wait for
+    // the naming prompt: the page unloads and the step was lost. Keep it as
+    // "Unnamed field" for the review page to name.
+    if (mayNavigate(element)) {
+      if (!stepData.fieldName) { stepData.fieldName = 'Unnamed field'; stepData.needsName = true; }
+    } else {
+      stepData = await processStepWithManualEntry(element, action, stepData);
+      if (!stepData) return;
+    }
 
     createHighlight(element);
     updateLastInteraction(element, action, value);
@@ -918,7 +1009,7 @@ function showToastNotification(message, type) {
 
   shadow.appendChild(style);
   shadow.appendChild(toastEl);
-  document.body.appendChild(shadowHost);
+  document.documentElement.appendChild(shadowHost); // T-23
 
   setTimeout(function() {
     toastEl.style.opacity = '0';
@@ -951,7 +1042,11 @@ function showSensitiveScreenshotBlockedFeedback() {
  * Otherwise the 800ms debounce recorded "Press Enter" before the text it
  * submitted, and if Enter navigated away the text was never recorded at all.
  */
-async function commitInput(element) {
+async function commitInput(element, opts) {
+  // T-50: `immediate` (used by Enter) sends the step synchronously, with no
+  // naming prompt and without waiting for the reply, so it goes out before
+  // the page's own Enter handler can navigate away.
+  var immediate = !!(opts && opts.immediate);
   try {
       // P2-11: the entry was only deleted on the success path, so the two
       // early returns below (duplicate input, and a skipped/timed-out
@@ -961,6 +1056,9 @@ async function commitInput(element) {
       // collected. Release it first.
       pendingInputs.delete(element);
       const elementKey = element;
+      const raw = element.value;
+      // T-50: nothing new since this field was last recorded.
+      if (recordedValues.get(element) === raw) return;
 
       // generateSelector is now called here (deferred), not in the outer scope.
       const selector = selectorEngine.generateSelector(element);
@@ -991,11 +1089,17 @@ async function commitInput(element) {
         isSensitive: isSensitive
       };
 
-      stepData = await processStepWithManualEntry(element, 'type', stepData);
-      if (!stepData) return;
+      if (immediate) {
+        if (!stepData.fieldName) { stepData.fieldName = 'Unnamed field'; stepData.needsName = true; }
+      } else {
+        stepData = await processStepWithManualEntry(element, 'type', stepData);
+        if (!stepData) return;
+      }
 
+      recordedValues.set(element, raw);
       updateLastInteraction(element, 'type', value);
-      await sendStepToBackground(stepData);
+      const sent = sendStepToBackground(stepData);
+      if (!immediate) await sent;
       pendingInputs.delete(elementKey);
 
       window.Logger?.info('Input captured:', stepData.fieldName, value);
@@ -1006,7 +1110,19 @@ async function commitInput(element) {
 }
 
 function handleInput(event) {
+  // T-51: text typed while paused is not recorded, now or later: it becomes
+  // the field's baseline, so the change event after Resume doesn't add it.
+  if (isPaused && event.isTrusted && event.target && recordedValues) {
+    if (pendingInputs.has(event.target)) {
+      clearTimeout(pendingInputs.get(event.target));
+      pendingInputs.delete(event.target);
+    }
+    recordedValues.set(event.target, event.target.value);
+    return;
+  }
   if (!isRecording || !selectorEngine || !redactor || isModalOpen) return;
+  // T-25: ignore events a page script dispatched; only real user input is recorded.
+  if (!event.isTrusted) return;
 
   const element = event.target;
   // Use the element object itself as the Map key to avoid calling
@@ -1032,24 +1148,156 @@ var ENTER_IGNORED_TYPES = ['checkbox', 'radio', 'button', 'submit', 'reset',
  * excluded (Enter there is a newline, not an action), as are modified presses
  * and IME composition.
  */
+/**
+ * E-5: Escape usually closes a dialog, menu or popover — an interaction a
+ * reader of the steps needs to see, so it is recorded like Enter.
+ */
+function recordEscape(target) {
+  try {
+    var element = (target && target.nodeType === 1) ? resolveInteractiveTarget(target) : document.body;
+    if (element && element.id && element.id.indexOf('testsnapper-') === 0) return;
+    if (isDuplicateInteraction(element, 'keypress', 'Escape')) return;
+    var onPage = element === document.body || element === document.documentElement;
+    var stepData = {
+      action: 'keypress',
+      selector: onPage ? null : selectorEngine.generateSelector(element),
+      fieldName: onPage ? 'Page' : getEnhancedFieldName(element),
+      targetLabel: onPage ? '' : selectorEngine.getElementText(element),
+      url: window.location.href,
+      value: 'Escape',
+      isSensitive: false
+    };
+    updateLastInteraction(element, 'keypress', 'Escape');
+    sendStepToBackground(stepData);
+  } catch (error) {
+    window.Logger?.error('❌ Error capturing Escape:', error);
+  }
+}
+
+/** E-5: right-click on an element (context menus are common in admin UIs). */
+async function handleContextMenu(event) {
+  if (!isRecording || !selectorEngine || !redactor || isModalOpen) return;
+  if (!event.isTrusted) return;
+  try {
+    var element = resolveInteractiveTarget(event.target);
+    if (element.id && element.id.indexOf('testsnapper-') === 0) return;
+    if (isDuplicateInteraction(element, 'rightclick')) return;
+    var stepData = {
+      action: 'rightclick',
+      selector: selectorEngine.generateSelector(element),
+      fieldName: getEnhancedFieldName(element),
+      targetLabel: selectorEngine.getElementText(element),
+      url: window.location.href,
+      value: null,
+      isSensitive: false
+    };
+    updateLastInteraction(element, 'rightclick', null);
+    sendStepToBackground(stepData);
+  } catch (error) {
+    window.Logger?.error('❌ Error capturing right-click:', error);
+  }
+}
+
+// E-5: drag-and-drop is one step — "Drag X to Y" — recorded on drop.
+var dragSource = null;
+
+/**
+ * What a person would call a dragged item or drop area: its aria-label, else
+ * its own short visible text (a card's title), else the usual field name.
+ * Cards and columns are rarely labelled form controls, so name/id guesses
+ * ("card", "lane-3") are the last resort here.
+ */
+function dragName(el) {
+  if (!el || el.nodeType !== 1) return '';
+  var aria = el.getAttribute('aria-label');
+  if (aria && aria.trim()) return aria.trim();
+  var text = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+  if (text && text.length <= 60) return text;
+  return getEnhancedFieldName(el) || '';
+}
+
+function handleDragStart(event) {
+  if (!isRecording || !event.isTrusted) return;
+  dragSource = event.target && event.target.nodeType === 1 ? resolveInteractiveTarget(event.target) : null;
+}
+
+function handleDrop(event) {
+  if (!isRecording || !selectorEngine || !redactor || isModalOpen) return;
+  if (!event.isTrusted || !dragSource) return;
+  var source = dragSource;
+  dragSource = null;
+  try {
+    var target = resolveInteractiveTarget(event.target);
+    var targetName = dragName(target) || 'drop area';
+    var stepData = {
+      action: 'drag',
+      selector: selectorEngine.generateSelector(source),
+      fieldName: dragName(source),
+      targetLabel: selectorEngine.getElementText(source),
+      url: window.location.href,
+      value: targetName,
+      isSensitive: false
+    };
+    updateLastInteraction(source, 'drag', targetName);
+    sendStepToBackground(stepData);
+  } catch (error) {
+    window.Logger?.error('❌ Error capturing drag and drop:', error);
+  }
+}
+
+/**
+ * E-4: black out every visible field that holds a sensitive value (password,
+ * card, ID — and names/addresses when that option is on) so the screenshot
+ * does not show what the step text masks. Returns the cover elements; the
+ * afterScreenshot handler removes them. Text shown outside form fields is not
+ * detected — the Privacy Audit still asks the user to check screenshots.
+ */
+function coverSensitiveFields() {
+  var masks = [];
+  if (!redactor) return masks;
+  var fields = document.querySelectorAll('input, textarea, select');
+  for (var i = 0; i < fields.length; i++) {
+    var el = fields[i];
+    if (el.type === 'hidden' || el.type === 'checkbox' || el.type === 'radio' || !el.value) continue;
+    if (!redactor.shouldIgnoreField(el)) continue;
+    var r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.right < 0 || r.top > window.innerHeight || r.left > window.innerWidth) continue;
+    var mask = document.createElement('div');
+    mask.setAttribute('aria-hidden', 'true');
+    mask.style.cssText = 'all:initial;position:fixed;z-index:2147483646;box-sizing:border-box;' +
+      'left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px;' +
+      'background:#1f2937;border-radius:4px;display:flex;align-items:center;justify-content:center;' +
+      'color:#e5e7eb;font:600 11px system-ui,sans-serif;pointer-events:none;overflow:hidden;white-space:nowrap;';
+    mask.textContent = r.width > 110 ? 'Hidden by TestSnapper' : '•••';
+    document.documentElement.appendChild(mask);
+    masks.push(mask);
+  }
+  return masks;
+}
+
 async function handleKeydown(event) {
   if (!isRecording || !selectorEngine || !redactor || isModalOpen) return;
+  // T-25: ignore events a page script dispatched; only real user input is recorded.
+  if (!event.isTrusted) return;
+  if (event.key === 'Escape' && !event.isComposing) {
+    recordEscape(event.target);
+    return;
+  }
   if (event.key !== 'Enter' || event.isComposing ||
       event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
 
   const element = event.target;
   if (!element || element.tagName !== 'INPUT') return;
   if (ENTER_IGNORED_TYPES.indexOf((element.type || 'text').toLowerCase()) !== -1) return;
-  if (element.form) return; // implicit submission -> handleSubmit records it
 
   try {
     // Commit the text Enter is acting on, so it precedes the Enter step and
-    // survives a navigation. This listener runs in the capture phase and the
-    // awaits below settle as microtasks, so both steps are sent before the
-    // page's own Enter handler gets a chance to navigate.
+    // survives a navigation. T-50: both steps are sent synchronously. The
+    // old code awaited the worker's reply to the text first, and a page that
+    // navigates on Enter unloaded before the Enter step was sent.
     if (pendingInputs.has(element)) {
       clearTimeout(pendingInputs.get(element));
-      await commitInput(element);
+      commitInput(element, { immediate: true });
     }
 
     if (isDuplicateInteraction(element, 'keypress', 'Enter')) return;
@@ -1065,7 +1313,12 @@ async function handleKeydown(event) {
     };
     // No naming prompt: the preceding 'type' step already asked, and a modal
     // here would interrupt the very navigation Enter is triggering.
+    if (!stepData.fieldName) { stepData.fieldName = 'Unnamed field'; stepData.needsName = true; }
     updateLastInteraction(element, 'keypress', 'Enter');
+    // T-50: in a form, Enter submits it: Chrome clicks the submit button and
+    // fires submit. Both are this Enter step (they were recorded as a click
+    // the user never made, plus "Submit the form").
+    if (element.form) enterSubmit = { form: element.form, at: Date.now() };
     sendStepToBackground(stepData);
     window.Logger?.info('Enter captured:', stepData.fieldName);
   } catch (error) {
@@ -1075,6 +1328,8 @@ async function handleKeydown(event) {
 
 async function handleChange(event) {
   if (!isRecording || !selectorEngine || !redactor || isModalOpen) return;
+  // T-25: ignore events a page script dispatched; only real user input is recorded.
+  if (!event.isTrusted) return;
 
   try {
     const element = event.target;
@@ -1121,6 +1376,11 @@ async function handleChange(event) {
       value = maskedValue;
     }
 
+    // T-50: Chrome fires 'change' on Enter and on blur; text already recorded
+    // (or typed while paused, T-51) is not a new step. The old check only
+    // compared with the last interaction, which after Enter was the keypress.
+    if (action === 'type' && recordedValues.get(element) === element.value) return;
+
     if (isDuplicateInteraction(element, action, value)) {
       window.Logger?.debug('Skipping duplicate change');
       return;
@@ -1136,8 +1396,17 @@ async function handleChange(event) {
       isSensitive: isSensitive
     };
 
-    stepData = await processStepWithManualEntry(element, action, stepData);
-    if (!stepData) return;
+    if (action === 'type') {
+      recordedValues.set(element, element.value);
+      // A text field's change fires as focus leaves it, usually on the
+      // mousedown of the next click. Opening the naming prompt then put an
+      // overlay under the pointer that swallowed that click (the form never
+      // submitted). Keep the step; the review page asks for the name.
+      if (!stepData.fieldName) { stepData.fieldName = 'Unnamed field'; stepData.needsName = true; }
+    } else {
+      stepData = await processStepWithManualEntry(element, action, stepData);
+      if (!stepData) return;
+    }
 
     updateLastInteraction(element, action, value);
     sendStepToBackground(stepData);
@@ -1153,6 +1422,15 @@ function handleSubmit(event) {
 
   try {
     const form = event.target;
+
+    // T-50: a submission triggered by a recorded Enter or submit-button click
+    // is already in the steps; "Submit the form" after it was noise.
+    const now = Date.now();
+    if ((enterSubmit && enterSubmit.form === form && now - enterSubmit.at < 1500) ||
+        (submitTrigger && submitTrigger.form === form && now - submitTrigger.at < 1500)) {
+      updateLastInteraction(form, 'submit');
+      return;
+    }
 
     if (isDuplicateInteraction(form, 'submit')) {
       window.Logger?.debug('Skipping duplicate submit');
@@ -1194,6 +1472,11 @@ function captureNavigation() {
   // otherwise this guard makes every navigation a no-op (the old interval did
   // exactly that, which killed SPA navigation capture entirely).
   if (currentUrl === lastNavigationUrl) {
+    return;
+  }
+  // A click on href="#" only adds an empty fragment: the page didn't change.
+  if (/#$/.test(currentUrl) && currentUrl.slice(0, -1) === String(lastNavigationUrl || '').split('#')[0]) {
+    lastNavigationUrl = currentUrl;
     return;
   }
 
@@ -1286,7 +1569,8 @@ function sendStepToBackground(stepData, isRetry) {
       }
     } else if (response && !response.success) {
       window.Logger?.error('Failed to add step:', response.error);
-      if (response.error === 'No active session') {
+      // T-36: decide on the code, not the English message.
+      if (response.code === 'NO_SESSION') {
         if (!isRetry) {
           // Retry once after delay
           setTimeout(function() { sendStepToBackground(stepData, true); }, 1000);
@@ -1294,7 +1578,7 @@ function sendStepToBackground(stepData, isRetry) {
           showToastNotification('TestSnapper: Session lost — stopping recording', 'warning');
           stopRecording();
         }
-      } else if (response.error === 'Wrong tab') {
+      } else if (response.code === 'WRONG_TAB') {
         // P0-2: this branch previously fell through to silence, so a whole
         // session's worth of interactions could be dropped without a word.
         // Tear the panel down here too — this tab should never have armed.
@@ -1386,6 +1670,10 @@ function _finishStartRecording(sessionId, isRestoring, startTime) {
   document.addEventListener('change', handleChange, { capture: true, signal: signal });
   document.addEventListener('submit', handleSubmit, { capture: true, signal: signal });
   document.addEventListener('keydown', handleKeydown, { capture: true, signal: signal });
+  // E-5: right-click and drag-and-drop.
+  document.addEventListener('contextmenu', handleContextMenu, { capture: true, signal: signal });
+  document.addEventListener('dragstart', handleDragStart, { capture: true, signal: signal });
+  document.addEventListener('drop', handleDrop, { capture: true, signal: signal });
 
   // Pre-fetch iframe label context for cross-frame field name resolution (MED-010)
   if (fieldNameResolver && typeof fieldNameResolver.initFrameContext === 'function') {
@@ -1460,6 +1748,8 @@ function startRecording(sessionId, isRestoring, startTimeStr, settings) {
   isPaused = false;
   currentSessionId = sessionId;
   sessionSettings = settings || {};
+  // E-7: names and addresses are masked only when the user opts in.
+  if (redactor) redactor.maskPersonalData = sessionSettings.maskPersonalData === true;
 
   if (isRestoring) {
     // Empty lastNavigationUrl lets the restore-path captureNavigation() record
@@ -1563,6 +1853,33 @@ function stopRecording() {
   window.Logger?.info('Content script: Recording stopped');
 }
 
+/** T-23: move the panel to (x, y), kept inside the viewport. */
+function placePanel(container, x, y) {
+  const rect = container.getBoundingClientRect();
+  const maxX = Math.max(0, window.innerWidth - rect.width);
+  const maxY = Math.max(0, window.innerHeight - rect.height);
+  container.style.transform = 'none';
+  container.style.left = Math.max(0, Math.min(x, maxX)) + 'px';
+  container.style.top = Math.max(0, Math.min(y, maxY)) + 'px';
+}
+
+/** T-23: remember where the user put the panel, across pages of the recording. */
+function savePanelPosition(container) {
+  const rect = container.getBoundingClientRect();
+  chrome.storage.local.set({ testsnapper_panel_position: { left: Math.round(rect.left), top: Math.round(rect.top) } })
+    .catch(function() { /* cosmetic — ignore */ });
+}
+
+/** T-23: put a new panel where it was last left, if anywhere. */
+function restorePanelPosition(container) {
+  chrome.storage.local.get('testsnapper_panel_position').then(function(stored) {
+    const pos = stored && stored.testsnapper_panel_position;
+    if (pos && typeof pos.left === 'number' && typeof pos.top === 'number' && container.isConnected) {
+      placePanel(container, pos.left, pos.top);
+    }
+  }).catch(function() { /* default centred position */ });
+}
+
 function addRecordingIndicator(startTime = Date.now()) {
   if (document.getElementById('testsnapper-control-panel-container')) {
     // Just update the timer if it exists? No, easier to rely on existing one unless we want to force resync.
@@ -1581,12 +1898,26 @@ function addRecordingIndicator(startTime = Date.now()) {
   const style = document.createElement('style');
   style.textContent = `
     :host {
+      /* T-23: the prompt and toast reset inherited styles; the panel didn't,
+         so the page's font-size, letter-spacing, text-transform and colour
+         leaked into it. */
+      all: initial;
       position: fixed;
       top: 16px;
       left: 50%;
       transform: translateX(-50%);
       z-index: 2147483647;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+    .panel:focus-visible {
+      outline: 2px solid ${TS_BLUE};
+      outline-offset: 2px;
+    }
+    /* T-24: no endless pulse for people who asked for less motion. */
+    @media (prefers-reduced-motion: reduce) {
+      .status-dot { animation: none; }
     }
     .panel {
       display: flex;
@@ -1657,8 +1988,8 @@ function addRecordingIndicator(startTime = Date.now()) {
       justify-content: center;
       transition: background 0.15s ease, color 0.15s ease;
     }
-    .theme-light .btn { color: #868e96; }
-    .theme-dark .btn { color: #71717a; }
+    .theme-light .btn { color: #5f666d; } /* T-21: match the prompt's muted text */
+    .theme-dark .btn { color: #a1a1aa; }
     .theme-light .btn:hover { background: #e9ecef; }
     .theme-dark .btn:hover { background: ${TS_SLATE_700}; }
     .btn:hover.stop { color: #dc2626; }
@@ -1704,8 +2035,9 @@ function addRecordingIndicator(startTime = Date.now()) {
 
   shadow.appendChild(style);
   shadow.appendChild(panel);
-  document.body.appendChild(panelContainer);
+  document.documentElement.appendChild(panelContainer); // T-23
   floatingPanelContainer = panelContainer;
+  restorePanelPosition(panelContainer);
 
   // --- Drag Logic ---
   // On drag start we switch the container from transform-centered positioning
@@ -1714,8 +2046,8 @@ function addRecordingIndicator(startTime = Date.now()) {
   let initialX;
   let initialY;
 
-  const handleMouseDown = (e) => {
-    if (e.target.closest('button')) return;
+  const handleMouseDown = (e, inner) => {
+    if ((inner || e.target).closest('button')) return;
     isDragging = true;
 
     // Get current visual position
@@ -1754,30 +2086,69 @@ function addRecordingIndicator(startTime = Date.now()) {
   };
 
   const handleMouseUp = () => {
+    if (isDragging) savePanelPosition(panelContainer); // T-23
     isDragging = false;
     document.removeEventListener('mousemove', handleMouseMove);
     document.removeEventListener('mouseup', handleMouseUp);
   };
 
-  panel.addEventListener('mousedown', handleMouseDown);
+  // T-66: clicks on the panel are the panel's business, not the page's. A
+  // plain click on its Screenshot button moved keyboard focus off the page and
+  // told the page "someone clicked outside": a searchable dropdown cleared
+  // the text typed into it, open menus closed, and the screenshot showed an
+  // empty dropdown. This window-level capture listener runs before any page
+  // listener, keeps the press from moving focus, hides it from the page, and
+  // runs the panel's own buttons and drag itself.
+  const panelActions = {
+    'btn-pause': () => chrome.runtime.sendMessage({ action: 'pauseRecording' }),
+    'btn-resume': () => chrome.runtime.sendMessage({ action: 'resumeRecording' }),
+    'btn-stop': () => chrome.runtime.sendMessage({ action: 'stopRecording' }),
+    'btn-screenshot': () => chrome.runtime.sendMessage({ action: 'captureScreenshot' })
+  };
+  const shieldPanelEvent = (e) => {
+    if (!e.isTrusted) return;
+    const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+    if (path.indexOf(panelContainer) === -1) return;
+    const inner = path[0] && path[0].nodeType === 1 ? path[0] : panel;
+    e.stopImmediatePropagation();
+    if (e.type === 'mousedown') {
+      e.preventDefault(); // focus stays where the user left it
+      if (e.button === 0) handleMouseDown(e, inner);
+    } else if (e.type === 'mouseup') {
+      if (isDragging) handleMouseUp();
+    } else if (e.type === 'click') {
+      const button = inner.closest('button');
+      if (button && !button.disabled && panelActions[button.id]) panelActions[button.id]();
+    }
+  };
+  const shieldOptions = eventListenerController
+    ? { capture: true, signal: eventListenerController.signal } : { capture: true };
+  ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick', 'auxclick',
+    'contextmenu', 'touchstart', 'touchend'].forEach((type) => {
+    window.addEventListener(type, shieldPanelEvent, shieldOptions);
+  });
+
+  // T-23: the panel could only be moved with a mouse. It is now focusable
+  // (Tab reaches it like any toolbar) and the arrow keys nudge it; Shift moves
+  // further. Its position is remembered across pages instead of re-centring
+  // over the header on every navigation.
+  panel.tabIndex = 0;
+  panel.setAttribute('role', 'toolbar');
+  panel.setAttribute('aria-label', 'TestSnapper recording controls. Arrow keys move this panel.');
+  panel.addEventListener('keydown', (e) => {
+    if (e.target !== panel) return; // keys on the buttons keep their normal meaning
+    const step = e.shiftKey ? 50 : 10;
+    const delta = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+    if (!delta) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = panelContainer.getBoundingClientRect();
+    placePanel(panelContainer, rect.left + delta[0], rect.top + delta[1]);
+    savePanelPosition(panelContainer);
+  });
 
   // --- Event Wiring ---
-  shadow.getElementById('btn-pause').onclick = (e) => {
-    e.stopPropagation();
-    chrome.runtime.sendMessage({ action: 'pauseRecording' });
-  };
-  shadow.getElementById('btn-resume').onclick = (e) => {
-    e.stopPropagation();
-    chrome.runtime.sendMessage({ action: 'resumeRecording' });
-  };
-  shadow.getElementById('btn-stop').onclick = (e) => {
-    e.stopPropagation();
-    chrome.runtime.sendMessage({ action: 'stopRecording' });
-  };
-  shadow.getElementById('btn-screenshot').onclick = (e) => {
-    e.stopPropagation();
-    chrome.runtime.sendMessage({ action: 'captureScreenshot' });
-  };
+  // The buttons are run by shieldPanelEvent above (mouse and keyboard alike).
 
   // --- Timer ---
   recordingSeconds = Math.floor((Date.now() - startTime) / 1000);
@@ -1843,6 +2214,23 @@ function removeRecordingIndicator() {
 if (!window.__testSnapperListenerBound) {
   window.__testSnapperListenerBound = true;
 
+/**
+ * T-03: this frame's focus state, for the background's screenshot guard.
+ * The background reads it from EVERY frame at once (scripting.executeScript
+ * with allFrames, which runs in this same isolated world) instead of messaging
+ * the tab: a tab message is answered by whichever frame replies first, which
+ * was usually the top frame — whose activeElement is the <iframe> holding the
+ * card form, so "not sensitive" won and the payment form was photographed.
+ * @returns {{ sensitive: boolean, focused: boolean }}
+ */
+var testSnapperFocusState = function() {
+  var el = document.activeElement;
+  return {
+    sensitive: !!(el && redactor && redactor.shouldIgnoreField(el)),
+    focused: document.hasFocus()
+  };
+};
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   window.Logger?.debug('Content script received message:', message.action);
 
@@ -1901,12 +2289,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return true; // keep the channel open for the async response
 
     // Background queries before auto-capturing to skip sensitive pages
-    case 'isSensitiveFieldActive': {
-      var activeEl = document.activeElement;
-      var isSensitive = !!(activeEl && redactor && redactor.shouldIgnoreField(activeEl));
-      sendResponse({ sensitive: isSensitive });
+    case 'isSensitiveFieldActive':
+      sendResponse({ sensitive: testSnapperFocusState().sensitive });
       break;
-    }
 
     case 'beforeScreenshot': {
       // P1-3 belt-and-braces: if a snapshot is already outstanding, do not take
@@ -1922,6 +2307,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         el.style.display = 'none';
       });
       window.__testSnapperHiddenEls = hiddenEls;
+      // E-4: cover sensitive fields that hold a value. Created after the
+      // hide pass above, so they stay visible for the capture.
+      window.__testSnapperMasks = (!sessionSettings || sessionSettings.hideSensitiveInScreenshots !== false)
+        ? coverSensitiveFields()
+        : [];
       sendResponse({ success: true });
       break;
     }
@@ -1932,6 +2322,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         entry.el.style.display = entry.display;
       });
       window.__testSnapperHiddenEls = [];
+      (window.__testSnapperMasks || []).forEach(function(mask) { mask.remove(); });
+      window.__testSnapperMasks = [];
       sendResponse({ success: true });
       break;
     }
@@ -1946,6 +2338,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     // focused sensitive field
     case 'screenshotBlockedSensitive':
       showSensitiveScreenshotBlockedFeedback();
+      sendResponse({ success: true });
+      break;
+
+    case 'storageFull':
+      // T-04: the background has already paused the recording.
+      showToastNotification('TestSnapper storage is full — recording paused. Export or delete old sessions, then resume.', 'error');
       sendResponse({ success: true });
       break;
 
@@ -1999,7 +2397,14 @@ window.Logger?.info('TestSnapper content script loaded');
 // Sub-frames now restore too. _finishStartRecording keeps its own top-frame
 // gate, so they attach capture listeners and nothing else: no panel, no
 // heartbeat, no navigation polling, no auto-screenshot interval.
-{
+// T-07: this used to message the background unconditionally. A message is
+// what starts a stopped MV3 service worker, so every page load in every frame
+// kept the worker alive for people who weren't recording anything. The worker
+// keeps `activeRecording` in storage exactly while a recording is live, and
+// content scripts can read storage without waking it — so check that first.
+chrome.storage.local.get('activeRecording').then(function(stored) {
+  if (!stored || !stored.activeRecording) return;
+
   chrome.runtime.sendMessage({ action: 'getState' }, function(response) {
     if (chrome.runtime.lastError) {
       window.Logger?.debug('Background connection error:', chrome.runtime.lastError);
@@ -2021,4 +2426,28 @@ window.Logger?.info('TestSnapper content script loaded');
       window.Logger?.debug('No active session state to restore');
     }
   });
+}).catch(function(err) {
+  window.Logger?.debug('Could not read recording state:', err);
+});
+
+// T-47: unit tests load this file with require() (like redactor.js and
+// selector.js) and need its functions and recording state. Browsers have no
+// `module`, so this does nothing in the extension.
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    commitInput, flushPendingInputs, handleClick, handleKeydown, handleChange, handleSubmit, handleInput, testSnapperFocusState,
+    handleContextMenu, handleDragStart, handleDrop, coverSensitiveFields,
+    placePanel, processStepWithManualEntry, getEnhancedFieldName,
+    state: {
+      get isRecording() { return isRecording; }, set isRecording(v) { isRecording = v; },
+      get isModalOpen() { return isModalOpen; }, set isModalOpen(v) { isModalOpen = v; },
+      get currentSessionId() { return currentSessionId; }, set currentSessionId(v) { currentSessionId = v; },
+      get lastInteraction() { return lastInteraction; }, set lastInteraction(v) { lastInteraction = v; },
+      get pendingInputs() { return pendingInputs; },
+      get isPaused() { return isPaused; }, set isPaused(v) { isPaused = v; },
+      get recordedValues() { return recordedValues; }, set recordedValues(v) { recordedValues = v; },
+      set enterSubmit(v) { enterSubmit = v; }, set submitTrigger(v) { submitTrigger = v; },
+      get sessionSettings() { return sessionSettings; }, set sessionSettings(v) { sessionSettings = v; }
+    }
+  };
 }

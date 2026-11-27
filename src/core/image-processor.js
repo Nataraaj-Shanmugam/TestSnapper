@@ -122,6 +122,48 @@ export const ImageProcessor = {
     return result;
   },
 
+  /**
+   * T-15: shrink a freshly captured screenshot that is larger than any export
+   * will use, keeping its format. Screenshots were stored exactly as captured,
+   * so a 4K or HiDPI display wrote 5–10 MB PNGs while every export caps images
+   * at 1920px. Images already within the limits are returned untouched (no
+   * re-encode). Needs OffscreenCanvas; anywhere else, and on any failure, the
+   * original is returned.
+   *
+   * @param {string} dataUrl - Captured image (PNG or JPEG data URL)
+   * @param {Object} [options]
+   * @param {number} [options.maxWidth=1920]
+   * @param {number} [options.maxHeight=2400]
+   * @param {number} [options.quality=0.92] - JPEG quality when the source is JPEG
+   * @returns {Promise<string>} data URL to store
+   */
+  async downscaleForStorage(dataUrl, options = {}) {
+    const { maxWidth = 1920, maxHeight = 2400, quality = 0.92 } = options;
+    if (typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap !== 'function') return dataUrl;
+    try {
+      const blob = ImageProcessor._dataUrlToBlob(dataUrl);
+      const bitmap = await createImageBitmap(blob);
+      const scale = Math.min(maxWidth / bitmap.width, maxHeight / bitmap.height, 1);
+      if (scale >= 1) { bitmap.close(); return dataUrl; }
+
+      const width = Math.floor(bitmap.width * scale);
+      const height = Math.floor(bitmap.height * scale);
+      const canvas = new OffscreenCanvas(width, height);
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(bitmap, 0, 0, width, height);
+      bitmap.close();
+
+      const isJpeg = /^data:image\/jpe?g/i.test(dataUrl);
+      const out = await canvas.convertToBlob(isJpeg ? { type: 'image/jpeg', quality } : { type: 'image/png' });
+      return await Utils.blobToDataURL(out);
+    } catch (error) {
+      Logger.warn('Screenshot downscale failed; storing original:', error);
+      return dataUrl;
+    }
+  },
+
   // ──────────────────────────────────────────────────────────────────
   // Private helpers (OffscreenCanvas path)
   // ──────────────────────────────────────────────────────────────────

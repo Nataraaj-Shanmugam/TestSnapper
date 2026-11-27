@@ -793,9 +793,9 @@ header h1 {
 
 /* ==================== FORMS ==================== */
 
-.export-section h3,
-.storage-section h3,
-.steps-viewer h3 {
+.export-section h2,
+.storage-section h2,
+.steps-viewer h2 {
   font-family: var(--font-heading);
   font-size: var(--text-body);
   font-weight: 600;
@@ -808,9 +808,9 @@ header h1 {
   border-bottom: 1px solid var(--border);
 }
 
-.export-section h3 svg,
-.storage-section h3 svg,
-.steps-viewer h3 svg {
+.export-section h2 svg,
+.storage-section h2 svg,
+.steps-viewer h2 svg {
   color: var(--accent);
 }
 
@@ -2215,7 +2215,7 @@ header h1 { position: static; left: auto; transform: none; width: auto; }
   border-radius: var(--radius-md);
 }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2); }
-.section-head h3 { margin: 0; }
+.section-head h2 { margin: 0; }
 .storage-breakdown { font-size: var(--text-caption); color: var(--text-secondary); }
 .breakdown-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-2); align-items: center; margin-bottom: var(--space-2); }
 .breakdown-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
@@ -2273,7 +2273,8 @@ body { min-width: 320px; overflow-x: auto; }
 [data-theme="dark"] .message.error   { background: rgba(239,68,68,.16);  color: #FECACA; }
 
 /* ---- Recording state colours (product-owner request) ----
-   Recording = green and blinking; Stopped = red, steady; Paused stays amber.
+   Recording = green and blinking; Stopped = red, steady (only right after a
+   recording ends); Ready = grey, nothing recording; Paused stays amber.
    v1.2 used red for recording and grey for idle. Text on the card measured:
      Recording #15803D 5.02 / dark #4ADE80 8.40
      Stopped   #B91C1C 6.47 / dark #F87171 5.29
@@ -2302,6 +2303,10 @@ body { min-width: 320px; overflow-x: auto; }
 }
 .state-indicator.is-recording { border-color: rgba(22,163,74,.25); border-left-color: #16A34A; }
 .state-indicator.is-stopped   { border-color: rgba(220,38,38,.2);  border-left-color: #DC2626; }
+/* Ready: nothing recording; neutral, so a fresh popup doesn't look stopped. */
+.state-indicator.is-ready { border-left-color: var(--text-disabled); }
+.state-indicator.is-paused { border-color: rgba(180,83,9,.25); border-left-color: #D97706; }
+#stateText.ready     { color: var(--text-secondary); text-shadow: none; }
 #stateText.recording { color: #15803D; text-shadow: none; }
 #stateText.stopped   { color: #B91C1C; text-shadow: none; }
 #stateText.paused    { color: #B45309; text-shadow: none; }

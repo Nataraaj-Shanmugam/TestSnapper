@@ -2051,3 +2051,95 @@ td.table-editable:focus {
 .add-between:has(+ .step-card.is-filtered-out) {
   display: none;
 }
+
+/* T-26: the drag handle used --text-disabled (#94A3B8 on white = 2.6:1,
+   #475569 on slate-800 = 1.9:1). A control needs 3:1; --text-muted gives
+   4.8:1 light / 5.7:1 dark. */
+.step-handle {
+    color: var(--text-muted);
+}
+
+/* The "+" insert strip is invisible until hovered. Tabbing onto it left
+   keyboard users on an invisible button; show it whenever it holds focus. */
+.add-between:focus-within {
+    opacity: 1;
+}
+
+/* Table view hides the card list with the `hidden` attribute, but the
+   container's own `display` beat the browser's [hidden] rule, so opening the
+   page in table view left "Loading session…" on screen above the table. */
+.steps-container[hidden],
+.table-container[hidden] {
+    display: none;
+}
+
+/* E-1: per-step Pass / Fail. Pass uses the accent, not green — green is kept
+   for the live Recording indicator. */
+.step-verdict {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+}
+.verdict-btn {
+    min-height: 28px;
+    padding: 2px 12px;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.verdict-btn:hover { border-color: var(--accent); color: var(--text-primary); }
+.verdict-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Fixed shades so white text clears 4.5:1 in both themes (5.9:1 / 6.5:1);
+   the theme accents are too light for 12px text in dark mode. */
+.verdict-btn[data-verdict="pass"][aria-pressed="true"] {
+    background: var(--primary-600);
+    border-color: var(--primary-600);
+    color: #fff;
+}
+.verdict-btn[data-verdict="fail"][aria-pressed="true"] {
+    background: #B91C1C;
+    border-color: #B91C1C;
+    color: #fff;
+}
+.step-actual {
+    flex: 1 1 220px;
+    min-height: 28px;
+    padding: 4px 10px;
+    border: 1px solid var(--danger);
+    border-radius: var(--radius-md, 6px);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 13px;
+}
+.table-verdict[data-verdict="fail"] { color: var(--danger); font-weight: 600; }
+.table-verdict[data-verdict="pass"] { color: var(--accent); font-weight: 600; }
+#sessionResult[data-state="failed"] { color: var(--danger); font-weight: 600; }
+
+/* E-4: "Hide an area" in the screenshot viewer. */
+.screenshot-stage { position: relative; display: inline-block; max-width: 100%; }
+.screenshot-stage img { display: block; max-width: 100%; height: auto; }
+.redact-layer { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
+.redact-box { position: absolute; background: #111827; outline: 2px solid #f59e0b; }
+.redact-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-3); }
+.redact-hint { color: var(--text-muted); font-size: 13px; margin-right: auto; }
+/* .btn's own display beat the [hidden] attribute, so "Hide an area" stayed on
+   screen next to "Save screenshot" in draw mode. */
+.redact-toolbar [hidden] { display: none; }
+
+/* E-2 added a row of report fields, which pushed Created / Steps / Result into
+   one narrow grid cell, so the result summary wrapped word by word. Give the
+   meta line the full width of the panel. */
+.session-panel-meta {
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+.session-panel-meta .meta-item { display: flex; gap: var(--space-2); align-items: baseline; white-space: nowrap; }

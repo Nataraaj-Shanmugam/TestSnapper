@@ -13,7 +13,7 @@
  */
 
 import { FSStorageManager } from '../../core/fs-storage.js';
-import { ExportService } from '../../core/export-service.js';
+import { ExportService, exportCancelledError } from '../../core/export-service.js';
 import { Utils } from '../../core/utils.js';
 import { Logger } from '../../core/logger.js';
 import { ImageProcessor } from '../../core/image-processor.js';
@@ -57,6 +57,13 @@ const sessionNameInput = document.getElementById('sessionName');
 const sessionAuthorInput = document.getElementById('sessionAuthor');
 const sessionStartTimeInput = document.getElementById('sessionStartTime');
 const sessionEndTimeInput = document.getElementById('sessionEndTime');
+// E-2: optional report fields — [input id, session key].
+const REPORT_INPUTS = [
+  ['sessionTestCaseId', 'testCaseId'],
+  ['sessionBuild', 'buildVersion'],
+  ['sessionTestEnvironment', 'testEnvironment'],
+  ['sessionTicket', 'ticketRef']
+];
 const sessionStepCount = document.getElementById('sessionStepCount');
 const stepsContainer = document.getElementById('stepsContainer');
 const bulkDeleteBtn = document.getElementById('bulkDeleteBtn');
@@ -89,6 +96,8 @@ const progressModal = document.getElementById('progressModal');
 const progressStatus = document.getElementById('progressStatus');
 const progressPercent = document.getElementById('progressPercent');
 const cancelExportBtn = document.getElementById('cancelExportBtn');
+// Set by the Cancel button; checked before a finished export is downloaded.
+let exportCancelRequested = false;
 
 let newStepScreenshotBlob = null;
 let insertAfterStepId = null;
@@ -189,6 +198,11 @@ function setupEventListeners() {
   sessionAuthorInput.addEventListener('blur', () => trackWrite(saveSessionAuthor()));
   sessionStartTimeInput.addEventListener('change', () => trackWrite(saveSessionStartTime()));
   sessionEndTimeInput.addEventListener('change', () => trackWrite(saveSessionEndTime()));
+  for (const [inputId, key] of REPORT_INPUTS) {
+    document.getElementById(inputId)?.addEventListener('blur', (e) => trackWrite(saveReportField(e.target, key)));
+  }
+  document.getElementById('copyStepsBtn')?.addEventListener('click', () => copyStepsToClipboard());
+  setupRedactTool();
 
   // Add Step Modal
   screenshotUpload.addEventListener('click', () => screenshotInput.click());
@@ -325,6 +339,7 @@ function setupEventListeners() {
   // here so Cancel feels immediate even if the export is past its last check.
   if (cancelExportBtn) {
     cancelExportBtn.addEventListener('click', () => {
+      exportCancelRequested = true;
       try {
         exportService.cancelExport(sessionId);
       } catch (err) {
@@ -362,6 +377,12 @@ async function loadSession() {
       sessionDateEl.textContent = created && !isNaN(created)
         ? created.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
         : '-';
+    }
+
+    // E-2: report fields.
+    for (const [inputId, key] of REPORT_INPUTS) {
+      const input = document.getElementById(inputId);
+      if (input) input.value = sessionData[key] || '';
     }
 
     // Author — default to the last-used author (convenience) when this
@@ -490,6 +511,8 @@ function stepMatchesFilters(step) {
     if (!fields.some((v) => v && String(v).toLowerCase().includes(searchTerm))) return false;
   }
 
+  if (filterAction === 'failed') return step.verdict === 'fail';          // E-1
+  if (filterAction === 'needs-name') return !!step.needsName;             // E-6
   if (filterAction && filterAction !== 'all') {
     if ((step.action || 'click').toLowerCase() !== filterAction.toLowerCase()) return false;
   }
@@ -505,6 +528,7 @@ function filterSteps() {
 // (full innerHTML rebuild + listener re-attach + asset cache work) on every
 // debounced search keystroke and every filter change.
 function applyFilters() {
+  updateResultSummary();
   const visibleSteps = filterSteps();
   const visibleIds = new Set(visibleSteps.map(s => s.id));
 
@@ -819,6 +843,7 @@ async function renderSteps() {
                  selector is deliberately NOT shown (acd82c4, reconfirmed for
                  this port). -->
             ${renderStepMeta(step)}
+            ${renderVerdict(step, badgeNum)}
           </div>
 
           <!-- v1.2: screenshot as a right-hand thumbnail instead of a
@@ -827,7 +852,7 @@ async function renderSteps() {
           ${screenshotData ? `
             <button type="button" class="step-thumb" data-step-id="${safeId}"
                     aria-label="View screenshot for step ${badgeNum}" title="View screenshot">
-              <img src="${screenshotData}" alt="" loading="lazy">
+              <img src="${screenshotData}" alt="" loading="lazy" decoding="async">
             </button>
           ` : ''}
 
@@ -867,6 +892,8 @@ const ACTION_BADGES = {
   check:        { style: 'select',     label: 'Check' },
   submit:       { style: 'submit',     label: 'Submit' },
   keypress:     { style: 'submit',     label: 'Key' },
+  rightclick:   { style: 'click',      label: 'Right-click' },
+  drag:         { style: 'select',     label: 'Drag' },
   screenshot:   { style: 'screenshot', label: 'Screenshot' },
   apicall:      { style: 'apicall',    label: 'API call' }
 };
@@ -892,6 +919,166 @@ function shortUrl(raw) {
  * that screenshots are NOT redacted, since the text column looking clean makes
  * the screenshot beside it look trustworthy when it is not.
  */
+/**
+ * E-2: save one of the optional report fields (test case ID, build,
+ * environment, ticket). Same sanitising as the author field.
+ */
+async function saveReportField(input, key) {
+  if (!sessionData) return;
+  const value = input.value.trim().replace(/[\x00-\x1F\x7F]/g, '').substring(0, 200);
+  input.value = value;
+  if ((sessionData[key] || '') === value) return;
+  const previous = sessionData[key];
+  sessionData[key] = value;
+  try {
+    await storage.updateSession(sessionData);
+  } catch (error) {
+    sessionData[key] = previous;
+    Logger.error(`Failed to save ${key}:`, error);
+    showMessage(`Couldn't save that field — ${error.message}`, 'error');
+  }
+}
+
+/** E-1: "Pass", "Fail: <actual result>" or "—". */
+function verdictLabel(step) {
+  if (step.verdict === 'pass') return 'Pass';
+  if (step.verdict === 'fail') return step.actualResult ? `Fail: ${step.actualResult}` : 'Fail';
+  return '—';
+}
+
+/**
+ * E-1: Pass / Fail controls for a step, plus an "actual result" box once it
+ * has failed. A document without a verdict is a walkthrough; with one it is
+ * test evidence. Screenshots have nothing to pass or fail.
+ */
+function renderVerdict(step, n) {
+  if (step.action === 'screenshot') return '';
+  const id = Utils.escapeHtml(step.id);
+  const btn = (verdict, label) =>
+    `<button type="button" class="verdict-btn" data-verdict="${verdict}" data-step-id="${id}" aria-pressed="${step.verdict === verdict}">${label}</button>`;
+  const actual = step.verdict === 'fail'
+    ? `<input type="text" class="step-actual" data-step-id="${id}" value="${Utils.escapeHtml(step.actualResult || '')}"
+         placeholder="What happened instead?" aria-label="Actual result for step ${n}" maxlength="1000">`
+    : '';
+  return `<div class="step-verdict" role="group" aria-label="Result for step ${n}">${btn('pass', 'Pass')}${btn('fail', 'Fail')}${actual}</div>`;
+}
+
+function bindVerdictControls(root) {
+  root.querySelectorAll('.verdict-btn').forEach(btn =>
+    btn.addEventListener('click', () => setVerdict(btn.dataset.stepId, btn.dataset.verdict)));
+  root.querySelectorAll('.step-actual').forEach(input => {
+    input.addEventListener('blur', () => trackWrite(saveActualResult(input)));
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); input.blur(); } });
+  });
+}
+
+/** E-1: set (or, clicking the active one again, clear) a step's verdict. */
+async function setVerdict(stepId, verdict) {
+  const step = stepsData.find(s => s.id === stepId);
+  if (!step) return;
+  const next = step.verdict === verdict ? null : verdict;
+  const previous = step.verdict;
+  saveToHistory('edit');
+  if (next) step.verdict = next; else delete step.verdict;
+  try {
+    await trackWrite(storage.updateStep(step));
+  } catch (err) {
+    if (previous) step.verdict = previous; else delete step.verdict;
+    showMessage(`Couldn't save the result — ${err.message}`, 'error');
+  }
+  const card = document.querySelector(`.step-card[data-step-id="${CSS.escape(stepId)}"]`);
+  const group = card?.querySelector('.step-verdict');
+  if (group) {
+    const n = card.querySelector('.step-number-badge')?.textContent || step.sequence;
+    group.outerHTML = renderVerdict(step, n);
+    const fresh = card.querySelector('.step-verdict');
+    bindVerdictControls(fresh);
+    if (step.verdict === 'fail') fresh.querySelector('.step-actual')?.focus();
+    else fresh.querySelector(`.verdict-btn[data-verdict="${verdict}"]`)?.focus();
+  }
+  applyFilters();
+}
+
+async function saveActualResult(input) {
+  const step = stepsData.find(s => s.id === input.dataset.stepId);
+  if (!step) return;
+  const value = input.value.trim().substring(0, 1000);
+  if ((step.actualResult || '') === value) return;
+  const previous = step.actualResult;
+  saveToHistory('edit');
+  step.actualResult = value;
+  try {
+    await storage.updateStep(step);
+  } catch (err) {
+    step.actualResult = previous;
+    input.value = previous || '';
+    showMessage(`Couldn't save the actual result — ${err.message}`, 'error');
+  }
+  if (currentView === 'table') applyFilters();
+}
+
+/** E-1: "3 passed · 1 failed · 6 not checked" in the session panel. */
+function updateResultSummary() {
+  const el = document.getElementById('sessionResult');
+  if (!el) return;
+  let passed = 0, failed = 0, unchecked = 0;
+  for (const step of stepsData) {
+    if (step.action === 'screenshot') continue;
+    if (step.verdict === 'pass') passed++;
+    else if (step.verdict === 'fail') failed++;
+    else unchecked++;
+  }
+  el.textContent = (passed || failed)
+    ? `${passed} passed · ${failed} failed · ${unchecked} not checked`
+    : 'Not checked';
+  el.dataset.state = failed ? 'failed' : (passed && !unchecked ? 'passed' : '');
+}
+
+/**
+ * E-3: put the steps on the clipboard as a numbered plain-text list, ready to
+ * paste into a ticket. Screenshots are left out; verdicts are included.
+ *
+ * T-55: header rows, step numbers and verdict wording come from the exporter,
+ * so the pasted text says exactly what the Word/PDF report says. It used to
+ * renumber after skipping screenshots ("step 9" here was step 10 everywhere
+ * else) and word verdicts and labels its own way.
+ */
+async function copyStepsToClipboard() {
+  const name = sessionNameInput.value.trim() || 'Steps';
+  const session = exportService._formatSessionData({ ...(sessionData || {}), sessionName: name }, stepsData.length);
+  const lines = [name];
+  for (const [label, value] of exportService._reportHeaderRows(session, stepsData)) {
+    lines.push(`${label}: ${value}`);
+  }
+  lines.push('');
+  let n = 0;
+  for (const step of stepsData) {
+    if (step.action === 'screenshot') continue;
+    n++;
+    let line = `${step.sequence || n}. ${exportService._stepSentence(step)}`;
+    const verdict = exportService._verdictText(step);
+    if (verdict) line += ` — ${verdict}`;
+    lines.push(line);
+  }
+  const text = lines.join('\n');
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (_) {
+    // Fallback for a document without clipboard permission/focus.
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand && document.execCommand('copy');
+    area.remove();
+    if (!ok) { showMessage("Couldn't copy to the clipboard.", 'error'); return; }
+  }
+  showMessage(`Copied ${n} step${n === 1 ? '' : 's'} to the clipboard.`, 'success');
+}
+
 function renderStepMeta(step) {
   const badge = ACTION_BADGES[step.action] || { style: 'default', label: 'Step' };
   const parts = [
@@ -933,37 +1120,16 @@ function renderStepMeta(step) {
  * the card persisted the "&amp;" into the description and every export.
  */
 function generateStepDescription(step) {
-  const action = step.action || 'Action';
-  const field = step.fieldName ? String(step.fieldName).trim() : '';
-  const value = step.value ? String(step.value).trim() : '';
-
-  switch (action.toLowerCase()) {
-    case 'click':
-      return `Click "${field || 'element'}"`;
-    case 'type':
-      return `Type "${value || 'text'}" in ${field || 'field'}`;
-    case 'navigate':
-      return `Navigate to ${value}`;
-    case 'select':
-      return `Select "${value || field}" from dropdown`;
-    case 'check':
-      return `Check the box ${field ? `for "${field}"` : ''}`;
-    case 'submit':
-      return `Submit the form`;
-    case 'keypress':
-      // Q-1: Enter in a field outside a form (e.g. a JS search box).
-      return `Press ${value || 'Enter'} in ${field || 'field'}`;
-    case 'screenshot':
-      if (step.isManual) return '📸 Manual screenshot';
-      return step.screenshotTrigger === 'navigation' ? '📸 Navigation screenshot' : '📸 Auto screenshot';
-    case 'apicall':
-      return step.description ? `🌐 ${step.description}` : `🌐 API ${value}`.trim();
-    default:
-      return `${action} ${field} ${value ? `→ "${value}"` : ''}`.trim();
-  }
+  // The sentence is shared with every export (Utils.describeStep); the page
+  // adds an icon to screenshot and API steps.
+  const text = Utils.describeStep(step);
+  if (step.action === 'screenshot') return `📸 ${text}`;
+  if (step.action === 'apicall') return `🌐 ${text}`;
+  return text;
 }
 
 function attachStepEventListeners() {
+  bindVerdictControls(document);
   document.querySelectorAll('.delete-btn').forEach(btn =>
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1097,9 +1263,9 @@ async function moveStep(stepId, delta) {
   saveToHistory('reorder');
   const [moved] = stepsData.splice(from, 1);
   stepsData.splice(to, 0, moved);
-  await resequenceAndPersist();
+  await resequenceAndPersist({ reorderOnly: true });
 
-  // Re-query by identity, never by index — the list has just re-rendered.
+  // Re-query by identity, never by index — the card may have been re-created.
   const handle = document.querySelector(
     `.step-card[data-step-id="${CSS.escape(stepId)}"] .step-handle`
   );
@@ -1179,7 +1345,9 @@ async function handleConfirmAddStep() {
       action: newStepAction.value,
       description: description,
       fieldName: 'Manual Step',
-      url: sessionData.env?.url || '',
+      // The page of the step it follows (the session's start page used to put
+      // a wrong "Page:" line under a step added after a page change).
+      url: stepsData[afterStepIndex]?.url || stepsData[afterStepIndex + 1]?.url || sessionData.env?.url || '',
       timestamp: new Date().toISOString(),
       isSensitive: false,
       hasScreenshot: !!newStepScreenshotBlob
@@ -1396,7 +1564,7 @@ async function handleContainerDrop(event) {
   const [moved] = stepsData.splice(fromIndex, 1);
   stepsData.splice(insertIndex, 0, moved);
 
-  await resequenceAndPersist();
+  await resequenceAndPersist({ reorderOnly: true });
 }
 
 function handleDragEnd(event) {
@@ -1411,7 +1579,7 @@ function handleDragEnd(event) {
   );
 }
 
-async function resequenceAndPersist() {
+async function resequenceAndPersist({ reorderOnly = false } = {}) {
   stepsData.forEach((step, index) => {
     step.sequence = index + 1;
   });
@@ -1424,7 +1592,45 @@ async function resequenceAndPersist() {
     sessionStepCount.textContent = stepsData.length;
   }
 
+  // T-16: a reorder used to rebuild every card (and re-decode every
+  // screenshot), losing scroll position; now the existing cards are moved.
+  if (reorderOnly && currentView !== 'table' && reorderCardsInDom()) return;
   await renderSteps();
+}
+
+/**
+ * T-16: put the existing step cards (each with the "+" strip before it) in
+ * stepsData order and renumber them, without re-rendering.
+ * @returns {boolean} false when the DOM doesn't match stepsData — the caller
+ *   then falls back to a full render
+ */
+function reorderCardsInDom() {
+  const container = stepsContainer;
+  const pairs = [];
+  for (const step of stepsData) {
+    const card = container.querySelector(`.step-card[data-step-id="${CSS.escape(step.id)}"]`);
+    const strip = card?.previousElementSibling;
+    if (!card || !strip?.classList.contains('add-between')) return false;
+    pairs.push({ step, card, strip });
+  }
+  const endStrip = container.querySelector('.btn-add[data-after-last]')?.closest('.add-between');
+
+  for (const { strip, card } of pairs) {
+    container.appendChild(strip);
+    container.appendChild(card);
+  }
+  if (endStrip) container.appendChild(endStrip);
+
+  for (const { step, card, strip } of pairs) {
+    const n = step.sequence;
+    const badge = card.querySelector('.step-number-badge');
+    if (badge) badge.textContent = n;
+    for (const el of [...card.querySelectorAll('[aria-label]'), ...strip.querySelectorAll('[aria-label]')]) {
+      el.setAttribute('aria-label', el.getAttribute('aria-label').replace(/\bstep \d+\b/, `step ${n}`));
+    }
+  }
+  applyFilters(); // re-applies search/filter and recomputes the move-button edges
+  return true;
 }
 
 // ==================== Export + Progress ====================
@@ -1500,6 +1706,7 @@ function renderTableView(steps) {
       ${editableCell(s, 'description', n)}
       <td class="table-url" title="${Utils.escapeHtml(url || '')}">${Utils.escapeHtml(shortUrl(url))}</td>
       <td class="table-time">${s.timestamp ? Utils.escapeHtml(new Date(s.timestamp).toLocaleTimeString()) : '—'}</td>
+      <td class="table-verdict" data-verdict="${s.verdict === 'pass' || s.verdict === 'fail' ? s.verdict : ''}">${Utils.escapeHtml(verdictLabel(s))}</td>
     </tr>`;
   }).join('');
 
@@ -1509,7 +1716,7 @@ function renderTableView(steps) {
       <caption class="visually-hidden">Recorded steps</caption>
       <thead><tr>
         <th scope="col">#</th><th scope="col">Action</th><th scope="col">Field name</th>
-        <th scope="col">Value</th><th scope="col">Description</th><th scope="col">URL</th><th scope="col">Time</th>
+        <th scope="col">Value</th><th scope="col">Description</th><th scope="col">URL</th><th scope="col">Time</th><th scope="col">Result</th>
       </tr></thead>
       <tbody>${rows}</tbody>
     </table>`;
@@ -1701,6 +1908,106 @@ function wireDialog(overlay, closeBtn) {
   });
 }
 
+// ==================== E-4: hide parts of a screenshot ====================
+// The automatic covers only know about form fields. Here the user can black
+// out anything else (an account number in a table, a customer's name) before
+// exporting. The boxes are burned into the stored image.
+
+let _redactStepId = null;
+let _redactBoxes = [];
+
+function setRedactMode(on) {
+  const layer = document.getElementById('redactLayer');
+  layer.hidden = !on;
+  layer.innerHTML = '';
+  _redactBoxes = [];
+  document.getElementById('redactStartBtn').hidden = on;
+  for (const id of ['redactHint', 'redactUndoBtn', 'redactCancelBtn', 'redactSaveBtn']) {
+    document.getElementById(id).hidden = !on;
+  }
+}
+
+function setupRedactTool() {
+  const layer = document.getElementById('redactLayer');
+  const img = document.getElementById('screenshotViewerImg');
+  if (!layer || !img) return;
+  let start = null;
+  let box = null;
+
+  document.getElementById('redactStartBtn').addEventListener('click', () => setRedactMode(true));
+  document.getElementById('redactCancelBtn').addEventListener('click', () => setRedactMode(false));
+  document.getElementById('redactUndoBtn').addEventListener('click', () => {
+    _redactBoxes.pop();
+    layer.lastElementChild?.remove();
+  });
+  document.getElementById('redactSaveBtn').addEventListener('click', () => trackWrite(saveRedactedScreenshot()));
+
+  layer.addEventListener('pointerdown', (e) => {
+    const r = layer.getBoundingClientRect();
+    start = { x: e.clientX - r.left, y: e.clientY - r.top };
+    box = document.createElement('div');
+    box.className = 'redact-box';
+    layer.appendChild(box);
+    layer.setPointerCapture(e.pointerId);
+  });
+  layer.addEventListener('pointermove', (e) => {
+    if (!start || !box) return;
+    const r = layer.getBoundingClientRect();
+    const x = Math.max(0, Math.min(e.clientX - r.left, r.width));
+    const y = Math.max(0, Math.min(e.clientY - r.top, r.height));
+    Object.assign(box.style, {
+      left: `${Math.min(start.x, x)}px`, top: `${Math.min(start.y, y)}px`,
+      width: `${Math.abs(x - start.x)}px`, height: `${Math.abs(y - start.y)}px`
+    });
+  });
+  layer.addEventListener('pointerup', () => {
+    if (!box) return;
+    const w = parseFloat(box.style.width) || 0;
+    const h = parseFloat(box.style.height) || 0;
+    if (w < 4 || h < 4) { box.remove(); }
+    else {
+      // Store in the image's own pixels so the result does not depend on how
+      // large the viewer happened to show it.
+      const scale = img.naturalWidth / img.clientWidth;
+      _redactBoxes.push({
+        x: parseFloat(box.style.left) * scale, y: parseFloat(box.style.top) * scale,
+        w: w * scale, h: h * scale
+      });
+    }
+    start = null;
+    box = null;
+  });
+}
+
+async function saveRedactedScreenshot() {
+  const img = document.getElementById('screenshotViewerImg');
+  if (!_redactStepId || !_redactBoxes.length) { setRedactMode(false); return; }
+  try {
+    const assets = await storage.getAssetsByStepId(_redactStepId, sessionId);
+    const asset = assets && assets[0];
+    if (!asset) throw new Error('screenshot not found');
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    ctx.fillStyle = '#111827';
+    for (const b of _redactBoxes) ctx.fillRect(b.x, b.y, b.w, b.h);
+    const original = asset.dataUrl || asset.data || '';
+    const mime = /^data:image\/jpe?g/i.test(original) ? 'image/jpeg' : 'image/png';
+    const dataUrl = canvas.toDataURL(mime, 0.92);
+    await storage.replaceAsset({ ...asset, dataUrl, data: undefined, redacted: true });
+    invalidateAssetCache();
+    await renderSteps();
+    img.src = dataUrl;
+    setRedactMode(false);
+    showMessage('Screenshot saved with the hidden areas blacked out.', 'success');
+  } catch (err) {
+    Logger.error('Failed to save redacted screenshot:', err);
+    showMessage(`Couldn't save the screenshot — ${err.message}`, 'error');
+  }
+}
+
 function openScreenshotViewer(stepId) {
   const overlay = document.getElementById('screenshotViewer');
   const img = document.getElementById('screenshotViewerImg');
@@ -1712,6 +2019,8 @@ function openScreenshotViewer(stepId) {
   img.src = thumb.src;
   img.alt = `Screenshot for step ${n}`;
   img.hidden = false;
+  _redactStepId = stepId; // E-4
+  setRedactMode(false);
   if (title) title.textContent = n ? `Step ${n} — screenshot` : 'Screenshot';
   openDialog(overlay);
 }
@@ -1774,9 +2083,14 @@ async function handleSaveAndExport() {
     showProgressModal();
 
     // R-004: the Configure Export panel's choices reach the export.
+    exportCancelRequested = false;
     const result = await exportService.exportSession(sessionId, format, (progress) => {
       updateProgressUI(progress.percent || 0, progress.status);
     }, readExportConfig());
+
+    // The user may press Cancel in the moment between the file being built
+    // and the download starting; the dialog has already said "cancelled".
+    if (exportCancelRequested) throw exportCancelledError();
 
     let downloadUrl;
     const filename = result.filename.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
@@ -1810,7 +2124,7 @@ async function handleSaveAndExport() {
     hideProgressModal();
     // FUNC-009: a user-triggered cancelExport() surfaces here as a thrown
     // error from exportSession — show it as a neutral cancellation, not a failure.
-    if (/cancel/i.test(error?.message || '')) {
+    if (error?.name === 'ExportCancelled') {
       showMessage('Export cancelled.', 'info');
     } else {
       Logger.error('Save and export failed:', error);

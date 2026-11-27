@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- TestSnapper icon, redrawn as a vector from the published Web Store icon:
+       a checklist card being clicked, with a REC badge. 48px and up;
+       icon-small.svg is the 16–32px version. -->
+  <rect width="128" height="128" rx="27" fill="#2F5FC4"/>
+  <!-- REC badge -->
+  <rect x="8.5" y="8.5" width="47" height="17.5" rx="5" fill="#fff" stroke="#000" stroke-width="2.4"/>
+  <circle cx="18.5" cy="17.3" r="4.4" fill="#E5484D"/>
+  <text x="26.2" y="21.6" font-family="Arial, Helvetica, sans-serif" font-size="12.2" font-weight="900" fill="#000">REC</text>
+  <!-- Checklist card -->
+  <rect x="33" y="35" width="60" height="55.5" rx="6.5" fill="#fff"/>
+  <rect x="45" y="50" width="8" height="8" rx="1.6" fill="#2F5FC4"/>
+  <rect x="59" y="51" width="28" height="5.5" rx="2.75" fill="#C7D3EA"/>
+  <rect x="45" y="66" width="8" height="8" rx="1.6" fill="#4FAE6E"/>
+  <path d="M46.9 70.1l1.8 1.8 3.4-3.6" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="59" y="67" width="28" height="5.5" rx="2.75" fill="#C7D3EA"/>
+  <!-- Cursor -->
+  <path d="M68.5 69.5v24l6.2-5.8 4.6 9.8 4.6-2.2-4.6-9.6h8.4z" fill="#4FAE6E" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/>
+</svg>

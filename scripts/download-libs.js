@@ -33,10 +33,10 @@ const LIBRARIES = [
   {
     name: 'docx.min.js',
     url: 'https://unpkg.com/docx@7.8.2/build/index.js',
-    // sha384 of unpkg's docx@7.8.2/build/index.js, byte-identical to the copy
-    // in libs/ (verified 2026-10-24). The earlier TOFU pin from 2026-07-04
-    // matched neither the official file nor the committed one, so
-    // `npm run setup-libs` failed on every clean checkout.
+    // T-42: was trust-on-first-use, and the pinned copy carried a CRLF that
+    // git's autocrlf had added to its first line (code identical). Now the
+    // pristine upstream bytes, identical from unpkg, jsDelivr and the npm
+    // tarball on 2026-10-03.
     knownSha384: 'zjTqOObJTD6OT6CUn8mSpDY+crIiP0cX457OjcZosSATiUFbmdXa9KRScjfLVxFH'
   },
   // P2-7: html2pdf.bundle.min.js removed. `grep -rn html2pdf src/` returned
@@ -50,11 +50,12 @@ const LIBRARIES = [
     // Extension CSP (script-src 'self') blocks CDN scripts; this local copy
     // is loaded via chrome.runtime.getURL in export-service.js.
     //
-    // sha384 of jspdf@2.5.1 UMD — cross-verified identical from cdnjs,
-    // jsdelivr, and unpkg on 2026-07-04.
+    // T-18: 2.5.1 carried CVE-2025-29907 (ReDoS via addImage). 4.2.1 has no
+    // open advisories; its sha384 is identical from cdnjs, jsDelivr, unpkg
+    // and the npm tarball (2026-10-03).
     name: 'jspdf.umd.min.js',
-    url: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
-    knownSha384: 'JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk'
+    url: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/4.2.1/jspdf.umd.min.js',
+    knownSha384: 'qovJwSBbRDPP5cEjCp8S0UP66wrvnjaa60XMOGzTNanrThcrGfXfnZkvgY8N1KT3'
   }
 ];
 
@@ -64,12 +65,25 @@ if (!fs.existsSync(LIBS_DIR)) {
   console.log('Created libs/ directory');
 }
 
+// T-42: redirects used to be followed without limit and to any host.
+const MAX_REDIRECTS = 5;
+const ALLOWED_HOSTS = new Set(['unpkg.com', 'cdn.jsdelivr.net', 'cdnjs.cloudflare.com']);
+
 /**
- * Download a file following redirects.
- * Returns the downloaded bytes as a Buffer.
+ * Download a file following redirects (at most MAX_REDIRECTS, https only, and
+ * only to the CDN hosts above). Returns the downloaded bytes as a Buffer.
  */
-function downloadFile(url, dest) {
+function downloadFile(url, dest, redirectsLeft = MAX_REDIRECTS) {
   return new Promise((resolve, reject) => {
+    let parsed;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return reject(new Error(`Invalid download URL: ${url}`));
+    }
+    if (parsed.protocol !== 'https:' || !ALLOWED_HOSTS.has(parsed.hostname)) {
+      return reject(new Error(`Refusing to download from ${parsed.origin} — not an allowed CDN host`));
+    }
     const file = fs.createWriteStream(dest);
     const chunks = [];
 
@@ -78,7 +92,11 @@ function downloadFile(url, dest) {
       if (response.statusCode === 301 || response.statusCode === 302 || response.statusCode === 307 || response.statusCode === 308) {
         file.close();
         try { fs.unlinkSync(dest); } catch { /* ignore */ }
-        return downloadFile(response.headers.location, dest)
+        if (redirectsLeft <= 0) {
+          return reject(new Error(`Too many redirects downloading ${url}`));
+        }
+        const next = new URL(response.headers.location, url).toString();
+        return downloadFile(next, dest, redirectsLeft - 1)
           .then(resolve)
           .catch(reject);
       }

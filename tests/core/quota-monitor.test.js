@@ -262,3 +262,21 @@ describe('QuotaMonitor._notifyQuotaWarning', () => {
     }).not.toThrow();
   });
 });
+
+describe('QuotaMonitor.checkQuota — T-13 measurement reuse', () => {
+  it('reuses a below-warning measurement for a few seconds', async () => {
+    const qm = new QuotaMonitor(1000);
+    mockBytesInUse = 100;
+    await qm.checkQuota();
+    mockBytesInUse = 990; // would be critical if measured again
+    await expect(qm.checkQuota()).resolves.toMatchObject({ used: 100 });
+  });
+
+  it('measures again once usage has reached the warning line', async () => {
+    const qm = new QuotaMonitor(1000);
+    mockBytesInUse = 850; // warning
+    await qm.checkQuota();
+    mockBytesInUse = 990; // critical
+    await expect(qm.checkQuota()).rejects.toThrow();
+  });
+});

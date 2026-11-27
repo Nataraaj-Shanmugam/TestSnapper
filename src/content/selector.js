@@ -37,27 +37,6 @@ class SelectorEngine {
   }
 
   /**
-   * Check if this step is a duplicate of recent steps.
-   * Helps prevent duplicate entries from rapid interactions.
-   */
-  isStepDuplicate(newStep, existingSteps, timeWindow = 3000) {
-    if (!existingSteps || existingSteps.length === 0) return false;
-
-    // Get recent steps within time window
-    const recentSteps = existingSteps.filter(step =>
-      newStep.timestamp - step.timestamp < timeWindow
-    );
-
-    // Check for exact duplicate
-    return recentSteps.some(step =>
-      step.action === newStep.action &&
-      step.selector?.css === newStep.selector?.css &&
-      step.value === newStep.value &&
-      step.fieldName === newStep.fieldName
-    );
-  }
-
-  /**
    * Generate multiple selector candidates for an element
    * Returns array of {selector, type, score, isUnique}
    */
@@ -309,7 +288,7 @@ class SelectorEngine {
 
     for (const [attrName, testId] of attrs) {
       if (!testId) continue;
-      const cssSelector = `[${attrName}="${testId}"]`;
+      const cssSelector = `[${attrName}="${this._attr(testId)}"]`;
       const xpathSelector = `//*[@${attrName}=${this._escapeXPathValue(testId)}]`;
       candidates.push({
         selector: cssSelector,
@@ -332,7 +311,7 @@ class SelectorEngine {
   _addNameSelectors(element, candidates) {
     if (element.name) {
       const tag = element.tagName.toLowerCase();
-      const selector = `${tag}[name="${element.name}"]`;
+      const selector = `${tag}[name="${this._attr(element.name)}"]`;
       candidates.push({
         selector: selector,
         type: 'css-name',
@@ -358,20 +337,20 @@ class SelectorEngine {
 
     if (ariaLabel) {
       candidates.push({
-        selector: `${tag}[aria-label="${ariaLabel}"]`,
+        selector: `${tag}[aria-label="${this._attr(ariaLabel)}"]`,
         type: 'css-aria',
         strategy: 'aria-label',
-        isUnique: this._isUnique(`[aria-label="${ariaLabel}"]`, element),
+        isUnique: this._isUnique(`[aria-label="${this._attr(ariaLabel)}"]`, element),
         length: 16 + ariaLabel.length
       });
     }
 
     if (ariaLabelledBy) {
       candidates.push({
-        selector: `${tag}[aria-labelledby="${ariaLabelledBy}"]`,
+        selector: `${tag}[aria-labelledby="${this._attr(ariaLabelledBy)}"]`,
         type: 'css-aria-ref',
         strategy: 'aria-labelledby',
-        isUnique: this._isUnique(`[aria-labelledby="${ariaLabelledBy}"]`, element),
+        isUnique: this._isUnique(`[aria-labelledby="${this._attr(ariaLabelledBy)}"]`, element),
         length: 22 + ariaLabelledBy.length
       });
     }
@@ -380,7 +359,7 @@ class SelectorEngine {
   _addPlaceholderSelectors(element, candidates) {
     const tag = element.tagName.toLowerCase();
     if (tag === 'input' && element.placeholder) {
-      const selector = `input[placeholder="${element.placeholder}"]`;
+      const selector = `input[placeholder="${this._attr(element.placeholder)}"]`;
       candidates.push({
         selector: selector,
         type: 'css-placeholder',
@@ -390,7 +369,7 @@ class SelectorEngine {
       });
 
       if (element.type) {
-        const typeSelector = `input[type="${element.type}"][placeholder="${element.placeholder}"]`;
+        const typeSelector = `input[type="${this._attr(element.type)}"][placeholder="${this._attr(element.placeholder)}"]`;
         candidates.push({
           selector: typeSelector,
           type: 'css-type-placeholder',
@@ -421,10 +400,10 @@ class SelectorEngine {
       if (element.hasAttribute('v-model')) {
         const vModel = element.getAttribute('v-model');
         candidates.push({
-          selector: `[v-model="${vModel}"]`,
+          selector: `[v-model="${this._attr(vModel)}"]`,
           type: 'vue-model',
           strategy: 'Vue',
-          isUnique: this._isUnique(`[v-model="${vModel}"]`, element),
+          isUnique: this._isUnique(`[v-model="${this._attr(vModel)}"]`, element),
           length: vModel.length + 12
         });
       }
@@ -432,7 +411,7 @@ class SelectorEngine {
       // Other v- attributes (skip `:` shorthand — colon is invalid in CSS selectors)
       Array.from(element.attributes).forEach(attr => {
         if (attr.name.startsWith('v-') && !attr.name.startsWith(':')) {
-          const sel = `[${attr.name}="${attr.value}"]`;
+          const sel = `[${attr.name}="${this._attr(attr.value)}"]`;
           candidates.push({
             selector: sel,
             type: 'vue-attr',
@@ -453,7 +432,7 @@ class SelectorEngine {
       // ng-model / [ngModel] is most stable — escape brackets for valid CSS
       const ngModel = element.getAttribute('ng-model') || element.getAttribute('[ngModel]');
       if (ngModel) {
-        const sel = `[ng-model="${ngModel}"]`;
+        const sel = `[ng-model="${this._attr(ngModel)}"]`;
         candidates.push({
           selector: sel,
           type: 'angular-model',
@@ -469,7 +448,7 @@ class SelectorEngine {
         // Skip bracket-syntax (e.g. [ngModel]) and event-binding (e.g. (click)) —
         // these contain [ ] ( ) which produce invalid CSS selectors.
         if (attr.name.startsWith('ng-') || attr.name.startsWith('*ng')) {
-          const sel = `[${cssEscape(attr.name)}="${attr.value}"]`;
+          const sel = `[${cssEscape(attr.name)}="${this._attr(attr.value)}"]`;
           candidates.push({
             selector: sel,
             type: 'angular-attr',
@@ -491,7 +470,7 @@ class SelectorEngine {
       Array.from(element.attributes).forEach(attr => {
         if (attr.name.startsWith('bind:') || attr.name.startsWith('on:') ||
             attr.name.startsWith('use:') || attr.name.startsWith('class:')) {
-          const sel = `[${cssEscSvelte(attr.name)}="${attr.value}"]`;
+          const sel = `[${cssEscSvelte(attr.name)}="${this._attr(attr.value)}"]`;
           candidates.push({
             selector: sel,
             type: 'svelte-attr',
@@ -512,7 +491,7 @@ class SelectorEngine {
       Array.from(element.attributes).forEach(attr => {
         if (attr.name.startsWith('use:') || attr.name.startsWith('prop:') ||
             attr.name.startsWith('on:') || attr.name.startsWith('attr:')) {
-          const sel = `[${cssEscSolid(attr.name)}="${attr.value}"]`;
+          const sel = `[${cssEscSolid(attr.name)}="${this._attr(attr.value)}"]`;
           candidates.push({
             selector: sel,
             type: 'solid-attr',
@@ -1032,7 +1011,29 @@ class SelectorEngine {
   /**
    * NEW: Clean and format field names for better readability
    */
+  /**
+   * T-44: escape a page-controlled value for use inside a quoted attribute
+   * selector. ID and class strategies already escaped; these didn't, so a
+   * data-testid like `a" i], [type="password` built a valid selector that
+   * matched a different element (and threw for values with a backslash).
+   * @param {*} value
+   * @returns {string}
+   */
+  _attr(value) {
+    const text = String(value);
+    if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') return CSS.escape(text);
+    return text.replace(/["\\]/g, '\\$&');
+  }
+
   _cleanFieldName(text) {
+    // T-33: the resolver's cleaner keeps acronyms (SSN, IBAN, VAT ID) and
+    // splits ACRONYMWord runs; this copy didn't, so fallback and form names
+    // came out as "Ssn". Delegate when the resolver is loaded (it always is in
+    // the extension — it is injected right after this file).
+    if (typeof window !== 'undefined' && window.FieldNameResolver) {
+      this._nameCleaner = this._nameCleaner || new window.FieldNameResolver();
+      return this._nameCleaner._cleanFieldName(text);
+    }
     return text
       .replace(/[*:]/g, '')                          // Remove asterisks and colons
       .replace(/([a-z])([A-Z])/g, '$1 $2')          // camelCase to spaces
@@ -1077,7 +1078,7 @@ class SelectorEngine {
 
   _getLabelText(element) {
     if (element.id) {
-      const label = document.querySelector(`label[for="${element.id}"]`);
+      const label = document.querySelector(`label[for="${this._attr(element.id)}"]`);
       if (label) {
         return label.innerText || label.textContent;
       }

@@ -16,7 +16,7 @@
 
 import { Logger } from './logger.js';
 
-const PENDING_INDEX_KEY = 'testsnapper_pending_index';
+import { PENDING_INDEX_KEY } from './storage-keys.js';
 
 // In-process mutex: serializes RMW operations within a single context (MED-002).
 // Cross-context races (SW + window) are inherently improbable given single-actor

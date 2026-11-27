@@ -42,6 +42,23 @@ export function sanitizeUrl(url) {
   }
 }
 
+/**
+ * T-02: return a copy of a session whose recorded start URL (`env.url`) has
+ * sensitive query/fragment keys removed. Steps were sanitised at capture time
+ * from SEC-1 on, but the session's own start URL never was — so a recording
+ * started on an OAuth callback or a magic-link page kept its token and the
+ * JSON export published it as `environment.url`. Used at capture, in exports
+ * and in backups (the latter two also cover sessions stored before the fix).
+ * @param {Object} session
+ * @returns {Object} the same object when there is nothing to change
+ */
+export function sanitizeSessionEnv(session) {
+  if (!session || !session.env || typeof session.env.url !== 'string') return session;
+  const url = sanitizeUrl(session.env.url);
+  if (url === session.env.url) return session;
+  return { ...session, env: { ...session.env, url } };
+}
+
 // ── PII patterns (SEC-3: broadened) ──────────────────────────────────────────
 // Stored WITHOUT the /g flag; add /g inline where global replace is needed.
 const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;

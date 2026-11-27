@@ -67,34 +67,8 @@ var FieldNameResolver = (function () {
     'description', 'comment', 'message', 'chat', 'notification'
   ];
 
-  // ── Element kinds ──────────────────────────────────────────────────
-  var BUTTON_INPUT_TYPES = { submit: true, button: true, reset: true, image: true };
+  // A sibling label search stops at any of these: further back is another field.
   var CONTROL_SELECTOR = 'input, select, textarea, button';
-
-  /** Buttons and links are named by their own text, never by a nearby label. */
-  function isButtonLike(el) {
-    var tag = el.tagName;
-    if (tag === 'BUTTON' || tag === 'A') return true;
-    if (tag === 'INPUT' && BUTTON_INPUT_TYPES[(el.type || '').toLowerCase()]) return true;
-    var role = el.getAttribute && el.getAttribute('role');
-    return role === 'button' || role === 'link' || role === 'menuitem' || role === 'tab';
-  }
-
-  function isFormControl(el) {
-    return el.matches ? el.matches(CONTROL_SELECTOR) : false;
-  }
-
-  /**
-   * A label that names some other control must not name this one. In a flat
-   * form (label, input, label, input, button) the nearest previous <label>
-   * of the Sign in button is "Password", which is how a click on Sign in was
-   * recorded as 'Click "Password"'.
-   */
-  function labelBelongsTo(label, element) {
-    if (label.control) return label.control === element;   // for= target, or a wrapped control
-    if (label.htmlFor) return false;                        // for= points at something else
-    return !label.querySelector(CONTROL_SELECTOR);
-  }
 
   /**
    * Initialize the field name resolver
@@ -105,6 +79,62 @@ var FieldNameResolver = (function () {
     this._selectorEngine = selectorEngine || null;
     this._cache = new WeakMap();
     this._cachedFrameLabel = null;
+  }
+
+  var BUTTON_INPUT_TYPES = ['submit', 'button', 'reset', 'image'];
+
+  var KNOWN_ACRONYMS = [
+    'SSN', 'IBAN', 'VAT', 'DOB', 'URL', 'ID', 'ZIP', 'EIN', 'PIN', 'CVV',
+    'CVC', 'PO', 'NHS', 'TIN', 'ABN', 'GST', 'VIN', 'IMEI', 'ITIN', 'SIN',
+    'BSB', 'NIF', 'API', 'OTP', 'IP', 'PAN', 'UPI', 'IFSC', 'SWIFT', 'BIC'
+  ];
+
+  /** T-53: inputs, selects and textareas that hold a value (not button-like inputs). */
+  function isFormField(element) {
+    var tag = element.tagName ? element.tagName.toLowerCase() : '';
+    if (tag === 'select' || tag === 'textarea' || element.isContentEditable) return true;
+    var role = element.getAttribute && element.getAttribute('role');
+    if (role && /^(textbox|searchbox|combobox|spinbutton|slider|listbox)$/.test(role)) return true;
+    if (tag !== 'input') return false;
+    return BUTTON_INPUT_TYPES.indexOf((element.type || 'text').toLowerCase()) === -1;
+  }
+
+  /**
+   * T-53: how a strategy's result should be cleaned. Only identifiers (name,
+   * id) are rewritten into words; text the page author wrote is kept as
+   * written, so "playwright-core" and "T-Shirt" are not turned into
+   * "Playwright core" and "T Shirt".
+   */
+  function sourceKind(resolver, strategy, element) {
+    if (strategy === resolver._fromMeaningfulAttributes) return 'identifier';
+    if (strategy === resolver._fromButtonContext || strategy === resolver._fromElementText) return 'text';
+    // The aria-label of a link or button stands in for its text ("playwright-core,
+    // (Directory)" on GitHub); a field's aria-label is a label.
+    if (strategy === resolver._fromAriaAttributes && !isFormField(element)) return 'text';
+    return 'label';
+  }
+
+  /**
+   * T-53: what a control says, as the author wrote it. innerText applies CSS
+   * text-transform, so an uppercase-styled "Bespoke AI" read "BESPOKE AI" and
+   * was then title-cased to "Bespoke Ai". When the source text differs only in
+   * case, use the source; otherwise keep innerText (it drops hidden text).
+   */
+  function visibleText(element) {
+    var shown = (element.innerText || '').replace(/\s+/g, ' ').trim();
+    var source = (element.textContent || '').replace(/\s+/g, ' ').trim();
+    if (!shown) return source;
+    return source && source.toLowerCase() === shown.toLowerCase() ? source : shown;
+  }
+
+  /**
+   * T-53: a <label> tied to a different control (by `for` or by wrapping it)
+   * is that control's name, not a neighbour's.
+   */
+  function belongsToAnotherControl(label, element) {
+    if (!label) return false;
+    if (label.control) return label.control !== element;
+    return !!label.htmlFor;
   }
 
   /**
@@ -118,36 +148,56 @@ var FieldNameResolver = (function () {
 
     if (this._cache.has(element)) return this._cache.get(element);
 
-    var strategies = isButtonLike(element)
-      ? [
-        // A button's own text is its name; labels, name and id come after.
+    // A form field is named like assistive tech names it: aria-label /
+    // aria-labelledby first (they override <label>), then its label,
+    // placeholder and group, and only then its name/id. T-53: aria used to come
+    // after the label strategy, whose sibling fallbacks then named an
+    // aria-labelled field after the field before it.
+    var strategies = [
+      this._fromAriaAttributes,
+      this._fromExplicitLabel,
+      this._fromPlaceholder,
+      this._fromFormGroup,
+      this._fromMeaningfulAttributes,
+      this._fromButtonContext,
+      this._fromElementText,
+      this._fromProximityText,
+      this._fromShadowDOMLabels,
+      this._fromFrameContext
+    ];
+
+    // T-46: a button or link is named by its aria-label, then its own text —
+    // what a reader of the exported document will look for. T-53: the same
+    // goes for <input type="submit" value="Go"> (was named from its id, "Nav
+    // Search Submit Button") and for anything else clickable that is not a
+    // form field (a heading with id="pay-title" read "Pay Title", not "Payment").
+    if (!isFormField(element)) {
+      strategies = [
         this._fromAriaAttributes,
         this._fromButtonContext,
+        this._fromExplicitLabel,
         this._fromElementText,
-        this._fromExplicitLabel,
         this._fromMeaningfulAttributes,
-        this._fromShadowDOMLabels,
-        this._fromFrameContext
-      ]
-      : [
-        this._fromExplicitLabel,
-        this._fromAriaAttributes,
-        this._fromPlaceholder,
         this._fromFormGroup,
-        this._fromMeaningfulAttributes,
-        this._fromButtonContext,
-        this._fromElementText,
         this._fromProximityText,
         this._fromShadowDOMLabels,
         this._fromFrameContext
       ];
+    }
 
     for (var i = 0; i < strategies.length; i++) {
       try {
         var name = strategies[i].call(this, element);
-        if (name && this._isQualityName(name)) {
-          var cleaned = this._cleanFieldName(name);
-          if (cleaned && this._isQualityName(cleaned)) {
+        var kind = sourceKind(this, strategies[i], element);
+        // A control's own visible text is its name even when it is a common
+        // word: a button that says "Submit" is called "Submit". The generic
+        // list is for attribute values and guesses ("submit", "text", "field").
+        var ok = kind === 'text'
+          ? function (n) { return !!n && n.trim().length > 0 && n.length <= 200; }
+          : this._isQualityName.bind(this);
+        if (name && ok(name)) {
+          var cleaned = this._cleanFieldName(name, kind);
+          if (cleaned && ok(cleaned)) {
             this._cache.set(element, cleaned);
             return cleaned;
           }
@@ -178,16 +228,18 @@ var FieldNameResolver = (function () {
 
     var name = form.getAttribute('name');
     var id = form.id;
+    // T-53: author-written names are kept as written; only name/id are
+    // rewritten into words.
     var candidates = [
-      this._fromAriaAttributes(form),
-      form.getAttribute('title'),
-      name && !this._isGenerated(name) ? name : null,
-      id && !this._isGenerated(id) ? id : null
+      [this._fromAriaAttributes(form), 'label'],
+      [form.getAttribute('title'), 'label'],
+      [name && !this._isGenerated(name) ? name : null, 'identifier'],
+      [id && !this._isGenerated(id) ? id : null, 'identifier']
     ];
     for (var i = 0; i < candidates.length; i++) {
-      var c = candidates[i];
+      var c = candidates[i][0];
       if (c && this._isQualityName(c)) {
-        var cleaned = this._cleanFieldName(c);
+        var cleaned = this._cleanFieldName(c, candidates[i][1]);
         if (cleaned && this._isQualityName(cleaned)) return cleaned;
       }
     }
@@ -245,16 +297,16 @@ var FieldNameResolver = (function () {
     var parentLabel = element.closest('label');
     if (parentLabel) return this._extractLabelText(parentLabel);
 
-    // 1d. Previous sibling label — only if it is this element's label. Stop
-    // at the first label or form control: anything further back belongs to
-    // another field.
+    // 1d. Previous sibling label — T-53: one that isn't another field's label.
+    // Stop at the first label or form control: anything further back belongs
+    // to another field (label, input, input → the second input has no label).
     var prev = element.previousElementSibling;
     while (prev) {
       if (prev.tagName === 'LABEL') {
-        if (labelBelongsTo(prev, element)) return this._extractLabelText(prev);
-        break;
+        if (!belongsToAnotherControl(prev, element)) return this._extractLabelText(prev);
+        break; // the nearest label belongs to a different field: stop here
       }
-      if (isFormControl(prev) || prev.querySelector(CONTROL_SELECTOR)) break;
+      if (prev.matches(CONTROL_SELECTOR) || prev.querySelector(CONTROL_SELECTOR)) break;
       prev = prev.previousElementSibling;
     }
 
@@ -276,16 +328,16 @@ var FieldNameResolver = (function () {
         return this._extractLabelText(siblingLabel);
       }
 
-      // Check parent's previous sibling for label
+      // Check parent's previous sibling for label — T-53: a free-standing one.
+      // The previous form group's label (First name) used to name a
+      // placeholder-only Last name field.
       var parentPrev = parent.previousElementSibling;
       if (parentPrev) {
-        if (parentPrev.tagName === 'LABEL' && labelBelongsTo(parentPrev, element)) {
+        if (parentPrev.tagName === 'LABEL' && !belongsToAnotherControl(parentPrev, element)) {
           return this._extractLabelText(parentPrev);
         }
-        var labelInPrev = parentPrev.querySelector('label');
-        if (labelInPrev && labelBelongsTo(labelInPrev, element)) {
-          return this._extractLabelText(labelInPrev);
-        }
+        var labelInPrev = parentPrev.tagName === 'LABEL' ? null : parentPrev.querySelector('label');
+        if (labelInPrev && !belongsToAnotherControl(labelInPrev, element)) return this._extractLabelText(labelInPrev);
       }
     }
 
@@ -408,8 +460,19 @@ var FieldNameResolver = (function () {
   FieldNameResolver.prototype._fromButtonContext = function (element) {
     var tag = element.tagName.toLowerCase();
 
+    // T-53: <input type="submit" value="Go"> shows its value as its text.
+    if (tag === 'input') {
+      var type = (element.type || '').toLowerCase();
+      if (type === 'image') return element.getAttribute('alt') || null;
+      if (type === 'submit' || type === 'button' || type === 'reset') {
+        var shown = (element.value || '').trim();
+        if (shown) return shown;
+        return type === 'submit' ? 'Submit' : (type === 'reset' ? 'Reset' : null);
+      }
+    }
+
     if (tag === 'button' || tag === 'a') {
-      var raw = element.innerText || element.textContent || '';
+      var raw = visibleText(element);
       // Strip PUA characters used by icon fonts (FontAwesome, Material Icons, etc.) (MED-009)
       var cleaned = raw.replace(/[-]/g, '').trim();
       return cleaned.length > 0 ? cleaned : null;
@@ -426,13 +489,6 @@ var FieldNameResolver = (function () {
       return element.getAttribute('alt');
     }
 
-    // <input type="submit|button|reset" value="…">, <input type="image" alt="…">
-    if (tag === 'input') {
-      var type = (element.type || '').toLowerCase();
-      if (type === 'image') return element.getAttribute('alt');
-      if (BUTTON_INPUT_TYPES[type]) return element.value || null;
-    }
-
     return null;
   };
 
@@ -446,7 +502,7 @@ var FieldNameResolver = (function () {
     var title = element.getAttribute('title');
     if (title && title.trim()) return title.trim();
 
-    var text = element.innerText || element.textContent;
+    var text = visibleText(element);
     if (text && text.trim()) {
       var trimmed = text.trim();
       if (trimmed.length < 50) return trimmed; // 50-char cap prevents paragraph-length labels (LOW-014)
@@ -491,12 +547,17 @@ var FieldNameResolver = (function () {
     while ((node = walker.nextNode()) && candidates.length < MAX_CANDIDATES) {
       // Skip text nodes that belong to the element itself (MED-032)
       if (element.contains(node.parentElement)) continue;
-      // ...and text of a <label> that names a different field
-      var ownerLabel = node.parentElement.closest('label');
-      if (ownerLabel && !labelBelongsTo(ownerLabel, element)) continue;
+      // T-53: a button's or link's text names that control, not a bare input
+      // beside it ("Type SAVE10 in Apply"); likewise another field's label.
+      if (node.parentElement.closest('button, a, select, option, textarea, [role="button"], [role="link"]')) continue;
+      if (belongsToAnotherControl(node.parentElement.closest('label'), element)) continue;
       var text = node.textContent.trim();
       if (text && text.length > 2 && text.length < 100 && !GENERIC_NAMES.has(text.toLowerCase())) {
-        var nodeRect = node.parentElement.getBoundingClientRect();
+        // T-53: measure the text itself. The parent's box was used, and every
+        // text node directly inside a <form> shares the form's box, so all the
+        // unlabelled checkboxes in it were named after the first text.
+        var nodeRect = textRect(node);
+        if (!nodeRect) continue;
         var distance = Math.hypot(
           nodeRect.left - rect.left,
           nodeRect.top - rect.top
@@ -513,6 +574,18 @@ var FieldNameResolver = (function () {
 
     return null;
   };
+
+  /** The on-screen box of a text node, or null when it isn't rendered. */
+  function textRect(node) {
+    try {
+      var range = document.createRange();
+      range.selectNodeContents(node);
+      var r = range.getBoundingClientRect();
+      if (r && (r.width || r.height)) return r;
+    } catch (e) { /* fall through */ }
+    var parentRect = node.parentElement && node.parentElement.getBoundingClientRect();
+    return parentRect && (parentRect.width || parentRect.height) ? parentRect : null;
+  }
 
   /**
    * Try to get label from Shadow DOM boundaries
@@ -601,7 +674,28 @@ var FieldNameResolver = (function () {
    * @param {string} text - Raw field name
    * @returns {string} Cleaned field name
    */
-  FieldNameResolver.prototype._cleanFieldName = function (text) {
+  FieldNameResolver.prototype._cleanFieldName = function (text, kind) {
+    // T-53: visible text and labels are kept as written: only required-field
+    // markers, a trailing colon and extra whitespace go. Shouted ALL-CAPS
+    // phrases still become Title Case. Labels also get a capital first letter
+    // and upper-case acronyms; a button's or link's own text is untouched.
+    if (kind === 'text' || kind === 'label') {
+      var kept = String(text).replace(/^\*+|\*+$/g, '').replace(/:\s*$/g, '').replace(/\s+/g, ' ').trim();
+      var letters = kept.replace(/[^A-Za-z]/g, '');
+      var shouted = letters.length > 3 && kept === kept.toUpperCase() && (/\s/.test(kept) || kind === 'label');
+      if (shouted) {
+        return kept.split(' ').map(function (word) {
+          if (KNOWN_ACRONYMS.indexOf(word.toUpperCase()) !== -1) return word.toUpperCase();
+          return word.charAt(0) + word.slice(1).toLowerCase();
+        }).join(' ');
+      }
+      if (kind === 'text') return kept;
+      var labelled = kept.split(' ').map(function (word) {
+        return KNOWN_ACRONYMS.indexOf(word.toUpperCase()) !== -1 ? word.toUpperCase() : word;
+      }).join(' ');
+      return labelled.charAt(0).toUpperCase() + labelled.slice(1);
+    }
+
     var cleaned = text
       .replace(/^\*+|\*+$/g, '')                     // Remove leading/trailing asterisks
       .replace(/:\s*$/g, '')                         // Remove trailing colons
@@ -627,12 +721,19 @@ var FieldNameResolver = (function () {
     //   2. an all-caps run inside otherwise mixed-case text — which only
     //      arises from camelCase splitting (userURL, customerPONumber), never
     //      from a shouted label.
-    var KNOWN_ACRONYMS = [
-      'SSN', 'IBAN', 'VAT', 'DOB', 'URL', 'ID', 'ZIP', 'EIN', 'PIN', 'CVV',
-      'CVC', 'PO', 'NHS', 'TIN', 'ABN', 'GST', 'VIN', 'IMEI', 'ITIN', 'SIN',
-      'BSB', 'NIF', 'API', 'OTP', 'IP', 'PAN', 'UPI', 'IFSC', 'SWIFT', 'BIC'
-    ];
     var isAllCapsInput = cleaned === cleaned.toUpperCase();
+
+    // Text the page author wrote as words ("I agree to the terms of sale",
+    // "Email address") keeps its own casing — Title Casing every word turned
+    // labels into "I Agree To The Terms Of Sale". Identifiers (workEmail,
+    // first_name) and shouted labels (FIRST NAME) are still Title Cased.
+    var authoredAsWords = /\s/.test(String(text).trim()) && !isAllCapsInput;
+    if (authoredAsWords) {
+      var words = cleaned.split(' ').map(function (word) {
+        return KNOWN_ACRONYMS.indexOf(word.toUpperCase()) !== -1 ? word.toUpperCase() : word;
+      }).join(' ');
+      return words.charAt(0).toUpperCase() + words.slice(1);
+    }
 
     return cleaned
       .split(' ')

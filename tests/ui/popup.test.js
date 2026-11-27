@@ -1,0 +1,87 @@
+/**
+ * The real popup (popup.html + popup.js) in jsdom with an in-memory chrome
+ * (T-47). The background is played by mock.state.runtimeReply.
+ */
+import { describe, it, expect, beforeAll, vi } from 'vitest';
+import fs from 'fs';
+import path from 'path';
+import { createChromeMock } from '../helpers/chrome-mock.js';
+import 'fake-indexeddb/auto'; // jsdom has no IndexedDB; folder sync keeps its handle there
+
+const POPUP = path.join(__dirname, '..', '..', 'src', 'ui', 'popup', 'popup.html');
+let mock;
+const tick = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+
+const DEFAULT_SETTINGS = {
+  includeTimestamp: true, autoSave: true, maxSessions: 25, screenshotSeconds: 5,
+  captureApiCalls: true, captureFailedCalls: false, captureAllCalls: true, autoScreenshot: false,
+  captureOnNavigation: true, smartDedup: true, imageQuality: 0.92, screenshotFormat: 'png', exportImageQuality: 'auto',
+};
+
+beforeAll(async () => {
+  const html = fs.readFileSync(POPUP, 'utf8');
+  document.body.innerHTML = html.slice(html.indexOf('<body') + html.slice(html.indexOf('<body')).indexOf('>') + 1, html.lastIndexOf('</body>'));
+
+  window.matchMedia = window.matchMedia || ((q) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} }));
+  mock = createChromeMock();
+  mock.state.runtimeReply = (msg) => {
+    switch (msg?.action) {
+      case 'getState': return { state: 'idle', session: null };
+      case 'getSettings': return { success: true, settings: { ...DEFAULT_SETTINGS } };
+      case 'getAllSessions': return { success: true, sessions: [] };
+      case 'getStorageUsage': return { success: true, usage: { used: 0, total: 1, percentage: 0 } };
+      default: return { success: true };
+    }
+  };
+  // Saved setting says API capture is on, but the optional permission was never granted.
+  mock.chrome.permissions.contains = vi.fn(async () => false);
+  vi.stubGlobal('chrome', mock.chrome);
+  window.chrome = mock.chrome;
+
+  await import('../../src/ui/popup/popup.js');
+  document.dispatchEvent(new Event('DOMContentLoaded'));
+  await tick(300);
+});
+
+describe('popup', () => {
+  it('shows a neutral Ready (not a red Stopped) when nothing is recording', () => {
+    expect(document.getElementById('stateText')?.textContent).toBe('Ready');
+    expect(document.getElementById('stateDot')?.className).toBe('state-dot ready');
+  });
+
+  it('T-27: says there are no recordings yet instead of a bare empty form', async () => {
+    document.querySelector('[data-tab="export"]')?.click();
+    await tick(200);
+    expect(document.getElementById('sessionSearchStatus').textContent).toMatch(/no recordings yet/i);
+  });
+
+  it('T-17: shows API capture off when the optional permission is missing', async () => {
+    await tick(50);
+    expect(document.getElementById('captureApiCalls').checked).toBe(false);
+  });
+
+  it('T-17: turning API capture on asks for the permission and stays off if refused', async () => {
+    mock.chrome.permissions.request = vi.fn(async () => false);
+    const box = document.getElementById('captureApiCalls');
+    box.checked = true;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+    await tick(50);
+    expect(mock.chrome.permissions.request).toHaveBeenCalledWith({ permissions: ['webRequest'] });
+    expect(box.checked).toBe(false);
+  });
+
+  it('T-04: a storageFull message is shown as an error', async () => {
+    const listener = mock.listeners.onMessage.at(-1);
+    listener({ action: 'storageFull' }, { id: mock.chrome.runtime.id }, () => {});
+    await tick(50);
+    const msg = document.getElementById('message');
+    expect(msg.textContent).toMatch(/storage is full/i);
+    expect(msg.className).toMatch(/error/);
+  });
+
+  it('T-41: section headings are h2 under the h1', () => {
+    expect(document.querySelectorAll('h1').length).toBe(1);
+    expect(document.querySelectorAll('h3').length).toBe(0);
+    expect(document.querySelectorAll('h2').length).toBeGreaterThan(5);
+  });
+});
