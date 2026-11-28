@@ -698,3 +698,27 @@ test('T-57: "Failed requests only" keeps 4xx/5xx and network errors, not the 200
     expect(calls.map((s) => s.apiStatus)).toEqual([500, 404, 'failed']);
   });
 });
+
+test('T-67: API capture ticked in the popup applies without pressing Save Settings', async () => {
+  const popup = await extensionPage();
+  const before = (await send(popup, { action: 'getSettings' })).settings;
+  try {
+    await popup.locator('#tab-settings').click();
+    await popup.locator('#captureApiCalls').check();
+    await popup.locator('#captureAllCalls').check();
+    // No Save Settings click: the change itself is saved
+    await expect.poll(async () => (await send(popup, { action: 'getSettings' })).settings.captureApiCalls).toBe(true);
+    await withApiServer(async (base) => {
+      const steps = await record(`/api-no-save-${Date.now()}`, apiPage(), async (page) => {
+        await page.locator('#go').click();
+        await expect(page.locator('#out')).toContainText('down', { timeout: 10_000 });
+        await page.waitForTimeout(800);
+      }, { origin: base });
+      const calls = steps.filter((s) => s.action === 'apicall' && s.url.startsWith(base));
+      expect(calls.map((s) => s.apiStatus), `got ${JSON.stringify(calls.map((s) => s.description))}`).toEqual([200, 500, 404]);
+    });
+  } finally {
+    await send(popup, { action: 'saveSettings', settings: before });
+    await popup.close().catch(() => {});
+  }
+});

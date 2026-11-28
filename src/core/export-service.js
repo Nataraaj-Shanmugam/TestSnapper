@@ -574,9 +574,13 @@ export class ExportService {
       .map((step, index) => {
         // Sanitize URL and navigate value
         const safeUrl = this._sanitizeUrl(step.url);
+        // T-68: an API call's value is its method; add the status, as every
+        // other format does, or a 500 reads the same as a 200.
         const safeValue = (step.action === 'navigate' && step.value)
           ? this._sanitizeUrl(step.value)
-          : (step.value || '');
+          : (step.action === 'apicall' && step.apiStatus !== undefined && step.apiStatus !== null)
+            ? `${step.value || ''} → ${step.apiStatus}`.trim()
+            : (step.value || '');
 
         return [
           // Q-9: was index + 1 AFTER screenshot rows were filtered out, so CSV

@@ -365,4 +365,15 @@ describe('1.1.8 release-test fixes (T-49, T-54, T-56)', () => {
     expect(content.charCodeAt(0)).toBe(0xFEFF);
     expect(content.slice(1).split('\n').slice(0, 2)).toEqual(['"Session","S"', '"Author","N/A"']);
   });
+
+  it('T-68: CSV gives an API call its status, so a 500 is not read as a 200', () => {
+    const api = (sequence, value, apiStatus) => ({ action: 'apicall', fieldName: 'API Call', value, apiStatus, sequence,
+      url: 'https://app.test/api/orders?token=abc' });
+    const { content } = service._exportCSV({ session: { name: 'S' }, steps: [
+      api(1, 'GET', 200), api(2, 'POST', 500), api(3, 'GET', 'failed'), { action: 'click', fieldName: 'Go', value: '', sequence: 4 }
+    ] }, 's1');
+    const rows = content.split('\n').filter((l) => /^"\d+",/.test(l)).map((l) => l.split('","')[3]);
+    expect(rows).toEqual(['GET → 200', 'POST → 500', 'GET → failed', '']);
+    expect(content).not.toContain('token=abc');
+  });
 });

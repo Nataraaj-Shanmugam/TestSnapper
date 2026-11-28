@@ -7,6 +7,10 @@
   delivers no request events for an optional `webRequest` grant until the browser restarts, so
   `webRequest` is now a regular permission. It adds no install warning, and requests are still
   observed only while a recording runs with the setting on.
+- Settings applied only after **Save Settings**, so turning a setting on and pressing Start ignored
+  it (T-67). Changes are now saved as you make them; an imported settings file still waits for Save.
+- CSV gave an API call's method but not its status, so a failed call looked like a successful one
+  (T-68). The value is now `POST → 500`, as in the other formats.
 
 ## 1.1.9 — 2026-11-28
 

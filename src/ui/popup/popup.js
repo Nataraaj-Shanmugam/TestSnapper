@@ -375,7 +375,7 @@ function applyProfile(name) {
   const preset = SETTING_PROFILES[name];
   if (!preset) return;
   applySettingsToForm({ ...readSettingsForm(), ...preset });
-  showMessage('Profile applied — press Save Settings to keep it.', 'info');
+  autoSaveSettings('Profile applied and saved.'); // T-67
 }
 
 function handleExportSettings() {
@@ -538,8 +538,14 @@ function setupV12PopupFeatures() {
   const profile = document.getElementById('settingsProfile');
   profile?.addEventListener('change', () => applyProfile(profile.value));
   // Any manual edit to a profiled setting means the form is now "Custom".
+  // T-67: and it is saved straight away. Settings used to apply only after
+  // Save Settings, so turning API capture on and pressing Start recorded
+  // nothing. (Imports still wait for Save: see handleImportSettings.)
   document.getElementById('settings-tab')?.addEventListener('change', (e) => {
-    if (e.target && e.target.id !== 'settingsProfile' && e.target.id !== 'importSettingsFile') syncProfileSelect();
+    const id = e.target && e.target.id;
+    if (id === 'settingsProfile' || id === 'importSettingsFile') return;
+    syncProfileSelect();
+    autoSaveSettings();
   });
 
   document.getElementById('exportSettingsBtn')?.addEventListener('click', handleExportSettings);
@@ -720,6 +726,7 @@ async function getCurrentTab() {
  */
 async function handleStart() {
   try {
+    await pendingSettingsSave; // T-67: a setting changed just before Start applies to this recording
     const tab = await getCurrentTab();
 
     // Check if we have necessary permissions
@@ -1029,6 +1036,20 @@ async function handleRestoreAll(event) {
  * Includes validation for all settings (BUG FIX: POP-002)
  */
 async function handleSaveSettings() {
+  await saveSettingsNow();
+}
+
+// T-67: settings save as they change. Saves run one after another, and Start
+// waits for the last one, so a setting changed just before Start applies.
+let pendingSettingsSave = Promise.resolve(true);
+
+function autoSaveSettings(savedText = 'Settings saved.') {
+  pendingSettingsSave = pendingSettingsSave.then(() => saveSettingsNow(savedText, 1500));
+  return pendingSettingsSave;
+}
+
+/** Validate the Settings form and save it. Resolves to true when saved. */
+async function saveSettingsNow(savedText = 'Settings saved!', duration) {
   try {
     // Validate settings before saving
     const screenshotSecondsValue = parseInt(screenshotSeconds?.value) || 5;
@@ -1039,12 +1060,12 @@ async function handleSaveSettings() {
     // Validation ranges
     if (screenshotSecondsValue < 1 || screenshotSecondsValue > 60) {
       showMessage("Screenshot interval must be between 1-60 seconds", "error");
-      return;
+      return false;
     }
 
     if (maxSessionsValue < 1 || maxSessionsValue > 100) {
       showMessage("Max sessions must be between 1-100", "error");
-      return;
+      return false;
     }
 
     // Single source for the field list, shared with settings Export/Import.
@@ -1055,14 +1076,16 @@ async function handleSaveSettings() {
       settings
     });
 
-    if (res.success) {
-      showMessage('Settings saved!', 'success');
-    } else {
-      showMessage('Failed to save settings: ' + (res.error || "Unknown error"), 'error');
+    if (res && res.success) {
+      showMessage(savedText, 'success', duration);
+      return true;
     }
+    showMessage('Failed to save settings: ' + ((res && res.error) || "Unknown error"), 'error');
+    return false;
   } catch (err) {
     Logger.error("Save settings failed:", err);
     showMessage("Error saving settings", "error");
+    return false;
   }
 }
 

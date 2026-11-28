@@ -236,14 +236,16 @@ The popup and the review page each run their own `ExportService`. The worker nev
 
 Word, PDF and Markdown print each step as the review page's sentence (`Utils.describeStep`), with a
 *Page* line only where the page changed without a navigation step. CSV and JSON keep a URL on every
-step. Step numbers come from `step.sequence`, so a step left out of the export leaves a gap. CSV cells are
+step; an API call's CSV value is its method and status (`POST → 500`). Step numbers come from
+`step.sequence`, so a step left out of the export leaves a gap. CSV cells are
 protected against formula injection, and Markdown values are escaped. `cancelExport` stops between
 chunks; call `resetCancellation` afterwards.
 
 ## 6. UI pages
 
-- **Popup** — Recording, Export and Settings tabs. Imported settings are validated against
-  `SETTINGS_SCHEMA`.
+- **Popup** — Recording, Export and Settings tabs. A changed setting is saved at once (T-67) and
+  Start waits for that save; imported settings are validated against `SETTINGS_SCHEMA` and wait for
+  *Save Settings*.
 - **Review page** — step cards are rendered once. Search and filters toggle `.is-filtered-out`
   instead of re-rendering. Every change calls `saveToHistory()` (undo and redo) and then
   `updateAllSteps`.

@@ -59,7 +59,8 @@ Change them at `chrome://extensions/shortcuts`.
 ## Settings
 
 Popup → **Settings**. Start from a **Profile**: *Fast* takes the fewest screenshots, *Documentation*
-gathers the most evidence. Change any setting below to make your own.
+gathers the most evidence. Change any setting below to make your own. Changes are saved as you make
+them and apply to the next recording you start; an imported settings file waits for **Save Settings**.
 
 | Setting | Effect |
 |---|---|

@@ -76,6 +76,29 @@ describe('popup', () => {
     expect(mock.chrome.permissions.remove).not.toHaveBeenCalled();
   });
 
+  it('T-67: a changed setting is saved straight away, without Save Settings', async () => {
+    mock.chrome.runtime.sendMessage.mockClear();
+    const box = document.getElementById('autoScreenshot');
+    box.checked = !box.checked;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+    await tick(50);
+    const saves = mock.chrome.runtime.sendMessage.mock.calls.map(([m]) => m).filter((m) => m?.action === 'saveSettings');
+    expect(saves).toHaveLength(1);
+    expect(saves[0].settings.autoScreenshot).toBe(box.checked);
+  });
+
+  it('T-67: an out-of-range interval is not saved', async () => {
+    mock.chrome.runtime.sendMessage.mockClear();
+    const input = document.getElementById('screenshotSeconds');
+    const before = input.value;
+    input.value = '99';
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    await tick(50);
+    expect(mock.chrome.runtime.sendMessage.mock.calls.some(([m]) => m?.action === 'saveSettings')).toBe(false);
+    expect(document.getElementById('message').textContent).toMatch(/between 1-60/);
+    input.value = before;
+  });
+
   it('T-57: the manifest declares webRequest as a regular permission', () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'manifest.json'), 'utf8'));
     expect(manifest.permissions).toContain('webRequest');
