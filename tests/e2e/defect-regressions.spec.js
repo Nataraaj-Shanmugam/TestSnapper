@@ -51,15 +51,16 @@ function send(page, message) {
 }
 
 /**
- * Serve `body` at a routed path, start recording on it, run `interact`, stop,
- * and return the recorded steps in sequence order.
+ * Serve `body` at a routed path (on `origin`, the test origin by default),
+ * start recording on it, run `interact`, stop, and return the recorded steps
+ * in sequence order.
  */
-async function record(pathname, body, interact, { settings } = {}) {
-  await context.route(`${TEST_ORIGIN}${pathname}`, (route) =>
+async function record(pathname, body, interact, { settings, origin = TEST_ORIGIN } = {}) {
+  await context.route(`${origin}${pathname}`, (route) =>
     route.fulfill({ status: 200, contentType: 'text/html', body: `<html><body>${body}</body></html>` }));
 
   const target = await context.newPage();
-  await target.goto(`${TEST_ORIGIN}${pathname}`);
+  await target.goto(`${origin}${pathname}`);
   await target.waitForLoadState();
   await target.waitForTimeout(400);
 
@@ -67,7 +68,7 @@ async function record(pathname, body, interact, { settings } = {}) {
   const tabId = await ctl.evaluate(async (url) => {
     const tabs = await chrome.tabs.query({});
     return tabs.find((t) => t.url === url)?.id ?? null;
-  }, `${TEST_ORIGIN}${pathname}`);
+  }, `${origin}${pathname}`);
   expect(tabId, 'target tab should be found').not.toBeNull();
 
   // Optional settings for this recording; the previous ones are restored after.
@@ -77,7 +78,7 @@ async function record(pathname, body, interact, { settings } = {}) {
   const started = await send(ctl, {
     action: 'startRecording',
     tabId,
-    tabInfo: { url: `${TEST_ORIGIN}${pathname}`, title: pathname, width: 1280, height: 800, tabId },
+    tabInfo: { url: `${origin}${pathname}`, title: pathname, width: 1280, height: 800, tabId },
   });
   expect(started?.success, `startRecording failed: ${started?.error}`).toBe(true);
   const sessionId = started.sessionId;
@@ -640,4 +641,60 @@ test('T-66: the panel\'s Screenshot button leaves an open dropdown as it is', as
   expect(pageState.menuOpen, 'an open menu stays open').toBe(true);
   expect(steps.filter((s) => s.action === 'screenshot'), 'both screenshots were taken').toHaveLength(2);
   expect(steps.some((s) => s.action === 'click' && /screenshot/i.test(s.fieldName || '')), 'the panel click is not a step').toBe(false);
+});
+
+// T-57: API calls, in real Chromium. The endpoints are a real local server
+// (not a routed fake) so the requests go through Chrome's network stack, where
+// webRequest sees them. Only this server's calls are asserted: other software
+// (antivirus scripts injected into pages) can add XHRs of its own.
+async function withApiServer(run) {
+  const http = require('http');
+  const server = http.createServer((req, res) => {
+    const p = req.url.split('?')[0];
+    const code = p === '/api/fail' ? 500 : p === '/api/missing' ? 404 : 200;
+    res.writeHead(code, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
+    res.end('{}');
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  try { return await run(`http://127.0.0.1:${server.address().port}`); }
+  finally { server.close(); }
+}
+
+// Served from the API server's own origin: Chrome blocks a public page (the
+// routed test origin) from calling 127.0.0.1.
+const apiPage = () =>
+  `<button id="go">Load</button><pre id="out"></pre><script>
+    go.onclick = async () => {
+      for (const u of ['/api/ok', '/api/fail?token=s3cret', '/api/missing']) {
+        const r = await fetch(u); out.textContent += r.status + ' ';
+      }
+      // No server on port 9: a network error, reported without a status
+      fetch('http://127.0.0.1:9/api/down').catch(() => { out.textContent += 'down'; });
+    };
+  </script>`;
+
+async function recordApiCalls(base, settings) {
+  const steps = await record(`/api-calls-${Date.now()}`, apiPage(), async (page) => {
+    await page.locator('#go').click();
+    await expect(page.locator('#out')).toContainText('down', { timeout: 10_000 });
+    await page.waitForTimeout(800);
+  }, { settings: { captureApiCalls: true, ...settings }, origin: base });
+  return steps.filter((s) => s.action === 'apicall' && (s.url.startsWith(base) || s.url.includes('127.0.0.1:9')));
+}
+
+test('T-57: API calls are recorded as soon as capture is on (no browser restart)', async () => {
+  await withApiServer(async (base) => {
+    const calls = await recordApiCalls(base, { captureAllCalls: true, captureFailedCalls: false });
+    expect(calls.map((s) => s.apiStatus), `got ${JSON.stringify(calls.map((s) => s.description))}`)
+      .toEqual([200, 500, 404, 'failed']);
+    expect(calls[1].description).toBe(`GET ${base}/api/fail → 500`);
+    expect(calls[1].url, 'tokens are stripped from the stored URL').not.toContain('s3cret');
+  });
+});
+
+test('T-57: "Failed requests only" keeps 4xx/5xx and network errors, not the 200', async () => {
+  await withApiServer(async (base) => {
+    const calls = await recordApiCalls(base, { captureAllCalls: false, captureFailedCalls: true });
+    expect(calls.map((s) => s.apiStatus)).toEqual([500, 404, 'failed']);
+  });
 });

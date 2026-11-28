@@ -121,6 +121,16 @@ Rules that keep the steps honest:
 - `beforeScreenshot` hides TestSnapper's UI and covers sensitive fields.
   `afterScreenshot` always restores the page, even when the capture fails.
 
+### API calls (`ApiCapture`, background)
+- Attached on start and resume only when *API Call Capture* is on: `webRequest.onCompleted` and
+  `onErrorOccurred`, filtered to `xmlhttprequest` on the recorded tab. Detached on pause and stop.
+- *All requests* records every call; *Failed requests only* records HTTP status ≥ 400 and network
+  errors (`apiStatus: 'failed'`). The rule is `shouldRecordRequest` in `recorder-utils.js`.
+- A step is `apicall`, described as `POST https://host/path → 500`: method, URL without its query,
+  status. Tokens are stripped from the stored URL; bodies are never read.
+- `webRequest` is a regular permission (T-57). As an optional one, granted when the setting was
+  turned on, Chrome delivered no events until the browser restarted, so nothing was recorded.
+
 ### Pause and Stop
 Both first commit pending typing (`flushPendingInputs`, max 1.5 s), while `addStep` still accepts
 it. The flush also answers an open naming prompt, and any queued behind it, with *Name later*, so

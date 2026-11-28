@@ -55,7 +55,7 @@ real personal or payment data. Use the sites' own demo logins and Stripe's test 
 | S11 | **Hide an area** | the S1 session | On a screenshot, cover a product name, then save | The box is burned into the screenshot in Word and PDF. The original isn't recoverable |
 | S12 | **Long session** | any site, 10 minutes | Record 100+ steps and 30+ screenshots (auto-capture every 5 s) | Export finishes and **Cancel** works part-way. Screenshots are reduced but still readable. Storage warning only near the limit |
 | S13 | **Browser restart** | any site | While recording, quit Chrome and reopen it | The recording resumes, or the session is flagged *Ended unexpectedly*. No steps are lost before the restart |
-| S14 | **API calls** | any site that loads data, e.g. github.com | Turn on API Call Capture (Chrome asks for permission), browse, turn it off | Method, URL and status only; no bodies. Turning it off releases the permission |
+| S14 | **API calls** | any site that loads data, e.g. github.com | Turn on API Call Capture and record straight away (no restart), browse; repeat with *Failed requests only* and force a failure (DevTools → Network → block a request URL) | Method, URL and status only; no bodies. *Failed only* keeps the blocked/4xx/5xx calls (blocked shows "failed") and drops the 200s. With the setting off, no API calls are recorded |
 | S15 | **Special characters** | any form | Type `Tom & Jerry "quoted" <b>`, `Ünïcödé`, an emoji and an Arabic word | Shown exactly as typed in every format. No `&amp;`, no HTML, no broken Markdown table or list |
 | S16 | **Pause** | any site | Pause, click and type, resume, click once | Nothing from the paused stretch is recorded |
 

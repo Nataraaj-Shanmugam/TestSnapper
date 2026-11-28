@@ -197,6 +197,73 @@ describe('background — settings', () => {
   });
 });
 
+describe('background — API call capture', () => {
+  // A minimal chrome.webRequest: keeps listeners so tests can fire events.
+  function installWebRequest() {
+    const make = () => {
+      const fns = [];
+      return { fns, addListener: vi.fn((fn, filter) => fns.push({ fn, filter })),
+        removeListener: vi.fn((fn) => { const i = fns.findIndex((l) => l.fn === fn); if (i >= 0) fns.splice(i, 1); }) };
+    };
+    mock.chrome.webRequest = { onCompleted: make(), onErrorOccurred: make() };
+    return mock.chrome.webRequest;
+  }
+  // The listeners start an async save without returning it; give it time to land.
+  const fire = async (ev, details) => {
+    ev.fns.forEach((l) => l.fn({ tabId: TAB, type: 'xmlhttprequest', ...details }));
+    await new Promise((r) => setTimeout(r, 50));
+  };
+  const apiSteps = async (sessionId) =>
+    (await send({ action: 'getSessionSteps', sessionId })).steps.filter((s) => s.action === 'apicall');
+
+  async function record(flags) {
+    const wr = installWebRequest();
+    const { settings } = await send({ action: 'getSettings' });
+    await send({ action: 'saveSettings', settings: { ...settings, captureApiCalls: true, ...flags } });
+    const sessionId = await start();
+    return { wr, sessionId };
+  }
+
+  it('listens only to XHR/fetch on the recorded tab', async () => {
+    const { wr } = await record({});
+    expect(wr.onCompleted.fns[0].filter).toMatchObject({ tabId: TAB, types: ['xmlhttprequest'] });
+    expect(wr.onErrorOccurred.fns).toHaveLength(1);
+  });
+
+  it('"Failed calls only" records 4xx/5xx and network errors, not successes', async () => {
+    const { wr, sessionId } = await record({ captureFailedCalls: true, captureAllCalls: false });
+    await fire(wr.onCompleted, { method: 'GET', url: 'https://app.test/api/ok', statusCode: 200 });
+    await fire(wr.onCompleted, { method: 'POST', url: 'https://app.test/api/orders?token=abc', statusCode: 500 });
+    await fire(wr.onCompleted, { method: 'GET', url: 'https://app.test/api/missing', statusCode: 404 });
+    await fire(wr.onErrorOccurred, { method: 'GET', url: 'https://app.test/api/down', error: 'net::ERR_CONNECTION_REFUSED' });
+
+    const steps = await apiSteps(sessionId);
+    expect(steps.map((s) => s.apiStatus)).toEqual([500, 404, 'failed']);
+    expect(steps[0].description).toBe('POST https://app.test/api/orders → 500');
+    expect(steps[0].url).not.toContain('abc'); // tokens stripped from the URL
+    expect(steps[2].description).toBe('GET https://app.test/api/down → failed');
+  });
+
+  it('"All calls" records successes and failures', async () => {
+    const { wr, sessionId } = await record({ captureAllCalls: true });
+    await fire(wr.onCompleted, { method: 'GET', url: 'https://app.test/api/ok', statusCode: 200 });
+    await fire(wr.onCompleted, { method: 'GET', url: 'https://app.test/api/bad', statusCode: 503 });
+    expect((await apiSteps(sessionId)).map((s) => s.apiStatus)).toEqual([200, 503]);
+  });
+
+  it('records nothing while capture is off, and detaches on stop', async () => {
+    const { wr, sessionId } = await record({ captureApiCalls: false });
+    expect(wr.onCompleted.fns).toHaveLength(0);
+    await send({ action: 'stopRecording', tabId: TAB });
+    expect(await apiSteps(sessionId)).toEqual([]);
+
+    const on = await record({ captureFailedCalls: true });
+    await send({ action: 'stopRecording', tabId: TAB });
+    expect(on.wr.onCompleted.fns).toHaveLength(0);
+    expect(on.wr.onErrorOccurred.fns).toHaveLength(0);
+  });
+});
+
 describe('background — messages from other extensions', () => {
   it('are ignored', async () => {
     const reply = await Promise.race([

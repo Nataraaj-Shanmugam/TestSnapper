@@ -1,6 +1,6 @@
 # Privacy Policy for TestSnapper
 
-_Last updated: 3 October 2026 (version 1.1.8)_
+_Last updated: 28 November 2026_
 
 TestSnapper is a Chrome extension that records your interactions with web pages while you test them
 and turns them into step-by-step documentation. This policy explains what it handles and where that
@@ -71,7 +71,7 @@ TestSnapper makes **no network requests**. It does not:
 | `storage`, `unlimitedStorage` | Keeping sessions and screenshots on your device |
 | `downloads` | Saving exports and backups |
 | `notifications` | Telling you when an interrupted recording could not be recovered |
-| `webRequest` (optional) | API Call Capture described in section 1. Not granted at install: Chrome asks for it when you turn the setting on, and it is released when you turn it off |
+| `webRequest` | API Call Capture described in section 1, off by default. TestSnapper observes requests only while a recording runs with the setting on, and only for the recorded tab |
 
 ## 6. Your control
 

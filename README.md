@@ -77,7 +77,7 @@ Full policy: [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
 | `storage`, `unlimitedStorage` | Keep sessions and screenshots on your computer |
 | `downloads` | Save exports and backups |
 | `notifications` | Tell you if an interrupted recording couldn't be recovered |
-| `webRequest` *(optional)* | API call capture. Chrome asks for it only when you turn the setting on |
+| `webRequest` | API call capture, off by default. Used only while a recording runs with the setting on |
 
 ## Develop
 

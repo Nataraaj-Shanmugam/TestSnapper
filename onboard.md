@@ -44,7 +44,7 @@ CI (`.github/workflows/ci.yml`) runs both suites on pull requests.
 
 ## Read in this order
 
-1. `manifest.json`: permissions, the optional `webRequest` and the CSP.
+1. `manifest.json`: permissions (`webRequest` is for API call capture) and the CSP.
 2. `src/background/background.js`: recording state and every message handler.
 3. `src/content/content.js`: event capture, the floating panel and the field-name prompt.
 4. `src/core/storage.js`: the split keys.

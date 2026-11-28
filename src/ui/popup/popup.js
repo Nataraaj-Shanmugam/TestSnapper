@@ -328,17 +328,6 @@ function applySettingsToForm(s) {
   if (apiCallsOptions) apiCallsOptions.style.display = captureApiCalls?.checked ? "block" : "none";
   if (screenshotInterval) screenshotInterval.style.display = autoScreenshot?.checked ? "block" : "none";
   syncNavScreenshotDependency();
-
-  // T-17: a setting saved (or imported) as on is only effective with the
-  // optional webRequest permission; show the real state.
-  if (captureApiCalls?.checked && chrome.permissions?.contains) {
-    chrome.permissions.contains({ permissions: ['webRequest'] }).then((has) => {
-      if (!has) {
-        captureApiCalls.checked = false;
-        if (apiCallsOptions) apiCallsOptions.style.display = "none";
-      }
-    }).catch(() => {});
-  }
 }
 
 /**
@@ -593,25 +582,11 @@ function setupEventListeners() {
   // Settings interactivity
   // BUG-005 FIX: captureApiCalls, captureFailedCalls, captureAllCalls, includeTimestamp, apiCallsOptions
   // have no corresponding HTML elements — all inner references use optional chaining to avoid crashes.
-  captureApiCalls?.addEventListener("change", async (e) => {
-    // T-17: webRequest is an optional permission now — asked for only when
-    // the user turns API capture on, and released when they turn it off. A
-    // standing webRequest grant for a feature that is off by default is a
-    // classic store-review flag. The request must run inside this click.
-    if (e.target.checked) {
-      let granted = false;
-      try {
-        granted = await chrome.permissions.request({ permissions: ['webRequest'] });
-      } catch (err) {
-        Logger.warn('webRequest permission request failed:', err);
-      }
-      if (!granted) {
-        e.target.checked = false;
-        showMessage('API call capture needs permission to observe network requests. It stays off.', 'warning');
-      }
-    } else {
-      chrome.permissions.remove({ permissions: ['webRequest'] }).catch(() => {});
-    }
+  captureApiCalls?.addEventListener("change", (e) => {
+    // T-57: webRequest is a regular permission again. As an optional one
+    // (T-17) Chrome only delivered its events after a browser restart, so
+    // capture recorded nothing in the session where it was turned on. The
+    // worker attaches its listeners only while a recording runs with this on.
     if (apiCallsOptions) apiCallsOptions.style.display = e.target.checked ? "block" : "none";
     if (!e.target.checked) {
       if (captureFailedCalls) captureFailedCalls.checked = false;

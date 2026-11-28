@@ -68,7 +68,7 @@ gathers the most evidence. Change any setting below to make your own.
 | Ask for missing field names | Off: no prompts; name fields on the review page instead |
 | Cover sensitive fields in screenshots | Blacks out password, card and ID fields (on by default) |
 | Also mask names and addresses | Masks those fields too (off by default) |
-| API Call Capture | Records the method, URL and status of the tab's requests |
+| API Call Capture | Records the method, URL and status of the tab's requests: all of them, or only failures (status 400+ or no response) |
 | Keep recordings after stopping | Off: each recording is discarded when you press Stop |
 | Delete oldest recordings beyond | Keep 10, 25, 50 or 100 sessions |
 

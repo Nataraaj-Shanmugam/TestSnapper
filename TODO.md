@@ -19,13 +19,6 @@ _Nothing open._ T-49 to T-56 were fixed and re-tested on 2026-10-03.
 
 ## P2 — Should fix
 
-- **T-57 API capture records nothing until Chrome restarts** `[S14]`
-  - After the optional `webRequest` permission is granted at runtime, no events arrive until the
-    browser restarts. A minimal test extension behaved the same way.
-  - Confirm in desktop Chrome first. Then either reload the extension after the grant (while idle)
-    or tell the user to restart Chrome.
-  - The grant also showed no prompt, so TEST_PLAN S14's "Chrome asks for permission" may need
-    rewording.
 - **T-58 Identical buttons can't be told apart** `[S2]` — two "Add to cart" buttons both read
   `Click "Add to cart"`. Add context such as the product or card heading.
 - **T-59 Popup export of a never-renamed session is titled "Untitled Session"** `[S12, S13]` — the

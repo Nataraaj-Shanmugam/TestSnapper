@@ -75,8 +75,8 @@ with `npm run build && npm run site:screens`, which rewrites `docs/img/`, `docs/
 | Summary, description, single purpose, permission justifications | `STORE_LISTING.md` |
 
 Privacy practices tab: link the published privacy policy, declare no data collection, and paste the
-permission justifications from `STORE_LISTING.md`. `webRequest` is an optional permission, so it
-does not need a host-permission justification of its own, but explain it anyway — reviewers ask.
+permission justifications from `STORE_LISTING.md`. Explain `webRequest` even though it adds no
+install warning: reviewers ask why an off-by-default feature needs it.
 
 ## 7. Upload and submit
 

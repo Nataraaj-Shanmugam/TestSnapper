@@ -15,9 +15,7 @@
     "unlimitedStorage",
     "downloads",
     "scripting",
-    "notifications"
-  ],
-  "optional_permissions": [
+    "notifications",
     "webRequest"
   ],
   "host_permissions": [

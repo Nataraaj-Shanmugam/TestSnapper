@@ -33,8 +33,8 @@ beforeAll(async () => {
       default: return { success: true };
     }
   };
-  // Saved setting says API capture is on, but the optional permission was never granted.
-  mock.chrome.permissions.contains = vi.fn(async () => false);
+  mock.chrome.permissions.request = vi.fn(async () => true);
+  mock.chrome.permissions.remove = vi.fn(async () => true);
   vi.stubGlobal('chrome', mock.chrome);
   window.chrome = mock.chrome;
 
@@ -55,19 +55,31 @@ describe('popup', () => {
     expect(document.getElementById('sessionSearchStatus').textContent).toMatch(/no recordings yet/i);
   });
 
-  it('T-17: shows API capture off when the optional permission is missing', async () => {
+  it('T-57: shows API capture as saved; webRequest is a regular permission', async () => {
     await tick(50);
-    expect(document.getElementById('captureApiCalls').checked).toBe(false);
+    expect(document.getElementById('captureApiCalls').checked).toBe(true);
+    expect(document.getElementById('apiCallsOptions').style.display).toBe('block');
   });
 
-  it('T-17: turning API capture on asks for the permission and stays off if refused', async () => {
-    mock.chrome.permissions.request = vi.fn(async () => false);
+  it('T-57: toggling API capture asks for and releases no permission', async () => {
     const box = document.getElementById('captureApiCalls');
+    box.checked = false;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+    await tick(20);
+    expect(document.getElementById('apiCallsOptions').style.display).toBe('none');
     box.checked = true;
     box.dispatchEvent(new Event('change', { bubbles: true }));
-    await tick(50);
-    expect(mock.chrome.permissions.request).toHaveBeenCalledWith({ permissions: ['webRequest'] });
-    expect(box.checked).toBe(false);
+    await tick(20);
+    expect(box.checked).toBe(true);
+    expect(document.getElementById('apiCallsOptions').style.display).toBe('block');
+    expect(mock.chrome.permissions.request).not.toHaveBeenCalled();
+    expect(mock.chrome.permissions.remove).not.toHaveBeenCalled();
+  });
+
+  it('T-57: the manifest declares webRequest as a regular permission', () => {
+    const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'manifest.json'), 'utf8'));
+    expect(manifest.permissions).toContain('webRequest');
+    expect(manifest.optional_permissions || []).not.toContain('webRequest');
   });
 
   it('T-04: a storageFull message is shown as an error', async () => {

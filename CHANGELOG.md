@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+**Fixed**
+- API Call Capture recorded nothing until Chrome was restarted after turning it on (T-57). Chrome
+  delivers no request events for an optional `webRequest` grant until the browser restarts, so
+  `webRequest` is now a regular permission. It adds no install warning, and requests are still
+  observed only while a recording runs with the setting on.
+
 ## 1.1.9 — 2026-11-28
 
 Brings together the 1.1.8 store release and the 1.1.9 work on GitHub `master`, which had
