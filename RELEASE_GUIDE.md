@@ -88,8 +88,9 @@ install warning: reviewers ask why an off-by-default feature needs it.
 ## 8. After it is published
 
 ```bash
-git tag -a v1.1.9 -m "TestSnapper 1.1.9"   # the version you just published
-git push origin v1.1.9
+VERSION=$(node -p "require('./package.json').version")   # the version you just published
+git tag -a "v$VERSION" -m "TestSnapper $VERSION"
+git push origin "v$VERSION"
 ```
 
 Give its `CHANGELOG.md` entry the release date. Merge the release branch into `master`, and create a GitHub release with the zip attached if you

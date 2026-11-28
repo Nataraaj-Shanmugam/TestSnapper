@@ -1,4 +1,4 @@
-# TestSnapper — Chrome Web Store listing (1.1.8)
+# TestSnapper — Chrome Web Store listing (1.1.10)
 
 Copy for the Developer Dashboard. Images are in this folder; regenerate the screenshots and promo
 tiles with `npm run build && npm run store-assets`.
@@ -114,4 +114,5 @@ user's own documentation; nothing is transmitted to the developer or anyone else
 
 **Privacy policy URL**
 https://github.com/Nataraaj-Shanmugam/TestSnapper/blob/master/PRIVACY_POLICY.md
-(publish `PRIVACY_POLICY.md` on `master` before submitting, so the link shows the 1.1.8 policy)
+(publish `PRIVACY_POLICY.md` on `master` before submitting, so the link shows the policy for the
+version under review)

@@ -788,8 +788,10 @@ async function handleStorageFull() {
  *   captureFailedCalls (and not captureAllCalls) → record only failures
  *   captureAllCalls, or neither sub-flag          → record all requests
  *
- * Limitation: webRequest listeners are attached at runtime and are re-attached
- * on resume, but not across a cold service-worker restart mid-recording.
+ * Listeners are attached at runtime, so they last only as long as this worker.
+ * They are re-attached on resume and, after a worker restart mid-recording,
+ * by the recovery path (P1-7). While recording, the content script's 15 s
+ * session check keeps the worker awake.
  */
 const ApiCapture = {
   _attached: false,

@@ -85,6 +85,7 @@ folder on your computer.
 | A screenshot is missing | Keep the recorded tab in front. Screenshots are skipped while a password or card field is focused. |
 | The Word file has no formatting | The Word library failed to load, so a basic `.doc` was saved. Reinstall the extension. |
 | Storage warning | Export what you need, then **Clean up > 30 days** or **Delete Selected** |
+| API calls you didn't expect | Security software or other extensions can add scripts to pages that make their own requests. Choose **Failed requests only**, or delete those steps on the review page. |
 
 ## Tips
 

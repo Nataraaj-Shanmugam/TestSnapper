@@ -130,6 +130,8 @@ Rules that keep the steps honest:
   status. Tokens are stripped from the stored URL; bodies are never read.
 - `webRequest` is a regular permission (T-57). As an optional one, granted when the setting was
   turned on, Chrome delivered no events until the browser restarted, so nothing was recorded.
+- The listeners live only as long as the worker. The recorder's 15 s session check keeps it awake
+  while recording, and if it restarts anyway, recovery re-attaches them (P1-7).
 
 ### Pause and Stop
 Both first commit pending typing (`flushPendingInputs`, max 1.5 s), while `addStep` still accepts
