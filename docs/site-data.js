@@ -35,6 +35,66 @@ window.SITE_DATA = {
         }
       },
       {
+        "img": "img/walk-02-type-01.png",
+        "width": 1200,
+        "height": 750,
+        "chapter": 1,
+        "caption": "Use the site as normal",
+        "url": "https://staging.example.com/sign-in",
+        "click": null,
+        "quick": true
+      },
+      {
+        "img": "img/walk-02-type-02.png",
+        "width": 1200,
+        "height": 750,
+        "chapter": 1,
+        "caption": "Use the site as normal",
+        "url": "https://staging.example.com/sign-in",
+        "click": null,
+        "quick": true
+      },
+      {
+        "img": "img/walk-02-type-03.png",
+        "width": 1200,
+        "height": 750,
+        "chapter": 1,
+        "caption": "Use the site as normal",
+        "url": "https://staging.example.com/sign-in",
+        "click": null,
+        "quick": true
+      },
+      {
+        "img": "img/walk-02-type-04.png",
+        "width": 1200,
+        "height": 750,
+        "chapter": 1,
+        "caption": "Use the site as normal",
+        "url": "https://staging.example.com/sign-in",
+        "click": null,
+        "quick": true
+      },
+      {
+        "img": "img/walk-02-type-05.png",
+        "width": 1200,
+        "height": 750,
+        "chapter": 1,
+        "caption": "Use the site as normal",
+        "url": "https://staging.example.com/sign-in",
+        "click": null,
+        "quick": true
+      },
+      {
+        "img": "img/walk-02-type-06.png",
+        "width": 1200,
+        "height": 750,
+        "chapter": 1,
+        "caption": "Use the site as normal",
+        "url": "https://staging.example.com/sign-in",
+        "click": null,
+        "quick": true
+      },
+      {
         "img": "img/walk-03-typed.png",
         "width": 1200,
         "height": 750,
@@ -45,6 +105,66 @@ window.SITE_DATA = {
           "x": 50,
           "y": 43
         }
+      },
+      {
+        "img": "img/walk-03-type-02.png",
+        "width": 1200,
+        "height": 750,
+        "chapter": 1,
+        "caption": "Each action is recorded as a step",
+        "url": "https://staging.example.com/sign-in",
+        "click": null,
+        "quick": true
+      },
+      {
+        "img": "img/walk-03-type-04.png",
+        "width": 1200,
+        "height": 750,
+        "chapter": 1,
+        "caption": "Each action is recorded as a step",
+        "url": "https://staging.example.com/sign-in",
+        "click": null,
+        "quick": true
+      },
+      {
+        "img": "img/walk-03-type-06.png",
+        "width": 1200,
+        "height": 750,
+        "chapter": 1,
+        "caption": "Each action is recorded as a step",
+        "url": "https://staging.example.com/sign-in",
+        "click": null,
+        "quick": true
+      },
+      {
+        "img": "img/walk-03-type-08.png",
+        "width": 1200,
+        "height": 750,
+        "chapter": 1,
+        "caption": "Each action is recorded as a step",
+        "url": "https://staging.example.com/sign-in",
+        "click": null,
+        "quick": true
+      },
+      {
+        "img": "img/walk-03-type-10.png",
+        "width": 1200,
+        "height": 750,
+        "chapter": 1,
+        "caption": "Each action is recorded as a step",
+        "url": "https://staging.example.com/sign-in",
+        "click": null,
+        "quick": true
+      },
+      {
+        "img": "img/walk-03-type-12.png",
+        "width": 1200,
+        "height": 750,
+        "chapter": 1,
+        "caption": "Each action is recorded as a step",
+        "url": "https://staging.example.com/sign-in",
+        "click": null,
+        "quick": true
       },
       {
         "img": "img/walk-04-password.png",
@@ -160,8 +280,8 @@ window.SITE_DATA = {
     ]
   },
   "samples": {
-    "csv": "﻿\"Session\",\"Sign-in smoke test\"\n\"Author\",\"QA team\"\n\"Start Time\",\"11/28/2026, 1:55 PM\"\n\"End Time\",\"11/28/2026, 1:55 PM\"\n\"Test Case ID\",\"TC-142\"\n\"Build\",\"2.4.1 (build 318)\"\n\"Environment\",\"Staging\"\n\"Ticket\",\"QA-2281\"\n\"Result\",\"PASSED — 5 passed, 0 failed, 0 not checked\"\n\n\"Step\",\"Action\",\"Field Name\",\"Value\",\"URL\",\"Result\",\"Actual Result\"\n\"1\",\"navigate\",\"Page Navigation\",\"https://staging.example.com/sign-in\",\"https://staging.example.com/sign-in\",\"PASS\",\"\"\n\"2\",\"type\",\"Username\",\"qa_lead\",\"https://staging.example.com/sign-in\",\"PASS\",\"\"\n\"3\",\"type\",\"Password\",\"••••••••\",\"https://staging.example.com/sign-in\",\"PASS\",\"\"\n\"4\",\"click\",\"Sign in\",\"\",\"https://staging.example.com/sign-in\",\"PASS\",\"\"\n\"5\",\"navigate\",\"Page Navigation\",\"https://staging.example.com/dashboard\",\"https://staging.example.com/dashboard\",\"PASS\",\"\"",
-    "json": "{\n  \"session\": {\n    \"id\": \"59dba52e-47d1-4057-8ca1-5f4593c43ac3\",\n    \"name\": \"Sign-in smoke test\",\n    \"createdAt\": \"2026-11-28T08:25:49.261Z\",\n    \"author\": \"QA team\",\n    \"startTime\": \"2026-11-28T08:25:49.261Z\",\n    \"endTime\": \"2026-11-28T08:25:56.902Z\",\n    \"environment\": {\n      \"title\": \"Sign-in smoke test\",\n      \"ua\": \"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\",\n      \"url\": \"https://staging.example.com/sign-in\",\n      \"viewport\": {\n        \"height\": 750,\n        \"width\": 1200\n      }\n    },\n    \"testCaseId\": \"TC-142\",\n    \"buildVersion\": \"2.4.1 (build 318)\",\n    \"testEnvironment\": \"Staging\",\n    \"ticketRef\": \"QA-2281\",\n    \"stepCount\": 6,\n    \"results\": {\n      \"passed\": 5,\n      \"failed\": 0,\n      \"notChecked\": 0\n    }\n  },\n  \"steps\": [\n    {\n      \"action\": \"navigate\",\n      \"fieldName\": \"Page Navigation\",\n      \"targetLabel\": \"Acme: Sign in\",\n      \"url\": \"https://staging.example.com/sign-in\",\n      \"value\": \"https://staging.example.com/sign-in\",\n      \"isSensitive\": false,\n      \"hasScreenshot\": false,\n      \"isManual\": false,\n      \"id\": \"9ef19d2b-e8c5-457c-9483-c24df13cd5c3\",\n      \"sessionId\": \"59dba52e-47d1-4057-8ca1-5f4593c43ac3\",\n      \"sequence\": 1,\n      \"timestamp\": \"2026-11-28T08:25:49.276Z\",\n      \"verdict\": \"pass\"\n    },\n    {\n      \"action\": \"type\",\n      \"fieldName\": \"Username\",\n      \"targetLabel\": \"\",\n      \"url\": \"https://staging.example.com/sign-in\",\n      \"value\": \"qa_lead\",\n      \"isSensitive\": false,\n      \"id\": \"f1f7e426-e455-4262-b6fa-712b1189cc92\",\n      \"sessionId\": \"59dba52e-47d1-4057-8ca1-5f4593c43ac3\",\n      \"sequence\": 2,\n      \"timestamp\": \"2026-11-28T08:25:50.653Z\",\n      \"verdict\": \"pass\"\n    },\n    {\n      \"action\": \"type\",\n      \"fieldName\": \"Password\",\n      \"targetLabel\": \"\",\n      \"url\": \"https://staging.example.com/sign-in\",\n      \"value\": \"••••••••\",\n      \"isSensitive\": true,\n      \"id\": \"e28dff1d-6c65-4bec-b416-6819e438e360\",\n      \"sessionId\": \"59dba52e-47d1-4057-8ca1-5f4593c43ac3\",\n      \"sequence\": 3,\n      \"timestamp\": \"2026-11-28T08:25:52.155Z\",\n      \"verdict\": \"pass\"\n    },\n    {\n      \"action\": \"click\",\n      \"fieldName\": \"Sign in\",\n      \"targetLabel\": \"Sign in\",\n      \"url\": \"https://staging.example.com/sign-in\",\n      \"value\": null,\n      \"isSensitive\": false,\n      \"id\": \"d6729cf0-ff47-41dd-87ab-77758a8b3a69\",\n      \"sessionId\": \"59dba52e-47d1-4057-8ca1-5f4593c43ac3\",\n      \"sequence\": 4,\n      \"timestamp\": \"2026-11-28T08:25:52.159Z\",\n      \"verdict\": \"pass\"\n    },\n    {\n      \"action\": \"navigate\",\n      \"fieldName\": \"Page Navigation\",\n      \"targetLabel\": \"Acme: Dashboard\",\n      \"url\": \"https://staging.example.com/dashboard\",\n      \"value\": \"https://staging.example.com/dashboard\",\n      \"isSensitive\": false,\n      \"hasScreenshot\": false,\n      \"isManual\": false,\n      \"id\": \"e11655be-d36b-434a-8ae6-597fee68a53a\",\n      \"sessionId\": \"59dba52e-47d1-4057-8ca1-5f4593c43ac3\",\n      \"sequence\": 5,\n      \"timestamp\": \"2026-11-28T08:25:52.188Z\",\n      \"verdict\": \"pass\"\n    },\n    {\n      \"id\": \"bcee22ab-3dd1-4aeb-8149-04675a79bccc\",\n      \"sessionId\": \"59dba52e-47d1-4057-8ca1-5f4593c43ac3\",\n      \"sequence\": 6,\n      \"action\": \"screenshot\",\n      \"fieldName\": \"Screenshot\",\n      \"targetLabel\": \"Manual Screenshot\",\n      \"screenshotTrigger\": \"manual\",\n      \"url\": \"https://staging.example.com/dashboard\",\n      \"value\": null,\n      \"isSensitive\": false,\n      \"isManual\": true,\n      \"hasScreenshot\": true,\n      \"timestamp\": \"2026-11-28T08:25:54.171Z\"\n    }\n  ]\n}",
-    "md": "# Sign-in smoke test\n\n**Author:** QA team  \n**Start Time:** 11/28/2026, 1:55 PM  \n**End Time:** 11/28/2026, 1:55 PM  \n**Test Case ID:** TC-142  \n**Build:** 2.4.1 \\(build 318\\)  \n**Environment:** Staging  \n**Ticket:** QA-2281  \n**Result:** PASSED — 5 passed, 0 failed, 0 not checked  \n**Steps:** 6\n\n---\n\n### 1. Navigate to `https://staging.example.com/sign-in`\n- **Result:** PASS\n\n### 2. Type \"qa\\_lead\" in Username\n- **Result:** PASS\n\n### 3. Type \"••••••••\" in Password\n- **Result:** PASS\n\n### 4. Click \"Sign in\"\n- **Result:** PASS\n\n### 5. Navigate to `https://staging.example.com/dashboard`\n- **Result:** PASS\n\n### 6. Manual screenshot\n"
+    "csv": "﻿\"Session\",\"Sign-in smoke test\"\n\"Author\",\"QA team\"\n\"Start Time\",\"11/28/2026, 2:01 PM\"\n\"End Time\",\"11/28/2026, 2:01 PM\"\n\"Test Case ID\",\"TC-142\"\n\"Build\",\"2.4.1 (build 318)\"\n\"Environment\",\"Staging\"\n\"Ticket\",\"QA-2281\"\n\"Result\",\"PASSED — 5 passed, 0 failed, 0 not checked\"\n\n\"Step\",\"Action\",\"Field Name\",\"Value\",\"URL\",\"Result\",\"Actual Result\"\n\"1\",\"navigate\",\"Page Navigation\",\"https://staging.example.com/sign-in\",\"https://staging.example.com/sign-in\",\"PASS\",\"\"\n\"2\",\"type\",\"Username\",\"qa_lead\",\"https://staging.example.com/sign-in\",\"PASS\",\"\"\n\"3\",\"type\",\"Password\",\"••••••••\",\"https://staging.example.com/sign-in\",\"PASS\",\"\"\n\"4\",\"click\",\"Sign in\",\"\",\"https://staging.example.com/sign-in\",\"PASS\",\"\"\n\"5\",\"navigate\",\"Page Navigation\",\"https://staging.example.com/dashboard\",\"https://staging.example.com/dashboard\",\"PASS\",\"\"",
+    "json": "{\n  \"session\": {\n    \"id\": \"9b47121b-b1a7-4fd1-b105-c6c3fe6a3a99\",\n    \"name\": \"Sign-in smoke test\",\n    \"createdAt\": \"2026-11-28T08:31:12.321Z\",\n    \"author\": \"QA team\",\n    \"startTime\": \"2026-11-28T08:31:12.321Z\",\n    \"endTime\": \"2026-11-28T08:31:20.384Z\",\n    \"environment\": {\n      \"title\": \"Sign-in smoke test\",\n      \"ua\": \"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\",\n      \"url\": \"https://staging.example.com/sign-in\",\n      \"viewport\": {\n        \"height\": 750,\n        \"width\": 1200\n      }\n    },\n    \"testCaseId\": \"TC-142\",\n    \"buildVersion\": \"2.4.1 (build 318)\",\n    \"testEnvironment\": \"Staging\",\n    \"ticketRef\": \"QA-2281\",\n    \"stepCount\": 6,\n    \"results\": {\n      \"passed\": 5,\n      \"failed\": 0,\n      \"notChecked\": 0\n    }\n  },\n  \"steps\": [\n    {\n      \"action\": \"navigate\",\n      \"fieldName\": \"Page Navigation\",\n      \"targetLabel\": \"Acme: Sign in\",\n      \"url\": \"https://staging.example.com/sign-in\",\n      \"value\": \"https://staging.example.com/sign-in\",\n      \"isSensitive\": false,\n      \"hasScreenshot\": false,\n      \"isManual\": false,\n      \"id\": \"59894fe3-1f12-4a42-985c-167f74432e91\",\n      \"sessionId\": \"9b47121b-b1a7-4fd1-b105-c6c3fe6a3a99\",\n      \"sequence\": 1,\n      \"timestamp\": \"2026-11-28T08:31:12.333Z\",\n      \"verdict\": \"pass\"\n    },\n    {\n      \"action\": \"type\",\n      \"fieldName\": \"Username\",\n      \"targetLabel\": \"\",\n      \"url\": \"https://staging.example.com/sign-in\",\n      \"value\": \"qa_lead\",\n      \"isSensitive\": false,\n      \"id\": \"084987e1-6e61-4363-b6e5-43d061ec2a03\",\n      \"sessionId\": \"9b47121b-b1a7-4fd1-b105-c6c3fe6a3a99\",\n      \"sequence\": 2,\n      \"timestamp\": \"2026-11-28T08:31:14.062Z\",\n      \"verdict\": \"pass\"\n    },\n    {\n      \"action\": \"type\",\n      \"fieldName\": \"Password\",\n      \"targetLabel\": \"\",\n      \"url\": \"https://staging.example.com/sign-in\",\n      \"value\": \"••••••••\",\n      \"isSensitive\": true,\n      \"id\": \"5b27b20a-c288-4afd-8462-05fcdf857bf9\",\n      \"sessionId\": \"9b47121b-b1a7-4fd1-b105-c6c3fe6a3a99\",\n      \"sequence\": 3,\n      \"timestamp\": \"2026-11-28T08:31:15.621Z\",\n      \"verdict\": \"pass\"\n    },\n    {\n      \"action\": \"click\",\n      \"fieldName\": \"Sign in\",\n      \"targetLabel\": \"Sign in\",\n      \"url\": \"https://staging.example.com/sign-in\",\n      \"value\": null,\n      \"isSensitive\": false,\n      \"id\": \"2012b98d-4d89-4d6e-a29a-65ce11f8474c\",\n      \"sessionId\": \"9b47121b-b1a7-4fd1-b105-c6c3fe6a3a99\",\n      \"sequence\": 4,\n      \"timestamp\": \"2026-11-28T08:31:15.624Z\",\n      \"verdict\": \"pass\"\n    },\n    {\n      \"action\": \"navigate\",\n      \"fieldName\": \"Page Navigation\",\n      \"targetLabel\": \"Acme: Dashboard\",\n      \"url\": \"https://staging.example.com/dashboard\",\n      \"value\": \"https://staging.example.com/dashboard\",\n      \"isSensitive\": false,\n      \"hasScreenshot\": false,\n      \"isManual\": false,\n      \"id\": \"2a0f669d-20c4-4552-8c7a-7be1e45d9420\",\n      \"sessionId\": \"9b47121b-b1a7-4fd1-b105-c6c3fe6a3a99\",\n      \"sequence\": 5,\n      \"timestamp\": \"2026-11-28T08:31:15.647Z\",\n      \"verdict\": \"pass\"\n    },\n    {\n      \"id\": \"b19bb724-54c9-4f49-9324-e86738ad00d8\",\n      \"sessionId\": \"9b47121b-b1a7-4fd1-b105-c6c3fe6a3a99\",\n      \"sequence\": 6,\n      \"action\": \"screenshot\",\n      \"fieldName\": \"Screenshot\",\n      \"targetLabel\": \"Manual Screenshot\",\n      \"screenshotTrigger\": \"manual\",\n      \"url\": \"https://staging.example.com/dashboard\",\n      \"value\": null,\n      \"isSensitive\": false,\n      \"isManual\": true,\n      \"hasScreenshot\": true,\n      \"timestamp\": \"2026-11-28T08:31:17.661Z\"\n    }\n  ]\n}",
+    "md": "# Sign-in smoke test\n\n**Author:** QA team  \n**Start Time:** 11/28/2026, 2:01 PM  \n**End Time:** 11/28/2026, 2:01 PM  \n**Test Case ID:** TC-142  \n**Build:** 2.4.1 \\(build 318\\)  \n**Environment:** Staging  \n**Ticket:** QA-2281  \n**Result:** PASSED — 5 passed, 0 failed, 0 not checked  \n**Steps:** 6\n\n---\n\n### 1. Navigate to `https://staging.example.com/sign-in`\n- **Result:** PASS\n\n### 2. Type \"qa\\_lead\" in Username\n- **Result:** PASS\n\n### 3. Type \"••••••••\" in Password\n- **Result:** PASS\n\n### 4. Click \"Sign in\"\n- **Result:** PASS\n\n### 5. Navigate to `https://staging.example.com/dashboard`\n- **Result:** PASS\n\n### 6. Manual screenshot\n"
   }
 };

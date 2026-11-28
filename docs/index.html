@@ -147,6 +147,7 @@
     .walk-stage { position: relative; aspect-ratio: 16 / 10; background: #F4F6FB; overflow: hidden; }
     .walk-layer { position: absolute; inset: 0; opacity: 0; transition: opacity .45s ease; }
     .walk-layer.is-on { opacity: 1; }
+    .walk-layer.is-instant { transition: none; }
     .walk-layer > img.page { width: 100%; height: 100%; object-fit: cover; object-position: top; }
     .walk-layer.has-popup > img.page { filter: saturate(.8) brightness(.92); }
     .walk-layer > img.popup {
@@ -720,7 +721,8 @@ npm run build</code></pre>
             <p class="maker-text">I build QA tooling. TestSnapper started as a way to stop retyping test steps after exploratory sessions. Bug reports, ideas and pull requests are welcome.</p>
             <div class="maker-links">
               <a class="btn btn-primary" href="https://www.linkedin.com/in/nataraajshanmugam-sdet">
-                <svg class="icon" aria-hidden="true"><use href="#i-linkedin"/></svg>
+                <!-- The LinkedIn mark as a white tile, so it stands out on the blue button -->
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="4.5" fill="#fff"/><use href="#i-linkedin" x="4.5" y="4.5" width="15" height="15" style="color:#0A66C2"/></svg>
                 Connect on LinkedIn
               </a>
               <a class="btn btn-quiet" href="https://github.com/Nataraaj-Shanmugam">
@@ -802,7 +804,9 @@ npm run build</code></pre>
       var urlEl = document.getElementById('walk-url');
       var chaptersEl = document.getElementById('walk-chapters');
       var toggle = document.getElementById('walk-toggle');
-      var FRAME_MS = 2600, MOVE_AT = 300, CLICK_AT = 1300;
+      var FRAME_MS = 2600, QUICK_MS = 180, MOVE_AT = 300, CLICK_AT = 1300;
+      // Quick frames are single keystrokes; flipping through them shows typing.
+      function dur(f) { return f.quick ? QUICK_MS : FRAME_MS; }
 
       // Without site-data.js the static review screenshot stays in place.
       if (window.SITE_DATA) start(window.SITE_DATA.walkthrough);
@@ -849,15 +853,16 @@ npm run build</code></pre>
           var f = frames[i];
           var next = document.createElement('div');
           var isPopup = f.width <= 600;
-          next.className = 'walk-layer' + (isPopup ? ' has-popup' : '');
+          next.className = 'walk-layer' + (isPopup ? ' has-popup' : '') + (f.quick ? ' is-instant' : '');
           next.innerHTML = isPopup
             ? '<img class="page" src="' + f.backdrop.img + '" alt=""><img class="popup" src="' + f.img + '" alt="' + esc(f.caption) + '">'
             : '<img class="page" src="' + f.img + '" alt="' + esc(f.caption) + '">';
           stage.insertBefore(next, cursor);
           var prev = layer;
           layer = next;
-          requestAnimationFrame(function () { next.classList.add('is-on'); });
-          if (prev) setTimeout(function () { prev.remove(); }, 500);
+          if (f.quick) next.classList.add('is-on');
+          else requestAnimationFrame(function () { next.classList.add('is-on'); });
+          if (prev) setTimeout(function () { prev.remove(); }, f.quick ? 60 : 500);
           urlEl.textContent = f.url || '';
           caption.textContent = f.caption;
           cursor.classList.toggle('is-hidden', !f.click || paused);
@@ -877,8 +882,13 @@ npm run build</code></pre>
         function paint() {
           var f = frames[index];
           bars.forEach(function (bar, j) {
-            var list = chapterFrames[j], pos = list.indexOf(f);
-            var w = j < f.chapter ? 1 : j > f.chapter ? 0 : (pos + Math.min(t / FRAME_MS, 1)) / list.length;
+            var w = j < f.chapter ? 1 : 0;
+            if (j === f.chapter) {
+              // By time, so a burst of quick typing frames doesn't make the bar jump
+              var list = chapterFrames[j], done = 0, total = 0;
+              list.forEach(function (g, k) { total += dur(g); if (k < list.indexOf(f)) done += dur(g); });
+              w = (done + Math.min(t, dur(f))) / total;
+            }
             bar.style.width = (w * 100) + '%';
           });
         }
@@ -894,7 +904,7 @@ npm run build</code></pre>
               clicked = true;
               cursor.classList.remove('is-click'); void cursor.getBBox(); cursor.classList.add('is-click');
             }
-            if (t >= FRAME_MS) show((index + 1) % frames.length);
+            if (t >= dur(f)) show((index + 1) % frames.length);
             paint();
           }
           requestAnimationFrame(frame);

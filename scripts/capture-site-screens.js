@@ -58,9 +58,13 @@ const DASHBOARD = `<!doctype html><html><head><title>Acme: Dashboard</title><sty
 
 const frames = [];
 
-/** Screenshot a page and remember a click target (as % of the image). */
-async function frame(page, file, { chapter, caption, target, url }) {
-  await page.waitForTimeout(250);
+/**
+ * Screenshot a page and remember a click target (as % of the image).
+ * A `quick` frame is one keystroke of typing: the site flips through those
+ * fast, with no fade, so the walkthrough shows text being typed.
+ */
+async function frame(page, file, { chapter, caption, target, url, quick = false }) {
+  await page.waitForTimeout(quick ? 60 : 250);
   const vp = page.viewportSize() || await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
   await page.screenshot({ path: path.join(IMG_DIR, file) });
   let click = null;
@@ -73,8 +77,23 @@ async function frame(page, file, { chapter, caption, target, url }) {
       };
     }
   }
-  frames.push({ img: `img/${file}`, width: vp.width, height: vp.height, chapter, caption, url, click });
+  frames.push({ img: `img/${file}`, width: vp.width, height: vp.height, chapter, caption, url, click,
+    ...(quick ? { quick: true } : {}) });
   console.log(`  ${file}`);
+}
+
+/**
+ * Type into the focused field one key at a time, keeping a quick frame every
+ * `every` keys (the finished text is the next normal frame). Each key lands
+ * well inside the recorder's 800 ms input debounce, so it is still one step.
+ */
+async function typeFrames(page, text, prefix, meta, every = 1) {
+  for (let i = 1; i <= text.length; i++) {
+    await page.keyboard.type(text[i - 1]);
+    if (i < text.length && i % every === 0) {
+      await frame(page, `${prefix}${String(i).padStart(2, '0')}.png`, { ...meta, quick: true });
+    }
+  }
 }
 
 async function send(page, message) {
@@ -147,12 +166,14 @@ async function main() {
       chapter: 1, caption: 'Use the site as normal', target: '#username', url: `${ORIGIN}/sign-in`
     });
     await site.locator('#username').focus();
-    await site.locator('#username').pressSequentially('qa_lead', { delay: 40 });
+    await typeFrames(site, 'qa_lead', 'walk-02-type-',
+      { chapter: 1, caption: 'Use the site as normal', url: `${ORIGIN}/sign-in` });
     await site.locator('#password').focus();
     await frame(site, 'walk-03-typed.png', {
       chapter: 1, caption: 'Each action is recorded as a step', target: '#password', url: `${ORIGIN}/sign-in`
     });
-    await site.locator('#password').pressSequentially('correct-horse', { delay: 30 });
+    await typeFrames(site, 'correct-horse', 'walk-03-type-',
+      { chapter: 1, caption: 'Each action is recorded as a step', url: `${ORIGIN}/sign-in` }, 2);
     await site.waitForTimeout(300);
     await frame(site, 'walk-04-password.png', {
       chapter: 1, caption: 'Passwords are masked as they are recorded', target: '[data-testid="sign-in-submit"]', url: `${ORIGIN}/sign-in`
