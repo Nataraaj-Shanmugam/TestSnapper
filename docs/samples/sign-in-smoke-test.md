@@ -1,31 +1,30 @@
 # Sign-in smoke test
 
 **Author:** QA team  
-**Start Time:** 24/10/2026, 9:31 pm  
-**End Time:** 24/10/2026, 9:31 pm  
-**Steps:** 5
+**Start Time:** 11/28/2026, 1:55 PM  
+**End Time:** 11/28/2026, 1:55 PM  
+**Test Case ID:** TC-142  
+**Build:** 2.4.1 \(build 318\)  
+**Environment:** Staging  
+**Ticket:** QA-2281  
+**Result:** PASSED — 5 passed, 0 failed, 0 not checked  
+**Steps:** 6
 
 ---
 
-### Step 1: type
-- **Field:** Username
-- **Value:** `qa_lead`
-- **URL:** `https://staging.example.com/sign-in`
+### 1. Navigate to `https://staging.example.com/sign-in`
+- **Result:** PASS
 
-### Step 2: type
-- **Field:** Password
-- **Value:** `••••••••`
-- **URL:** `https://staging.example.com/sign-in`
+### 2. Type "qa\_lead" in Username
+- **Result:** PASS
 
-### Step 3: click
-- **Field:** Sign In
-- **URL:** `https://staging.example.com/sign-in`
+### 3. Type "••••••••" in Password
+- **Result:** PASS
 
-### Step 4: submit
-- **Field:** Sign In
-- **URL:** `https://staging.example.com/sign-in`
+### 4. Click "Sign in"
+- **Result:** PASS
 
-### Step 5: navigate
-- **Field:** Page Navigation
-- **Value:** `https://staging.example.com/dashboard`
-- **URL:** `https://staging.example.com/dashboard`
+### 5. Navigate to `https://staging.example.com/dashboard`
+- **Result:** PASS
+
+### 6. Manual screenshot

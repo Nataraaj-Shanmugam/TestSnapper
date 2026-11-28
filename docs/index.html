@@ -394,7 +394,7 @@
   </svg>
   <a class="skip" href="#main">Skip to content</a>
 
-  <p class="announce">New in 1.1.8: a redesigned popup and review page, settings profiles and recording fixes. <a href="https://github.com/Nataraaj-Shanmugam/TestSnapper#version-history">See what changed</a></p>
+  <p class="announce">New: mark each step Pass or Fail, put test case details in every export, and copy steps into a ticket. <a href="https://github.com/Nataraaj-Shanmugam/TestSnapper/blob/master/CHANGELOG.md">See what changed</a></p>
 
   <header class="site-header">
     <div class="wrap">
@@ -424,7 +424,7 @@
       <div class="wrap">
         <div>
           <h1 id="hero-title">Click through your test once. Get the test case.</h1>
-          <p class="lede">TestSnapper records what you do in Chrome as numbered test steps with field names and screenshots. Review them, then export to Word, PDF, CSV, JSON or Markdown.</p>
+          <p class="lede">TestSnapper records what you do in Chrome as numbered test steps with field names and screenshots. Mark each step Pass or Fail, then export to Word, PDF, CSV, JSON or Markdown.</p>
           <div class="actions">
             <a class="btn btn-primary" href="https://chromewebstore.google.com/detail/testsnapper/bmfadpkojaocmadfomifleaghfnipala">
               <svg class="icon" aria-hidden="true"><use href="#i-chrome"/></svg>
@@ -523,7 +523,7 @@
           <li class="tile wide">
             <div>
               <h3>Sensitive values never get stored</h3>
-              <p>Passwords, PINs, card numbers, CVCs, SSNs, dates of birth and tokens are masked the moment they're recorded. Screenshots are skipped while a password or payment field has focus.</p>
+              <p>Passwords, PINs, card numbers, CVCs, SSNs, dates of birth and tokens are masked the moment they're recorded. Sensitive fields are blacked out in screenshots, and <em>Hide an area</em> covers anything else.</p>
             </div>
             <div class="tile-visual v-redact" aria-hidden="true">
               <span class="h">Field</span><span class="h">You typed</span><span class="h">TestSnapper stores</span>
@@ -534,8 +534,8 @@
           </li>
           <li class="tile">
             <div>
-              <h3>Review before you share</h3>
-              <p>Rename, reorder, delete or add steps in card or table view, with undo.</p>
+              <h3>Pass, fail, share</h3>
+              <p>Mark each step Pass or Fail, add the test case ID, build, environment and ticket, and tidy steps with undo. <em>Copy steps</em> pastes a numbered list into a ticket.</p>
             </div>
             <div class="tile-visual" aria-hidden="true">
               <div class="v-step"><span class="v-n">4</span><span>Check: welcome banner shows</span><span class="pill pill-type">MANUAL</span></div>
@@ -575,7 +575,7 @@
         <ol class="steps" role="list">
           <li><h3>Start recording</h3><p>Open the page you're testing, click the TestSnapper icon and press Start.</p></li>
           <li><h3>Run your test</h3><p>Use the site as normal. A small toolbar on the page shows the timer, pause, screenshot and stop.</p></li>
-          <li><h3>Review the steps</h3><p>Stop opens the review page. Tidy names, add manual checks, check the privacy audit.</p></li>
+          <li><h3>Review the steps</h3><p>Stop opens the review page. Mark each step Pass or Fail, add the test case details, check the privacy audit.</p></li>
           <li><h3>Export</h3><p>Pick a format and screenshot size. The file is named after the session.</p></li>
         </ol>
       </div>
@@ -614,7 +614,7 @@
           <div class="format">
             <span class="format-icon"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg></span>
             <dt>Word <small>.docx</small></dt>
-            <dd>Session details and numbered steps with screenshots. <a href="samples/sign-in-smoke-test.docx" download>Sample file</a></dd>
+            <dd>Test case details, Pass/Fail totals and numbered steps with screenshots. <a href="samples/sign-in-smoke-test.docx" download>Sample file</a></dd>
           </div>
           <div class="format">
             <span class="format-icon"><svg class="icon" aria-hidden="true"><use href="#i-pdf"/></svg></span>
@@ -624,7 +624,7 @@
           <div class="format">
             <span class="format-icon"><svg class="icon" aria-hidden="true"><use href="#i-table"/></svg></span>
             <dt>CSV <small>.csv</small></dt>
-            <dd>Step, action, field name, value and URL. <a href="samples/sign-in-smoke-test.csv">Sample file</a></dd>
+            <dd>Test case details, then step, action, field name, value, URL and result. <a href="samples/sign-in-smoke-test.csv">Sample file</a></dd>
           </div>
           <div class="format">
             <span class="format-icon"><svg class="icon" aria-hidden="true"><use href="#i-braces"/></svg></span>
@@ -923,7 +923,7 @@ npm run build</code></pre>
         qa: {
           title: 'Test cases and bug reports, written for you',
           text: 'Hand a Word or PDF document to a developer, a reviewer or a client. Every step is numbered, named in plain language and backed by a screenshot.',
-          points: ['Numbered steps with field names', 'Screenshots per step, in three sizes', 'Author and start/end time on the cover'],
+          points: ['Numbered steps with field names and Pass/Fail', 'Screenshots per step, in three sizes', 'Test case ID, build, environment and ticket on the cover'],
           sample: 'preview'
         },
         dev: {
@@ -935,7 +935,7 @@ npm run build</code></pre>
         compliance: {
           title: 'Evidence without the leaks',
           text: 'Recordings are masked at capture time and never leave the machine. The privacy audit shows reviewers exactly what was hidden.',
-          points: ['Passwords, card numbers, SSNs and tokens masked', 'No screenshots while sensitive fields have focus', 'Stored locally, no servers, no analytics'],
+          points: ['Passwords, card numbers, SSNs and tokens masked', 'Sensitive fields blacked out in screenshots', 'Stored locally, no servers, no analytics'],
           sample: 'audit'
         }
       };

@@ -20,8 +20,6 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const EXTENSION = path.join(ROOT, 'dist');
 const OUT = path.join(ROOT, 'release', 'store-assets');
-// Uncaptioned UI captures for the project site (docs/index.html).
-const SITE = path.join(ROOT, 'docs', 'assets', 'screens');
 const SHOP = 'https://shop.brightline.test';
 const W = 1280;
 const H = 800;
@@ -97,18 +95,6 @@ ${shopHeader}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const dataUrl = (file) => `data:image/png;base64,${fs.readFileSync(file).toString('base64')}`;
 
-/**
- * A project-site image. The browser runs at 2× device pixels, so this keeps
- * every pixel and stays sharp on high-DPI screens; store images use
- * `scale: 'css'` to stay at their exact 1× sizes. Pass `clip` to crop to the
- * part of the UI a site card is about, or `locator` for one element.
- */
-async function siteShot(page, name, { clip, locator } = {}) {
-  const options = { path: path.join(SITE, `${name}.jpg`), type: 'jpeg', quality: 90, scale: 'device' };
-  if (locator) await locator.screenshot(options);
-  else await page.screenshot({ ...options, clip });
-}
-
 function send(page, message) {
   return page.evaluate((m) => new Promise((resolve) => chrome.runtime.sendMessage(m, resolve)), message);
 }
@@ -148,7 +134,6 @@ function captioned(title, subtitle, imageFile, { crop = 'top' } = {}) {
     throw new Error('dist/ is missing — run "npm run build" first.');
   }
   fs.mkdirSync(OUT, { recursive: true });
-  fs.mkdirSync(SITE, { recursive: true });
   const raw = (name) => path.join(OUT, `_raw-${name}.png`);
 
   const context = await chromium.launchPersistentContext('', {
@@ -200,9 +185,7 @@ function captioned(title, subtitle, imageFile, { crop = 'top' } = {}) {
     await sleep(600);
     // Screenshot 1 raw: the shop with TestSnapper's floating panel.
     await shop.screenshot({ path: raw('recording'), scale: 'css' });
-    await siteShot(shop, 'recording');
     // The site's "Record" card: the form and the floating panel, close up.
-    await siteShot(shop, 'recording-card', { clip: { x: 40, y: 0, width: 800, height: 550 } });
 
     // Popup during the recording. It is opened as a tab here, so tell it which
     // tab is being recorded (the toolbar popup gets that from the active tab).
@@ -216,7 +199,6 @@ function captioned(title, subtitle, imageFile, { crop = 'top' } = {}) {
     await popup.goto(ext('src/ui/popup/popup.html'));
     await sleep(1200);
     await popup.screenshot({ path: raw('popup'), scale: 'css' });
-    await siteShot(popup, 'popup');
     await popup.close();
 
     await shop.bringToFront();
@@ -252,7 +234,6 @@ function captioned(title, subtitle, imageFile, { crop = 'top' } = {}) {
     await sleep(600);
     await review.screenshot({ path: raw('review'), scale: 'css' });
     // The site's "Export" card: session details, report fields and export, light theme.
-    await siteShot(review, 'export-card', { clip: { x: 170, y: 20, width: 930, height: 639 } });
 
     // Scrolled so a step with its screenshot is in view.
     await review.evaluate(() => {
@@ -264,9 +245,7 @@ function captioned(title, subtitle, imageFile, { crop = 'top' } = {}) {
     });
     await sleep(800);
     await review.screenshot({ path: raw('steps'), scale: 'css' });
-    await siteShot(review, 'review');
     // The site's "Review" card: the step cards with Pass / Fail, close up.
-    await siteShot(review, 'review-card', { clip: { x: 170, y: 160, width: 930, height: 639 } });
 
     // Privacy Audit.
     await review.evaluate(() => window.scrollTo(0, 0));
@@ -274,7 +253,6 @@ function captioned(title, subtitle, imageFile, { crop = 'top' } = {}) {
     await sleep(700);
     await review.screenshot({ path: raw('audit'), scale: 'css' });
     // The site shows just the dialog: the blurred page behind it is noise there.
-    await siteShot(review, 'privacy-audit', { locator: review.locator('#privacyAuditModal .modal-card') });
     await review.keyboard.press('Escape');
     await sleep(300);
 
@@ -319,7 +297,7 @@ function captioned(title, subtitle, imageFile, { crop = 'top' } = {}) {
       path.join(OUT, 'screenshot-5-export.png'));
 
     // Full-bleed mark (icon128.png carries Chrome's 16px padding).
-    const icon = dataUrl(path.join(ROOT, 'docs', 'assets', 'icon-128.png'));
+    const icon = dataUrl(path.join(OUT, 'store-icon-128.png'));
     await compose(context, `<!doctype html><html><head><style>
         body { margin:0; width:440px; height:280px; overflow:hidden; background:linear-gradient(150deg, ${BRAND.blue}, ${BRAND.navy});
                font-family:"Segoe UI",system-ui,sans-serif; color:#fff; display:flex; flex-direction:column; justify-content:center; padding:0 36px; box-sizing:border-box; }

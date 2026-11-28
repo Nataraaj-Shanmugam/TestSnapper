@@ -1,11 +1,11 @@
 {
   "session": {
-    "id": "2a82d393-dca0-40fd-a158-cd6ee4ca600a",
+    "id": "59dba52e-47d1-4057-8ca1-5f4593c43ac3",
     "name": "Sign-in smoke test",
-    "createdAt": "2026-10-24T16:01:07.635Z",
+    "createdAt": "2026-11-28T08:25:49.261Z",
     "author": "QA team",
-    "startTime": "2026-10-24T16:01:07.635Z",
-    "endTime": "2026-10-24T16:01:16.317Z",
+    "startTime": "2026-11-28T08:25:49.261Z",
+    "endTime": "2026-11-28T08:25:56.902Z",
     "environment": {
       "title": "Sign-in smoke test",
       "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36",
@@ -15,61 +15,73 @@
         "width": 1200
       }
     },
-    "stepCount": 5
+    "testCaseId": "TC-142",
+    "buildVersion": "2.4.1 (build 318)",
+    "testEnvironment": "Staging",
+    "ticketRef": "QA-2281",
+    "stepCount": 6,
+    "results": {
+      "passed": 5,
+      "failed": 0,
+      "notChecked": 0
+    }
   },
   "steps": [
     {
-      "id": "5cce36ab-0097-4865-a0c9-7395ca260ea8",
-      "sessionId": "2a82d393-dca0-40fd-a158-cd6ee4ca600a",
+      "action": "navigate",
+      "fieldName": "Page Navigation",
+      "targetLabel": "Acme: Sign in",
+      "url": "https://staging.example.com/sign-in",
+      "value": "https://staging.example.com/sign-in",
+      "isSensitive": false,
+      "hasScreenshot": false,
+      "isManual": false,
+      "id": "9ef19d2b-e8c5-457c-9483-c24df13cd5c3",
+      "sessionId": "59dba52e-47d1-4057-8ca1-5f4593c43ac3",
       "sequence": 1,
+      "timestamp": "2026-11-28T08:25:49.276Z",
+      "verdict": "pass"
+    },
+    {
       "action": "type",
       "fieldName": "Username",
       "targetLabel": "",
       "url": "https://staging.example.com/sign-in",
       "value": "qa_lead",
       "isSensitive": false,
-      "timestamp": "2026-10-24T16:01:09.216Z"
+      "id": "f1f7e426-e455-4262-b6fa-712b1189cc92",
+      "sessionId": "59dba52e-47d1-4057-8ca1-5f4593c43ac3",
+      "sequence": 2,
+      "timestamp": "2026-11-28T08:25:50.653Z",
+      "verdict": "pass"
     },
     {
-      "id": "1cade23f-7e95-43d7-a365-6cf7813c49e3",
-      "sessionId": "2a82d393-dca0-40fd-a158-cd6ee4ca600a",
-      "sequence": 2,
       "action": "type",
       "fieldName": "Password",
       "targetLabel": "",
       "url": "https://staging.example.com/sign-in",
       "value": "••••••••",
       "isSensitive": true,
-      "timestamp": "2026-10-24T16:01:10.668Z"
+      "id": "e28dff1d-6c65-4bec-b416-6819e438e360",
+      "sessionId": "59dba52e-47d1-4057-8ca1-5f4593c43ac3",
+      "sequence": 3,
+      "timestamp": "2026-11-28T08:25:52.155Z",
+      "verdict": "pass"
     },
     {
-      "id": "37cf08f1-ce28-4348-a2b9-84128738b5b5",
-      "sessionId": "2a82d393-dca0-40fd-a158-cd6ee4ca600a",
-      "sequence": 3,
       "action": "click",
-      "fieldName": "Sign In",
+      "fieldName": "Sign in",
       "targetLabel": "Sign in",
       "url": "https://staging.example.com/sign-in",
       "value": null,
       "isSensitive": false,
-      "timestamp": "2026-10-24T16:01:10.669Z"
-    },
-    {
-      "id": "bd40301d-2714-4043-8038-bf2be01e3391",
-      "sessionId": "2a82d393-dca0-40fd-a158-cd6ee4ca600a",
+      "id": "d6729cf0-ff47-41dd-87ab-77758a8b3a69",
+      "sessionId": "59dba52e-47d1-4057-8ca1-5f4593c43ac3",
       "sequence": 4,
-      "action": "submit",
-      "fieldName": "Sign In",
-      "targetLabel": "Submit Form",
-      "url": "https://staging.example.com/sign-in",
-      "value": null,
-      "isSensitive": false,
-      "timestamp": "2026-10-24T16:01:10.671Z"
+      "timestamp": "2026-11-28T08:25:52.159Z",
+      "verdict": "pass"
     },
     {
-      "id": "86288a8d-7eb0-4b97-b443-93c34a2c1408",
-      "sessionId": "2a82d393-dca0-40fd-a158-cd6ee4ca600a",
-      "sequence": 5,
       "action": "navigate",
       "fieldName": "Page Navigation",
       "targetLabel": "Acme: Dashboard",
@@ -78,7 +90,26 @@
       "isSensitive": false,
       "hasScreenshot": false,
       "isManual": false,
-      "timestamp": "2026-10-24T16:01:11.040Z"
+      "id": "e11655be-d36b-434a-8ae6-597fee68a53a",
+      "sessionId": "59dba52e-47d1-4057-8ca1-5f4593c43ac3",
+      "sequence": 5,
+      "timestamp": "2026-11-28T08:25:52.188Z",
+      "verdict": "pass"
+    },
+    {
+      "id": "bcee22ab-3dd1-4aeb-8149-04675a79bccc",
+      "sessionId": "59dba52e-47d1-4057-8ca1-5f4593c43ac3",
+      "sequence": 6,
+      "action": "screenshot",
+      "fieldName": "Screenshot",
+      "targetLabel": "Manual Screenshot",
+      "screenshotTrigger": "manual",
+      "url": "https://staging.example.com/dashboard",
+      "value": null,
+      "isSensitive": false,
+      "isManual": true,
+      "hasScreenshot": true,
+      "timestamp": "2026-11-28T08:25:54.171Z"
     }
   ]
 }

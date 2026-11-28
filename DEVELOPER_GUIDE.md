@@ -10,7 +10,8 @@ src/background/background.js   Service worker — the only owner of recording st
 src/content/                   Recorder, attached to pages only while recording (all frames)
   logger.js                    window.Logger
   selector.js                  Selector engine (internal only — dedup, never shown or exported)
-  field-name-resolver.js       Readable field names, 10 ordered strategies
+  field-name-resolver.js       Readable field names: ordered strategies (form fields by label,
+                               buttons and links by their own text); form submits (resolveForm)
   redactor.js                  Sensitive-field detection, value masks, screenshot covers
   content.js                   Event capture, floating panel, field-name prompt
 src/core/                      ES modules shared by the worker and the extension pages
@@ -26,7 +27,7 @@ src/core/                      ES modules shared by the worker and the extension
 src/ui/popup/, src/ui/review/  Extension pages (ES modules)
 src/ui/theme.js, theme-init.js Light/dark theme
 libs/                          Vendored docx and jsPDF (see libs/README.md)
-scripts/                       download-libs, build-icons, store-assets
+scripts/                       download-libs, build-icons, store-assets, capture-site-screens
 tests/                         Vitest unit tests; tests/e2e = Playwright
 ```
 
@@ -74,7 +75,7 @@ Listeners use `{ capture: true, signal }`; one `AbortController` removes them al
 | `input` | `type`, after 800 ms without typing |
 | `change` | `select`, `check` (value `checked` / `unchecked`), `select_radio` |
 | `keydown` | `keypress` for Enter in a single-line field (pending text first) and Escape |
-| `submit` | `submit`, only when no recorded click or Enter triggered it |
+| `submit` | `submit`, only when no recorded click or Enter triggered it; named after the button that sent it, then the form's own name, else "Form" |
 | `contextmenu` | `rightclick` |
 | `dragstart` + `drop` | `drag`, with source and target in one step |
 | `location.href` poll | `navigate` (SPAs included) |
@@ -122,7 +123,8 @@ Rules that keep the steps honest:
 
 ### Pause and Stop
 Both first commit pending typing (`flushPendingInputs`, max 1.5 s), while `addStep` still accepts
-it. Stop then:
+it. The flush also answers an open naming prompt, and any queued behind it, with *Name later*, so
+those steps are saved as "Unnamed field" rather than lost. Stop then:
 
 1. Stamps `endTime`.
 2. Clears state and badge, stops API capture, tears down the content script.

@@ -20,8 +20,8 @@ The store refuses a version it has already seen, so every upload needs a higher 
 
 1. Set `version` in `package.json` — the build writes it into `dist/manifest.json` — and set the same
    number in `manifest.json` so the source never disagrees with the package.
-2. Add an entry to `CHANGELOG.md`, update the version badge in `README.md` and `CLAUDE.md`'s
-   *Current version*.
+2. Add an entry to `CHANGELOG.md` and update the version badge in `README.md` (and *Current
+   version* in your local `CLAUDE.md`, which is not committed).
 3. `npm install` so `package-lock.json` picks up the version.
 
 ## 3. Build and test
@@ -60,8 +60,11 @@ two libraries and their `.LICENSE.txt` files.
 ## 6. Store listing
 
 Everything the dashboard asks for is in `release/store-assets/`. If the UI or icon changed,
-regenerate the images first: `npm run icons`, then `npm run build && npm run store-assets` (this also
-refreshes the project site's screenshots in `docs/assets/screens/`).
+regenerate the images first: `npm run icons`, then `npm run build && npm run store-assets`.
+
+The project site (GitHub Pages, `docs/`) has its own screenshots and sample exports. Refresh them
+with `npm run build && npm run site:screens`, which rewrites `docs/img/`, `docs/samples/` and
+`docs/site-data.js`.
 
 | Dashboard field | File |
 |---|---|
@@ -85,11 +88,11 @@ does not need a host-permission justification of its own, but explain it anyway 
 ## 8. After it is published
 
 ```bash
-git tag -a v1.1.8 -m "TestSnapper 1.1.8"
-git push origin v1.1.8
+git tag -a v1.1.9 -m "TestSnapper 1.1.9"   # the version you just published
+git push origin v1.1.9
 ```
 
-Merge the release branch into `master`, and create a GitHub release with the zip attached if you
+Give its `CHANGELOG.md` entry the release date. Merge the release branch into `master`, and create a GitHub release with the zip attached if you
 want one.
 
 ## If something goes wrong

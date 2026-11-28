@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.9 — unreleased
+## 1.1.9 — 2026-11-28
 
 Brings together the 1.1.8 store release and the 1.1.9 work on GitHub `master`, which had
 branched from an earlier 1.1.8.

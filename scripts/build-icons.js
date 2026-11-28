@@ -3,7 +3,7 @@
  *
  *   npm run icons
  *
- *   src/assets/icons/icon.svg        → icon48.png, icon128.png, the store icon, site icons
+ *   src/assets/icons/icon.svg        → icon48.png, icon128.png, the store icon, docs/icon.png
  *                                      (full-bleed, matching the published store icon)
  *   src/assets/icons/icon-small.svg  → icon16.png, icon32.png (heavier strokes for the toolbar)
  */
@@ -23,8 +23,8 @@ const OUTPUTS = [
   // Full-bleed, like the icon already published on the Web Store.
   [path.join(ICONS, 'icon128.png'), 'icon.svg', 128, 128],
   [path.join(ROOT, 'release', 'store-assets', 'store-icon-128.png'), 'icon.svg', 128, 128],
-  [path.join(ROOT, 'docs', 'assets', 'icon-128.png'), 'icon.svg', 128, 128],
-  [path.join(ROOT, 'docs', 'assets', 'icon-32.png'), 'icon-small.svg', 32, 32],
+  // The project site's icon and favicon (docs/index.html).
+  [path.join(ROOT, 'docs', 'icon.png'), 'icon.svg', 128, 128],
 ];
 
 (async () => {

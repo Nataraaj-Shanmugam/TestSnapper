@@ -61,7 +61,7 @@ const frames = [];
 /** Screenshot a page and remember a click target (as % of the image). */
 async function frame(page, file, { chapter, caption, target, url }) {
   await page.waitForTimeout(250);
-  const vp = page.viewportSize();
+  const vp = page.viewportSize() || await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
   await page.screenshot({ path: path.join(IMG_DIR, file) });
   let click = null;
   if (target) {
@@ -95,8 +95,12 @@ async function main() {
     executablePath: process.env.CHROMIUM_PATH || undefined,
     headless: true,
     acceptDownloads: true,
-    viewport: { width: 1200, height: 750 },
-    args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, `--user-agent=${USER_AGENT}`]
+    // A real 1200×750 page (the window adds 16×95 px of frame), not an emulated
+    // viewport: headless chrome.tabs.captureVisibleTab captures the window, so
+    // with emulation the recorded screenshots showed only a corner of the page.
+    viewport: null,
+    args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, `--user-agent=${USER_AGENT}`,
+      '--window-size=1216,845']
   });
 
   try {
@@ -181,13 +185,25 @@ async function main() {
     await review.waitForTimeout(2000);
     await popup2.close().catch(() => {});
 
-    // 4. Review page
-    await review.locator('#sessionName').fill(SESSION_NAME).catch(() => {});
-    await review.locator('#sessionAuthor').fill('QA team').catch(() => {});
-    await review.evaluate(() => window.scrollTo(0, 0));
+    // 4. Review page: report details (they head every export), then Pass/Fail
+    const details = [
+      ['#sessionName', SESSION_NAME], ['#sessionAuthor', 'QA team'],
+      ['#sessionTestCaseId', 'TC-142'], ['#sessionBuild', '2.4.1 (build 318)'],
+      ['#sessionTestEnvironment', 'Staging'], ['#sessionTicket', 'QA-2281']
+    ];
+    for (const [sel, value] of details) {
+      await review.locator(sel).fill(value);
+      await review.locator(sel).press('Tab'); // saves on change
+    }
+    await review.evaluate(() => { document.activeElement && document.activeElement.blur(); window.scrollTo(0, 0); });
     await frame(review, 'walk-07-review.png', {
-      chapter: 2, caption: 'Review, rename and reorder the steps', target: '#stepsContainer input', url: 'TestSnapper review'
+      chapter: 2, caption: 'Add the test case details for the report', target: '#sessionTestCaseId', url: 'TestSnapper review'
     });
+    const passes = review.locator('.verdict-btn[data-verdict="pass"]');
+    for (let i = 0, n = await passes.count(); i < n; i++) {
+      await passes.nth(i).click();
+      await review.waitForTimeout(150);
+    }
     // Scroll down to the later steps, including the screenshot step
     await review.evaluate(() => {
       const shots = document.querySelectorAll('#stepsContainer img');
@@ -196,8 +212,24 @@ async function main() {
     });
     await review.waitForTimeout(600);
     await frame(review, 'walk-07b-steps.png', {
-      chapter: 2, caption: 'Every step and screenshot, ready to edit', target: '#stepsContainer img', url: 'TestSnapper review'
+      chapter: 2, caption: 'Mark each step Pass or Fail', target: '.verdict-btn[aria-pressed="true"]', url: 'TestSnapper review'
     });
+    // Hide an area: draw one box on the screenshot, show it, then cancel (nothing saved)
+    await review.locator('#stepsContainer img').last().click();
+    await review.locator('#redactStartBtn').click();
+    // Over the dashboard's "Welcome back, qa_lead" banner
+    await review.waitForTimeout(400);
+    const stage = await review.locator('#screenshotViewerImg').boundingBox();
+    await review.mouse.move(stage.x + stage.width * 0.34, stage.y + stage.height * 0.255);
+    await review.mouse.down();
+    await review.mouse.move(stage.x + stage.width * 0.66, stage.y + stage.height * 0.345, { steps: 8 });
+    await review.mouse.up();
+    await frame(review, 'walk-07c-hide.png', {
+      chapter: 2, caption: 'Hide anything else in a screenshot', target: '#redactSaveBtn', url: 'TestSnapper review'
+    });
+    await review.locator('#redactCancelBtn').click();
+    await review.locator('#closeScreenshotViewer').click();
+    await review.waitForTimeout(300);
     await review.evaluate(() => window.scrollTo(0, 0));
     await review.locator('#privacyAuditBtn').click();
     await review.waitForTimeout(600);
