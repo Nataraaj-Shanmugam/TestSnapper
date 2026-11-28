@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.10 — unreleased
 
 **Fixed**
 - API Call Capture recorded nothing until Chrome was restarted after turning it on (T-57). Chrome

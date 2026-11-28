@@ -2,7 +2,7 @@
 
 > Record a UI test once. Get step-by-step documentation with screenshots.
 
-[![Version](https://img.shields.io/badge/version-1.1.9-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.1.10-blue.svg)](CHANGELOG.md)
 [![Chrome](https://img.shields.io/badge/chrome-105%2B-brightgreen.svg)](https://www.google.com/chrome/)
 [![Manifest](https://img.shields.io/badge/manifest-v3-informational.svg)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3)
 [![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-TestSnapper-4285F4.svg)](https://chromewebstore.google.com/detail/testsnapper/bmfadpkojaocmadfomifleaghfnipala)
