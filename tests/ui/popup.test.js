@@ -119,4 +119,37 @@ describe('popup', () => {
     expect(document.querySelectorAll('h3').length).toBe(0);
     expect(document.querySelectorAll('h2').length).toBeGreaterThan(5);
   });
+
+  it('T-69: Live Steps shows during a recording, without selectors, and is not rebuilt when nothing changed', async () => {
+    const reply = mock.state.runtimeReply;
+    const steps = Array.from({ length: 6 }, (_, i) => ({
+      id: `s${i}`, sequence: i + 1, action: 'type', fieldName: `Field ${i + 1}`, value: `v${i}`, selector: { css: `#field-${i}` }
+    }));
+    let state = 'recording';
+    mock.state.runtimeReply = (msg) => {
+      if (msg?.action === 'getState') return { state, session: state === 'idle' ? null : { sessionId: 'live-1', startTime: Date.now() }, stepCount: 6 };
+      if (msg?.action === 'getSessionSteps') return { success: true, steps };
+      return reply(msg);
+    };
+    // storageFull is one of the paths that re-reads the recording state
+    const refresh = async () => { mock.listeners.onMessage.at(-1)({ action: 'storageFull' }, { id: mock.chrome.runtime.id }, () => {}); await tick(80); };
+    try {
+      await refresh();
+      const viewer = document.getElementById('liveStepsViewer');
+      const list = document.getElementById('liveStepsList');
+      expect(viewer.style.display).toBe('block');
+      expect(list.querySelectorAll('.step-item')).toHaveLength(6);
+      expect(list.textContent).not.toMatch(/Selector|#field-/);
+
+      const first = list.querySelector('.step-item');
+      await refresh(); // same steps: the list (and its scroll position) is left alone
+      expect(list.querySelector('.step-item')).toBe(first);
+
+      state = 'idle';
+      await refresh();
+      expect(viewer.style.display).toBe('none');
+    } finally {
+      mock.state.runtimeReply = reply;
+    }
+  });
 });

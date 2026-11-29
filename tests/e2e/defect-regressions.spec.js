@@ -722,3 +722,36 @@ test('T-67: API capture ticked in the popup applies without pressing Save Settin
     await popup.close().catch(() => {});
   }
 });
+
+test('T-69: a popup opened mid-recording shows Live Steps, newest step in view, no selectors', async () => {
+  let panel;
+  const steps = await record(
+    '/live-steps',
+    // Stacked below the floating panel, which sits top centre
+    '<div style="margin-top:140px"><p><label for="a">Full name</label><br><input id="a"></p>' +
+    '<p><label for="b">City</label><br><input id="b"></p><p><label for="c">Notes</label><br><input id="c"></p>' +
+    '<p><button id="go" type="button">Save</button></p></div>',
+    async (page) => {
+      for (const [sel, text] of [['#a', 'Jordan'], ['#b', 'Leeds'], ['#c', 'Smoke test']]) {
+        await page.locator(sel).click();
+        await page.keyboard.type(text, { delay: 20 });
+      }
+      await page.locator('#go').click();
+      await page.waitForTimeout(1200);
+
+      const pop = await context.newPage();
+      await pop.goto(`chrome-extension://${extensionId}/src/ui/popup/popup.html`);
+      await expect(pop.locator('#liveStepsViewer')).toBeVisible();
+      await expect.poll(() => pop.locator('#liveStepsList .step-item').count()).toBe(5);
+      panel = await pop.evaluate(() => {
+        const list = document.getElementById('liveStepsList');
+        return { text: list.textContent, scrollable: list.scrollHeight > list.clientHeight,
+          atNewest: list.scrollTop + list.clientHeight >= list.scrollHeight - 2 };
+      });
+      await pop.close();
+    }
+  );
+  expect(steps).toHaveLength(5);
+  expect(panel.text, 'selectors are never shown').not.toMatch(/Selector/);
+  expect(panel.scrollable && panel.atNewest, `the newest step is in view: ${JSON.stringify({ ...panel, text: undefined })}`).toBe(true);
+});

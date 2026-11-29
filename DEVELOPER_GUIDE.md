@@ -247,7 +247,8 @@ chunks; call `resetCancellation` afterwards.
 
 - **Popup** — Recording, Export and Settings tabs. A changed setting is saved at once (T-67) and
   Start waits for that save; imported settings are validated against `SETTINGS_SCHEMA` and wait for
-  *Save Settings*.
+  *Save Settings*. *Live Steps* shows while a recording is active; the 3 s state poll redraws it only
+  when the steps change (T-69).
 - **Review page** — step cards are rendered once. Search and filters toggle `.is-filtered-out`
   instead of re-rendering. Every change calls `saveToHistory()` (undo and redo) and then
   `updateAllSteps`.

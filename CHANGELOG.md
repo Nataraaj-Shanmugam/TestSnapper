@@ -11,6 +11,9 @@
   it (T-67). Changes are now saved as you make them; an imported settings file still waits for Save.
 - CSV gave an API call's method but not its status, so a failed call looked like a successful one
   (T-68). The value is now `POST → 500`, as in the other formats.
+- The popup's Live Steps list showed each step's internal selector, appeared only for a moment after
+  Start, and opened scrolled to the oldest steps (T-69). It now shows whenever a recording is active,
+  without selectors, with the newest step in view.
 
 ## 1.1.9 — 2026-11-28
 

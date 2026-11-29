@@ -1255,17 +1255,33 @@ async function updateState() {
       }
 
       updateButtonStates();
-      if (currentState === "recording" && currentSessionId) updateLiveSteps();
+      // T-69: Live Steps shows for as long as a recording is active. It was
+      // shown only after Start in this popup, which closes half a second later,
+      // so reopening the popup mid-recording never showed it.
+      if (liveStepsViewer) liveStepsViewer.style.display = active ? "block" : "none";
+      if (active && currentSessionId) updateLiveSteps();
     }
   } catch (e) {
     Logger.error("State update failed:", e);
   }
 }
 
+// T-69: the state poll runs every 3 s. Rebuilding the list each time replayed
+// every step's slide-in and reset where the list was scrolled, so it is
+// rebuilt only when the steps change, then scrolled to the newest one.
+let liveStepsShown = '';
+
 async function updateLiveSteps() {
   try {
     const res = await chrome.runtime.sendMessage({ action: "getSessionSteps", sessionId: currentSessionId });
-    if (res.success) displaySteps(res.steps, liveStepsList);
+    if (!res || !res.success) return;
+    const steps = res.steps || [];
+    const last = steps[steps.length - 1];
+    const key = `${currentSessionId}:${steps.length}:${last ? last.id : ''}`;
+    if (key === liveStepsShown) return;
+    liveStepsShown = key;
+    displaySteps(steps, liveStepsList);
+    liveStepsList.scrollTop = liveStepsList.scrollHeight; // newest step in view
   } catch (err) {
     Logger.error("Update live steps failed:", err);
   }
@@ -1279,6 +1295,8 @@ function updateButtonStates() {
   if (screenshotBtn) screenshotBtn.disabled = currentState !== "recording";
 }
 
+// T-69: field and value only. A step's selector is internal (dedup) and is
+// never shown in the UI or exported; this list used to print it.
 function displaySteps(steps, target = stepsList) {
   if (!steps?.length) {
     target.innerHTML = `
@@ -1299,7 +1317,6 @@ function displaySteps(steps, target = stepsList) {
       </div>
       <div class="step-details">
         ${step.fieldName ? `<div><strong>Field:</strong> ${Utils.escapeHtml(step.fieldName)}</div>` : ""}
-        ${step.selector?.css ? `<div><strong>Selector:</strong> <code>${Utils.escapeHtml(step.selector.css)}</code></div>` : ""}
         ${step.value ? `<div><strong>Value:</strong> ${Utils.escapeHtml(step.value)}</div>` : ""}
       </div>
     </div>`

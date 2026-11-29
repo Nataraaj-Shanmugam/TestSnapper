@@ -7,7 +7,8 @@ From install to your first exported test document in about five minutes. Not ins
 
 1. Open the site you want to test, click the TestSnapper icon and press **Start**.
    A floating panel appears on the page with a green **Recording** indicator.
-2. Test as you normally would. Every click, entry, choice and page change becomes a step.
+2. Test as you normally would. Every click, entry, choice and page change becomes a step. Open the
+   popup any time to see them under **Live Steps**.
 3. For a screenshot, press `Ctrl+Shift+S`, the camera button on the panel, or **Capture Screenshot**
    in the popup.
 4. If a field has no clear name, TestSnapper asks for one. Type a name, or choose **Name later**.
