@@ -147,17 +147,35 @@ function setupKeyboardShortcuts() {
       return;
     }
 
+    const mac = /Mac/i.test(navigator.platform || navigator.userAgent || '');
     const shortcuts = [
-      { keys: 'Ctrl+Shift+S / ⌘⇧S', desc: 'Capture Screenshot' },
-      { keys: 'Ctrl+Shift+U / ⌘⇧U', desc: 'Pause/Resume Recording' },
-      { keys: 'Ctrl+Shift+E / ⌘⇧E', desc: 'Stop Recording' },
-      { keys: 'Ctrl+Enter / ⌘↵',    desc: 'Export Session' },
-      { keys: '← → Arrow Keys',      desc: 'Navigate Tabs' },
+      { keys: mac ? '⌘⇧S' : 'Ctrl+Shift+S', desc: 'Capture screenshot' },
+      { keys: mac ? '⌘⇧U' : 'Ctrl+Shift+U', desc: 'Pause or resume' },
+      { keys: mac ? '⌘⇧E' : 'Ctrl+Shift+E', desc: 'Stop recording' },
+      { keys: mac ? '⌘↵' : 'Ctrl+Enter', desc: 'Export session' },
+      { keys: '← →', desc: 'Switch tabs' },
     ];
-    const lines = shortcuts.map(s => `• ${s.keys}: ${s.desc}`).join('\n');
-    showMessage(lines, 'info', 8000);
-    // UX-013: the shared toast is built for a single centered line; a
-    // multi-line shortcut list needs left-aligned text with real line breaks.
+    showMessage('Keyboard shortcuts', 'info', 8000);
+    // UX-013 / T-70: a list, one shortcut per row, rather than one text line.
+    const text = messageDiv.querySelector('.toast-text');
+    if (text) {
+      const list = document.createElement('div');
+      list.className = 'key-list';
+      const head = document.createElement('b');
+      head.textContent = 'Keyboard shortcuts';
+      list.appendChild(head);
+      for (const s of shortcuts) {
+        const row = document.createElement('div');
+        row.className = 'key-row';
+        const desc = document.createElement('span');
+        desc.textContent = s.desc;
+        const keys = document.createElement('kbd');
+        keys.textContent = s.keys;
+        row.append(desc, keys);
+        list.appendChild(row);
+      }
+      text.replaceChildren(list);
+    }
     messageDiv.classList.add('message-multiline');
   });
 }
@@ -407,9 +425,9 @@ async function handleImportSettings(file) {
     // P0-1 guard: an imported file must not quietly arm the delete-on-stop
     // behaviour without the user noticing.
     if (incoming.autoSave === false) {
-      showMessage(`Loaded ${count} settings. Note: "Keep recordings after stopping" is OFF in this file — recordings would be deleted on Stop. Review, then press Save Settings.`, 'warning');
+      showMessage(`Loaded ${count} settings. Note: "Keep recordings after stopping" is OFF in this file — recordings would be deleted on Stop. Review, then press Save now.`, 'warning');
     } else {
-      showMessage(`Loaded ${count} settings — review them, then press Save Settings.`, 'info');
+      showMessage(`Loaded ${count} settings — review them, then press Save now.`, 'info');
     }
   } catch (err) {
     showMessage("Couldn't read that settings file — it isn't valid JSON.", 'error');
@@ -473,14 +491,13 @@ async function renderSessionSummary() {
   const created = s.createdAt ? new Date(s.createdAt) : null;
   const when = created && !isNaN(created)
     ? created.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+  // T-70: chips only — the session's name is already in the select above.
+  const n = Number(s.stepCount) || 0;
   box.innerHTML = `
-    <div class="session-summary-name">${Utils.escapeHtml(sessionLabel(s))}</div>
-    <div class="session-summary-meta">
       ${s.incomplete ? '<span class="session-meta-badge session-meta-incomplete">Ended unexpectedly</span>' : ''}
-      <span class="session-meta-badge">${Number(s.stepCount) || 0} steps</span>
+      <span class="session-meta-badge">${n} ${n === 1 ? 'step' : 'steps'}</span>
       ${when ? `<span class="session-meta-badge">${Utils.escapeHtml(when)}</span>` : ''}
-      <span class="session-meta-badge" data-size>…</span>
-    </div>`;
+      <span class="session-meta-badge" data-size>…</span>`;
   box.hidden = false;
   try {
     const bytes = await sessionBytes(s.sessionId);
@@ -701,7 +718,7 @@ async function updateStorageUsage() {
     // unlimitedStorage — use 1 GB as a soft reference ceiling for display
     const maxBytes = 1024 * 1024 * 1024;
     const pct = Math.min((used / maxBytes) * 100, 100);
-    bar.style.width = pct + '%';
+    bar.style.transform = `scaleX(${pct / 100})`;
     bar.className = 'storage-usage-bar ' + (pct > 95 ? 'storage-critical' : pct > 80 ? 'storage-warn' : 'storage-ok');
     const mb = (used / (1024 * 1024)).toFixed(1);
     text.textContent = `${mb} MB used`;
@@ -1167,6 +1184,9 @@ async function loadExportFormat() {
     const formatRadio = document.querySelector(`input[name="format"][value="${savedFormat}"]`);
     if (formatRadio) {
       formatRadio.checked = true;
+      // T-70: Markdown and JSON sit under "More formats"; show the chosen one.
+      const more = formatRadio.closest('details');
+      if (more) more.open = true;
     }
   } catch (err) {
     Logger.error("Load export format failed:", err);
@@ -1208,11 +1228,16 @@ async function updateState() {
       if (stateIndicator) {
         for (const v of Object.keys(LABELS)) stateIndicator.classList.toggle("is-" + v, v === view);
       }
+      // T-70: the hero card greys its timer out when nothing is recording.
+      const hero = document.getElementById('recordingHero');
+      if (hero) hero.dataset.state = view;
 
       // Animate stat values
       const newStepCount = response.stepCount || 0;
       const newScreenshotCount = response.screenshotCount || 0;
       const screenshotCountEl = document.getElementById('screenshotCount');
+      setCountLabel(stepCount, newStepCount);
+      setCountLabel(screenshotCountEl, newScreenshotCount);
 
       if (_isFirstStateUpdate) {
         // Count-up animation on first load
@@ -1287,12 +1312,64 @@ async function updateLiveSteps() {
   }
 }
 
+// T-70: the round controls show only the buttons that apply — Start when
+// ready; Pause, Stop and Screenshot while recording; Resume, Stop and a
+// disabled Screenshot when paused. The others stay in the page, disabled.
 function updateButtonStates() {
-  if (startBtn) startBtn.disabled = currentState !== "idle";
-  if (pauseBtn) pauseBtn.disabled = currentState !== "recording";
-  if (resumeBtn) resumeBtn.disabled = currentState !== "paused";
-  if (stopBtn) stopBtn.disabled = currentState === "idle";
-  if (screenshotBtn) screenshotBtn.disabled = currentState !== "recording";
+  const s = currentState;
+  const set = (btn, enabled, shown) => {
+    if (!btn) return;
+    btn.disabled = !enabled;
+    btn.hidden = !shown;
+  };
+  set(startBtn, s === "idle", s === "idle");
+  set(pauseBtn, s === "recording", s === "recording");
+  set(resumeBtn, s === "paused", s === "paused");
+  set(stopBtn, s !== "idle", s !== "idle");
+  set(screenshotBtn, s === "recording", s !== "idle");
+}
+
+/** T-70: "1 step" / "2 steps" beside a count. */
+function setCountLabel(valueEl, n) {
+  const label = valueEl?.parentElement?.querySelector('.stat-label');
+  if (label?.dataset.one) label.textContent = n === 1 ? label.dataset.one : label.dataset.many;
+}
+
+// T-70: one icon per kind of action, in one blue at four weights.
+const STEP_KINDS = {
+  navigate: 'strong', type: 'soft', select: 'soft', select_radio: 'soft', check: 'soft', uncheck: 'soft',
+  click: 'line', rightclick: 'line', submit: 'line', keypress: 'line', drag: 'line',
+  screenshot: 'neutral', apicall: 'neutral'
+};
+const STEP_ICONS = {
+  strong: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.2 2.4 3.3 5.2 3.3 8.5s-1.1 6.1-3.3 8.5c-2.2-2.4-3.3-5.2-3.3-8.5s1.1-6.1 3.3-8.5z"/>',
+  soft: '<path d="M5 6.5h14M12 6.5v11.5M9 18h6"/>',
+  line: '<path d="M6 4.5 18.5 10l-5.4 1.9-2.2 5.6z"/><path d="m13.2 12 5 5"/>',
+  screenshot: '<path d="M4 8.6A1.6 1.6 0 0 1 5.6 7h2.1l1.5-2.2h5.6L16.3 7h2.1A1.6 1.6 0 0 1 20 8.6v8.8a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 17.4z"/><circle cx="12" cy="12.8" r="3.3"/>',
+  apicall: '<path d="M5 12a7 7 0 0 1 7 7"/><path d="M5 5.5A13.5 13.5 0 0 1 18.5 19"/><circle cx="6" cy="18" r="1.2"/>'
+};
+
+function urlParts(raw) {
+  try {
+    const u = new URL(raw);
+    return { host: u.host, path: (u.pathname + u.search) || '/' };
+  } catch (_) {
+    return { host: '', path: raw || '' };
+  }
+}
+
+/** T-70: the step's sentence, plus field and page underneath. */
+function stepLines(step) {
+  const action = String(step.action || '').toLowerCase();
+  if (action === 'navigate') {
+    const { host, path } = urlParts(step.value || step.url || '');
+    return { title: `Navigate to ${path || 'a new page'}`, sub: host };
+  }
+  const { path } = urlParts(step.url || '');
+  const sub = step.isSensitive
+    ? [step.fieldName, 'masked before saving']
+    : [action === 'screenshot' ? '' : step.fieldName, path];
+  return { title: Utils.describeStep(step), sub: sub.filter(Boolean).join(' · ') };
 }
 
 // T-69: field and value only. A step's selector is internal (dedup) and is
@@ -1301,26 +1378,28 @@ function displaySteps(steps, target = stepsList) {
   if (!steps?.length) {
     target.innerHTML = `
       <div class="empty-state">
-        <svg class="empty-state-icon" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+        <svg class="empty-state-icon ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 3.5H14l4.5 4.5v11a1.5 1.5 0 0 1-1.5 1.5H7.5A1.5 1.5 0 0 1 6 19V5a1.5 1.5 0 0 1 1.5-1.5z"/><path d="M14 3.5V8h4.5M12 11v6M9 14h6"/></svg>
         <span class="empty-state-title">No steps yet</span>
         <span class="empty-state-desc">Interact with the page to start capturing test steps</span>
       </div>`;
     return;
   }
+  const markNewest = target === liveStepsList;
   target.innerHTML = steps
-    .map(
-      (step, i) => `
-    <div class="step-item">
-      <div class="step-header">
-        <span class="step-number">Step ${i + 1}</span>
-        <span class="step-action" data-action="${Utils.escapeHtml(step.action.toLowerCase())}">${Utils.escapeHtml(step.action)}</span>
-      </div>
-      <div class="step-details">
-        ${step.fieldName ? `<div><strong>Field:</strong> ${Utils.escapeHtml(step.fieldName)}</div>` : ""}
-        ${step.value ? `<div><strong>Value:</strong> ${Utils.escapeHtml(step.value)}</div>` : ""}
-      </div>
-    </div>`
-    )
+    .map((step, i) => {
+      const action = String(step.action || '').toLowerCase();
+      const kind = STEP_KINDS[action] || 'neutral';
+      const icon = STEP_ICONS[action] || STEP_ICONS[kind] || STEP_ICONS.line;
+      const { title, sub } = stepLines(step);
+      return `
+    <div class="step-item${markNewest && i === steps.length - 1 ? ' is-new' : ''}">
+      <span class="step-ico k-${kind}" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24">${icon}</svg></span>
+      <span class="step-text">
+        <span class="step-title">${Utils.escapeHtml(title)}</span>
+        ${sub ? `<span class="step-sub">${Utils.escapeHtml(sub)}</span>` : ''}
+      </span>
+    </div>`;
+    })
     .join("");
 }
 

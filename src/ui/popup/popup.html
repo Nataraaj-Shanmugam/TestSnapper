@@ -4,408 +4,421 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <!-- SEC-002: Content Security Policy. The v1.2 branch relaxed this for Google
-       Fonts; not carried over (UX-018 — zero network egress). -->
+  <!-- SEC-002: Content Security Policy. No remote fonts or scripts (UX-018 —
+       zero network egress). -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self';">
   <title>TestSnapper</title>
-  <!-- UX-006: apply theme before first paint (v1.2 deleted this; kept). -->
+  <!-- UX-006: apply theme before first paint. -->
   <script src="../theme-init.js"></script>
   <link rel="stylesheet" href="popup.css">
 </head>
 
 <body>
   <div class="container">
-    <header>
-      <div class="header-left">
-        <img class="header-icon" src="../../assets/icons/icon-small.svg" alt="" width="22" height="22">
-        <h1>TestSnapper</h1>
+    <!-- T-70: Studio Blue redesign. Pale blue header band with the tabs in it. -->
+    <header class="band">
+      <div class="band-top">
+        <div class="brand">
+          <img class="brand-mark" src="../../assets/icons/icon-small.svg" alt="" width="26" height="26">
+          <h1>TestSnapper</h1>
+        </div>
+        <div class="header-actions">
+          <button id="keyboardShortcutsHelp" class="round-btn" title="Keyboard shortcuts" aria-label="Show keyboard shortcuts">
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h1M10.5 10h1M14.5 10h1M7 14h10"/></svg>
+          </button>
+          <button id="themeToggle" class="round-btn" title="Toggle theme" aria-label="Toggle theme">
+            <span class="icon" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M19.5 14.6A7.5 7.5 0 0 1 9.4 4.5a7.5 7.5 0 1 0 10.1 10.1z"/></svg></span>
+          </button>
+        </div>
       </div>
-      <div class="header-actions">
-        <button id="keyboardShortcutsHelp" class="theme-toggle" title="Keyboard Shortcuts" aria-label="Show keyboard shortcuts">
-          <span class="icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></span>
-        </button>
-        <button id="themeToggle" class="theme-toggle" title="Toggle Theme" aria-label="Toggle theme">
-          <span class="icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></span>
-        </button>
+
+      <div class="tabs" role="tablist" aria-label="TestSnapper sections">
+        <button class="tab active" id="tab-recording" role="tab" aria-controls="recording-tab" aria-selected="true" data-tab="recording">Recording</button>
+        <button class="tab" id="tab-export" role="tab" aria-controls="export-tab" aria-selected="false" data-tab="export">Export</button>
+        <button class="tab" id="tab-settings" role="tab" aria-controls="settings-tab" aria-selected="false" data-tab="settings">Settings</button>
       </div>
     </header>
 
-    <!-- Folder banners. v1.2 promoted "Pick Folder" to a primary button reading
-         "Choose where TestSnapper saves your recordings", which implies a choice
-         is required. It isn't — recordings save either way — and the UX review
-         identified this banner as the top first-run friction point. Kept
-         secondary, with copy that says it is optional. -->
-    <div id="storageOnboarding" class="storage-onboarding" style="display:none;">
-      <span>Optional: also save recordings to a folder on this computer.</span>
-      <button id="onboardingPickFolderBtn" class="btn btn-secondary btn-small">Pick Folder</button>
-    </div>
-    <div id="storageReauthBanner" class="storage-reauth-banner" style="display:none;">
-      <span>Folder access lost — re-authorize to keep saving to disk.</span>
-      <button id="onboardingReauthBtn" class="btn btn-secondary btn-small">Re-authorize</button>
-    </div>
-
-    <!-- Tabs -->
-    <div class="tabs" role="tablist" aria-label="TestSnapper sections">
-      <button class="tab active" id="tab-recording" role="tab" aria-controls="recording-tab" aria-selected="true" data-tab="recording">Recording</button>
-      <button class="tab" id="tab-export" role="tab" aria-controls="export-tab" aria-selected="false" data-tab="export">Export</button>
-      <button class="tab" id="tab-settings" role="tab" aria-controls="settings-tab" aria-selected="false" data-tab="settings">Settings</button>
-    </div>
-
-    <!-- A-1 (WCAG 4.1.3): polite region for status, assertive for errors. -->
-    <div class="message" id="message" role="status" aria-live="polite" aria-atomic="true"></div>
-    <div id="a11yAlerts" role="alert" aria-live="assertive" class="visually-hidden"></div>
-
-    <!-- Recording Tab -->
-    <div class="tab-content active" id="recording-tab" role="tabpanel" aria-labelledby="tab-recording">
-      <div class="state-indicator is-ready" id="stateIndicator">
-        <div class="state-dot ready" id="stateDot"></div>
-        <span id="stateText" class="ready">Ready</span>
+    <main class="body">
+      <!-- Folder access lost: important, so it sits above every tab. -->
+      <div id="storageReauthBanner" class="banner banner-warn" style="display:none;">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5c0-.8.7-1.5 1.5-1.5h4l2 2h8c.8 0 1.5.7 1.5 1.5v8c0 .8-.7 1.5-1.5 1.5H5c-.8 0-1.5-.7-1.5-1.5z"/></svg>
+        <span>Folder access lost. Re-authorize to keep saving to disk.</span>
+        <button id="onboardingReauthBtn" class="pill pill-sm pill-line">Re-authorize</button>
       </div>
 
-      <div class="stats">
-        <div class="stat-item">
-          <span class="stat-value" id="stepCount">0</span>
-          <span class="stat-label">Steps</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-value" id="screenshotCount">0</span>
-          <span class="stat-label">Screenshots</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-value" id="sessionDuration">0:00</span>
-          <span class="stat-label">Duration</span>
-        </div>
-      </div>
+      <!-- A-1 (WCAG 4.1.3): polite region for status, assertive for errors. -->
+      <div class="message" id="message" role="status" aria-live="polite" aria-atomic="true"></div>
+      <div id="a11yAlerts" role="alert" aria-live="assertive" class="visually-hidden"></div>
 
-      <div class="controls">
-        <div class="button-row">
-          <button id="startBtn" class="btn btn-primary" data-testid="start-recording-btn">
-            <span class="btn-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M8 5v14l11-7z"/></svg></span>
-            <span>Start</span>
-          </button>
-
-          <button id="pauseBtn" class="btn btn-warning" disabled data-testid="pause-recording-btn">
-            <span class="btn-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg></span>
-            <span>Pause</span>
-          </button>
-        </div>
-
-        <div class="button-row">
-          <!-- Blue like Start, not green: green is reserved for the "Recording"
-               status indicator, and Resume is an action that continues it. -->
-          <button id="resumeBtn" class="btn btn-primary" disabled data-testid="resume-recording-btn">
-            <span class="btn-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M8 5v14l11-7z"/></svg></span>
-            <span>Resume</span>
-          </button>
-
-          <button id="stopBtn" class="btn btn-danger" disabled data-testid="stop-recording-btn">
-            <span class="btn-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="6" width="12" height="12" rx="1"/></svg></span>
-            <span>Stop</span>
-          </button>
-        </div>
-
-        <button id="screenshotBtn" class="btn btn-info" disabled data-testid="screenshot-btn">
-          <span class="btn-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span>
-          <span>Capture Screenshot</span>
-        </button>
-      </div>
-
-      <div class="steps-viewer" id="liveStepsViewer" style="display: none;">
-        <h2>Live Steps</h2>
-        <div id="liveStepsList" class="steps-list"></div>
-      </div>
-    </div>
-
-    <!-- Export Tab -->
-    <div class="tab-content" id="export-tab" role="tabpanel" aria-labelledby="tab-export">
-      <div class="export-section">
-        <h2><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Export Session</h2>
-
-        <!-- R-006 session picker. v1.2 hid this native <select> behind a custom
-             role="combobox" div whose options could not be chosen by keyboard
-             at all (WCAG 2.1.1). The native control is kept — it is fully
-             accessible and the e2e suite drives it — with v1.2's search
-             filtering its options and a summary card for the selection. -->
-        <div class="form-group">
-          <label for="sessionDropdown">Session</label>
-          <input type="search" id="sessionSearch" class="session-search-input" placeholder="Search sessions…"
-            autocomplete="off" aria-label="Search sessions" aria-controls="sessionDropdown">
-          <select id="sessionDropdown" class="select" data-testid="session-dropdown">
-            <option value="">Select a session...</option>
-          </select>
-          <p id="sessionSearchStatus" class="session-search-status" role="status" aria-live="polite"></p>
-          <div id="sessionSummary" class="session-summary" hidden></div>
-        </div>
-
-        <div class="form-group">
-          <label id="exportFormatLabel">Export Format</label>
-          <div class="format-options" role="radiogroup" aria-labelledby="exportFormatLabel">
-            <label class="radio-label">
-              <input type="radio" name="format" value="docx" checked data-testid="format-docx">
-              <span><span class="format-name">DOCX</span><span class="format-desc">Word doc</span></span>
-            </label>
-            <!-- PDF kept: v1.2 dropped it from the popup, but the QA review
-                 rated the PDF the best artifact the product produces. -->
-            <label class="radio-label">
-              <input type="radio" name="format" value="pdf" data-testid="format-pdf">
-              <span><span class="format-name">PDF</span><span class="format-desc">Document</span></span>
-            </label>
-            <label class="radio-label">
-              <input type="radio" name="format" value="csv" data-testid="format-csv">
-              <span><span class="format-name">CSV</span><span class="format-desc">Sheet</span></span>
-            </label>
-            <label class="radio-label">
-              <input type="radio" name="format" value="json" data-testid="format-json">
-              <span><span class="format-name">JSON</span><span class="format-desc">Raw data</span></span>
-            </label>
-            <label class="radio-label">
-              <input type="radio" name="format" value="markdown" data-testid="format-markdown">
-              <span><span class="format-name">MD</span><span class="format-desc">Markdown</span></span>
-            </label>
-          </div>
-        </div>
-
-        <button id="exportBtn" class="btn btn-primary" disabled data-testid="export-btn">
-          <span class="btn-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span>
-          <span>Export Session</span>
-        </button>
-
-        <button id="viewStepsBtn" class="btn btn-secondary" disabled data-testid="view-steps-btn">
-          <span class="btn-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></span>
-          <span>View Steps</span>
-        </button>
-      </div>
-
-      <div class="storage-section">
-        <h2><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> Storage</h2>
-        <div class="storage-usage">
-          <div class="storage-bar-container">
-            <div class="storage-usage-bar storage-ok" id="storageUsageBar" style="width: 0%"></div>
-          </div>
-          <span class="storage-usage-text" id="storageUsageText">Calculating...</span>
-        </div>
-        <div class="storage-actions">
-          <button id="deleteSessionBtn" class="btn btn-danger btn-small" disabled>Delete Selected</button>
-          <button id="clearAllBtn" class="btn btn-secondary btn-small">Clear All</button>
-        </div>
-      </div>
-
-      <div class="steps-viewer" id="stepsViewer" style="display: none;">
-        <h2>Recorded Steps</h2>
-        <div id="stepsList" class="steps-list"></div>
-        <button id="closeStepsBtn" class="btn btn-secondary btn-small">Close</button>
-      </div>
-    </div>
-
-    <!-- Settings Tab -->
-    <div class="tab-content" id="settings-tab" role="tabpanel" aria-labelledby="tab-settings">
-
-      <!-- R-009: shown above 85% usage. Themed via CSS, not hardcoded colours. -->
-      <div id="storageWarningBanner" class="storage-warning-banner" role="status" hidden>
-        Storage is above 85% — export or delete older sessions before new recordings start failing.
-      </div>
-
-      <!-- R-007: settings profiles. v1.2's presets set screenshotMode (no
-           backend exists for it) and screenshotSeconds: 0 (below the validator's
-           1-60 range). Redefined over settings that actually take effect. -->
-      <div class="settings-profile-row">
-        <label for="settingsProfile">Profile</label>
-        <select id="settingsProfile" class="select">
-          <option value="custom">Custom</option>
-          <option value="fast">Fast — fewest screenshots</option>
-          <option value="docs">Documentation — most evidence</option>
-        </select>
-        <button id="exportSettingsBtn" type="button" class="btn btn-secondary btn-small" title="Save settings to a file">Export</button>
-        <button id="importSettingsBtn" type="button" class="btn btn-secondary btn-small" title="Load settings from a file">Import</button>
-        <input type="file" id="importSettingsFile" accept=".json,application/json" hidden>
-      </div>
-
-      <div class="export-section">
-        <h2><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> Recording Settings</h2>
-
-        <div class="setting-group">
-          <label class="checkbox-label">
-            <input type="checkbox" id="autoScreenshot">
-            <span>Auto-Capture Screenshots</span>
-          </label>
-          <div class="sub-settings" id="screenshotInterval" style="display: none;">
-            <div class="input-group">
-              <label for="screenshotSeconds">Every</label>
-              <input type="number" id="screenshotSeconds" min="1" max="60" value="5"
-                aria-label="Auto-capture interval in seconds">
-              <span>seconds</span>
+      <!-- Recording Tab -->
+      <div class="tab-content active" id="recording-tab" role="tabpanel" aria-labelledby="tab-recording">
+        <section class="card hero" id="recordingHero" data-state="ready" aria-label="Recording status">
+          <div class="hero-top">
+            <!-- Green only while recording, amber when paused, red "Stopped" only
+                 for a recording this popup saw end; otherwise a grey "Ready". -->
+            <div class="state-indicator is-ready" id="stateIndicator">
+              <span class="state-dot ready" id="stateDot"></span>
+              <span id="stateText" class="ready">Ready</span>
             </div>
-            <!-- v1.2 "Capture mode" (R-010) omitted: no backend exists for it. -->
+            <div class="stats">
+              <span class="stat-item"><span class="stat-value" id="stepCount">0</span> <span class="stat-label" data-one="step" data-many="steps">steps</span></span>
+              <span class="stat-item"><span class="stat-value" id="screenshotCount">0</span> <span class="stat-label" data-one="screenshot" data-many="screenshots">screenshots</span></span>
+            </div>
           </div>
-        </div>
+          <div class="timer">
+            <span class="stat-value" id="sessionDuration">0:00</span>
+            <span class="timer-label">Duration</span>
+          </div>
 
-        <div class="setting-group">
-          <label class="checkbox-label">
-            <input type="checkbox" id="captureOnNavigation" checked>
-            <span>Screenshot Before Navigation</span>
-          </label>
-        </div>
+          <!-- Only the buttons that apply are shown (popup.js updateButtonStates):
+               Start when ready; Pause, Stop, Screenshot while recording; Resume,
+               Stop and a disabled Screenshot when paused. All stay in the page. -->
+          <div class="controls">
+            <button id="startBtn" class="rbtn rbtn-start" data-testid="start-recording-btn">
+              <span class="disc" aria-hidden="true"><svg class="ic ic-fill" viewBox="0 0 24 24"><path d="M8 5.8v12.4a1 1 0 0 0 1.5.86l10-6.2a1 1 0 0 0 0-1.72l-10-6.2A1 1 0 0 0 8 5.8z"/></svg></span>
+              <span>Start recording</span>
+            </button>
+            <button id="pauseBtn" class="rbtn rbtn-pause" disabled hidden data-testid="pause-recording-btn">
+              <span class="disc" aria-hidden="true"><svg class="ic ic-fill" viewBox="0 0 24 24"><rect x="6.5" y="5" width="3.8" height="14" rx="1.2"/><rect x="13.7" y="5" width="3.8" height="14" rx="1.2"/></svg></span>
+              <span>Pause</span>
+            </button>
+            <!-- Blue like Start, not green: green is reserved for the "Recording"
+                 status indicator, and Resume is an action that continues it. -->
+            <button id="resumeBtn" class="rbtn rbtn-resume" disabled hidden data-testid="resume-recording-btn">
+              <span class="disc" aria-hidden="true"><svg class="ic ic-fill" viewBox="0 0 24 24"><path d="M8 5.8v12.4a1 1 0 0 0 1.5.86l10-6.2a1 1 0 0 0 0-1.72l-10-6.2A1 1 0 0 0 8 5.8z"/></svg></span>
+              <span>Resume</span>
+            </button>
+            <button id="stopBtn" class="rbtn rbtn-stop" disabled hidden data-testid="stop-recording-btn">
+              <span class="disc" aria-hidden="true"><svg class="ic ic-fill" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.2"/></svg></span>
+              <span>Stop</span>
+            </button>
+            <button id="screenshotBtn" class="rbtn rbtn-shot" disabled hidden data-testid="screenshot-btn" title="Capture screenshot (Ctrl+Shift+S)">
+              <span class="disc" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M4 8.6A1.6 1.6 0 0 1 5.6 7h2.1l1.5-2.2h5.6L16.3 7h2.1A1.6 1.6 0 0 1 20 8.6v8.8a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 17.4z"/><circle cx="12" cy="12.8" r="3.3"/></svg></span>
+              <span>Screenshot</span>
+            </button>
+          </div>
+        </section>
 
-        <div class="setting-group">
-          <label class="checkbox-label">
-            <input type="checkbox" id="smartDedup" checked>
-            <span>Smart Duplicate Detection</span>
-          </label>
-        </div>
-
-        <div class="setting-group">
-          <label class="checkbox-label">
-            <input type="checkbox" id="includeTimestamp" checked>
-            <span>Include Timestamps</span>
-          </label>
-        </div>
-
-        <!-- E-6 -->
-        <div class="setting-group">
-          <label class="checkbox-label">
-            <input type="checkbox" id="askFieldNames" checked aria-describedby="askFieldNamesHint">
-            <span>Ask for missing field names while recording</span>
-          </label>
-          <p id="askFieldNamesHint" class="setting-hint">Off: keep recording and name them later — filter the review page by "Needs a name".</p>
-        </div>
-
-        <!-- E-4 -->
-        <div class="setting-group">
-          <label class="checkbox-label">
-            <input type="checkbox" id="hideSensitiveInScreenshots" checked aria-describedby="hideSensitiveHint">
-            <span>Cover sensitive fields in screenshots</span>
-          </label>
-          <p id="hideSensitiveHint" class="setting-hint">Password, card and ID fields that hold a value are blacked out in every screenshot.</p>
-        </div>
-
-        <!-- E-7 -->
-        <div class="setting-group">
-          <label class="checkbox-label">
-            <input type="checkbox" id="maskPersonalData" aria-describedby="maskPersonalHint">
-            <span>Also mask names and addresses</span>
-          </label>
-          <p id="maskPersonalHint" class="setting-hint">Masks name, address and postcode fields in steps (and covers them in screenshots when the option above is on).</p>
-        </div>
-
-        <div class="form-group">
-          <label for="screenshotFormat">Screenshot Capture Format</label>
-          <select id="screenshotFormat" class="select">
-            <option value="png" selected>PNG — lossless (best quality)</option>
-            <option value="jpeg-high">JPEG — high (smaller files)</option>
-          </select>
-        </div>
+        <section class="card steps-viewer live-steps" id="liveStepsViewer" style="display: none;" aria-labelledby="liveStepsHeading">
+          <div class="card-head"><h2 id="liveStepsHeading">Live steps</h2><span class="card-meta">Newest last</span></div>
+          <div id="liveStepsList" class="steps-list"></div>
+        </section>
       </div>
 
-      <!-- Kept as its own section with its scope statement, which the UX review
-           called the best copy in the product. v1.2 folded it into Recording
-           Settings and dropped the sentence. -->
-      <div class="export-section">
-        <h2><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg> API Call Capture</h2>
+      <!-- Export Tab -->
+      <div class="tab-content" id="export-tab" role="tabpanel" aria-labelledby="tab-export">
+        <!-- R-006: native <select> (fully keyboard accessible; the e2e suite
+             drives it), with a search box that filters its options. -->
+        <section class="card" aria-labelledby="sessionHeading">
+          <h2 class="card-title" id="sessionHeading"><label for="sessionDropdown">Session</label></h2>
+          <div class="stack">
+            <span class="with-icon">
+              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+              <input type="search" id="sessionSearch" class="field field-pill" placeholder="Search sessions…"
+                autocomplete="off" aria-label="Search sessions" aria-controls="sessionDropdown">
+            </span>
+            <span class="select-wrap">
+              <select id="sessionDropdown" class="field" data-testid="session-dropdown">
+                <option value="">Select a session…</option>
+              </select>
+              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+            </span>
+            <p id="sessionSearchStatus" class="session-search-status" role="status" aria-live="polite"></p>
+            <div id="sessionSummary" class="session-summary" hidden></div>
+          </div>
+        </section>
 
-        <div class="setting-group">
-          <label class="checkbox-label">
-            <input type="checkbox" id="captureApiCalls">
-            <span>Record network/API calls (XHR &amp; fetch)</span>
-          </label>
-          <div class="sub-settings" id="apiCallsOptions" style="display: none;">
-            <label class="checkbox-label">
-              <input type="checkbox" id="captureAllCalls" checked>
-              <span>All requests</span>
+        <!-- Word, PDF and Spreadsheet up front. Markdown and JSON carry no
+             screenshots, so they sit under "More formats". The radios stay
+             native (keyboard arrows, e2e) and are drawn as tiles. -->
+        <section class="card" aria-labelledby="exportFormatLabel">
+          <h2 class="card-title" id="exportFormatLabel">Format</h2>
+          <div class="format-tiles" role="radiogroup" aria-labelledby="exportFormatLabel">
+            <label class="format-tile">
+              <input type="radio" name="format" value="docx" checked data-testid="format-docx">
+              <span class="tick" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+              <svg class="doc doc-w" viewBox="0 0 26 32" aria-hidden="true"><path class="doc-page" d="M4 1h12l8 8v19a3 3 0 0 1-3 3H4a3 3 0 0 1-3-3V4a3 3 0 0 1 3-3z"/><path class="doc-fold" d="M16 1v6a2 2 0 0 0 2 2h6"/><rect class="doc-band" x="0" y="16" width="20" height="10" rx="2.5"/><text class="doc-text" x="10" y="23.6">W</text></svg>
+              <span class="format-name">Word</span>
+              <span class="format-desc">Editable report</span>
             </label>
-            <label class="checkbox-label">
-              <input type="checkbox" id="captureFailedCalls">
-              <span>Failed requests only (HTTP &ge; 400 / errors)</span>
+            <label class="format-tile">
+              <input type="radio" name="format" value="pdf" data-testid="format-pdf">
+              <span class="tick" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+              <svg class="doc doc-p" viewBox="0 0 26 32" aria-hidden="true"><path class="doc-page" d="M4 1h12l8 8v19a3 3 0 0 1-3 3H4a3 3 0 0 1-3-3V4a3 3 0 0 1 3-3z"/><path class="doc-fold" d="M16 1v6a2 2 0 0 0 2 2h6"/><rect class="doc-band" x="0" y="16" width="20" height="10" rx="2.5"/><text class="doc-text" x="10" y="23.6">PDF</text></svg>
+              <span class="format-name">PDF</span>
+              <span class="format-desc">For sign-off</span>
+            </label>
+            <label class="format-tile">
+              <input type="radio" name="format" value="csv" data-testid="format-csv">
+              <span class="tick" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+              <svg class="doc doc-c" viewBox="0 0 26 32" aria-hidden="true"><path class="doc-page" d="M4 1h12l8 8v19a3 3 0 0 1-3 3H4a3 3 0 0 1-3-3V4a3 3 0 0 1 3-3z"/><path class="doc-fold" d="M16 1v6a2 2 0 0 0 2 2h6"/><rect class="doc-band" x="0" y="16" width="20" height="10" rx="2.5"/><text class="doc-text" x="10" y="23.6">CSV</text></svg>
+              <span class="format-name">Spreadsheet</span>
+              <span class="format-desc">Excel, test tools</span>
             </label>
           </div>
-        </div>
-        <p class="setting-hint">Captures method, URL, and status only — never request or response bodies.</p>
+          <details id="moreFormats" class="more-formats">
+            <summary>More formats <span class="more-hint">Markdown, JSON</span>
+              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+            </summary>
+            <div class="more-rows">
+              <label class="format-row">
+                <input type="radio" name="format" value="markdown" data-testid="format-markdown">
+                <svg class="doc doc-m" viewBox="0 0 26 32" aria-hidden="true"><path class="doc-page" d="M4 1h12l8 8v19a3 3 0 0 1-3 3H4a3 3 0 0 1-3-3V4a3 3 0 0 1 3-3z"/><path class="doc-fold" d="M16 1v6a2 2 0 0 0 2 2h6"/><rect class="doc-band" x="0" y="16" width="20" height="10" rx="2.5"/><text class="doc-text" x="10" y="23.6">MD</text></svg>
+                <span><span class="format-name">Markdown</span> <span class="format-desc">Text for wikis and tickets</span></span>
+              </label>
+              <label class="format-row">
+                <input type="radio" name="format" value="json" data-testid="format-json">
+                <svg class="doc doc-m" viewBox="0 0 26 32" aria-hidden="true"><path class="doc-page" d="M4 1h12l8 8v19a3 3 0 0 1-3 3H4a3 3 0 0 1-3-3V4a3 3 0 0 1 3-3z"/><path class="doc-fold" d="M16 1v6a2 2 0 0 0 2 2h6"/><rect class="doc-band" x="0" y="16" width="20" height="10" rx="2.5"/><text class="doc-text" x="10" y="23.6">{ }</text></svg>
+                <span><span class="format-name">JSON</span> <span class="format-desc">Raw data for scripts</span></span>
+              </label>
+            </div>
+          </details>
+        </section>
+
+        <button id="exportBtn" class="big-btn" disabled data-testid="export-btn">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg>
+          <span>Export session</span>
+        </button>
+        <button id="viewStepsBtn" class="text-btn" disabled data-testid="view-steps-btn">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>
+          <span>View steps</span>
+        </button>
+
+        <section class="card storage-section" aria-labelledby="storageHeading">
+          <div class="storage-top"><h2 id="storageHeading">Storage</h2><span class="storage-usage-text" id="storageUsageText">Calculating…</span></div>
+          <div class="storage-bar-container"><div class="storage-usage-bar storage-ok" id="storageUsageBar"></div></div>
+          <div class="storage-actions">
+            <button id="deleteSessionBtn" class="pill pill-sm pill-danger" disabled>
+              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V5.2c0-.4.3-.7.7-.7h3.6c.4 0 .7.3.7.7V7M6.5 7l.8 11.3c.1.8.7 1.4 1.5 1.4h6.4c.8 0 1.4-.6 1.5-1.4L17.5 7"/></svg>
+              Delete selected
+            </button>
+            <button id="clearAllBtn" class="pill pill-sm pill-line">Clear all</button>
+          </div>
+        </section>
+
+        <section class="card steps-viewer" id="stepsViewer" style="display: none;" aria-labelledby="recordedStepsHeading">
+          <div class="card-head"><h2 id="recordedStepsHeading">Recorded steps</h2><button id="closeStepsBtn" class="pill pill-sm pill-line">Close</button></div>
+          <div id="stepsList" class="steps-list"></div>
+        </section>
       </div>
 
-      <div class="storage-section">
-        <h2><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg> Storage Settings</h2>
+      <!-- Settings Tab: grouped cards, switches; changes save as they are made (T-67). -->
+      <div class="tab-content" id="settings-tab" role="tabpanel" aria-labelledby="tab-settings">
 
-        <!-- P0-1: kept. v1.2 reverted this to "Auto-save Sessions", the label
-             that hid a silent delete on Stop. -->
-        <div class="setting-group">
-          <label class="checkbox-label" for="autoSave">
-            <input type="checkbox" id="autoSave" checked aria-describedby="autoSaveHint">
-            <span>Keep recordings after stopping</span>
-          </label>
-          <p id="autoSaveHint" class="setting-hint">
-            If unchecked, each recording is permanently deleted the moment you press Stop.
-          </p>
+        <!-- R-009: shown above 85% usage. -->
+        <div id="storageWarningBanner" class="banner banner-warn" role="status" hidden>
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 4.2 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4M12 16.8v.2"/></svg>
+          <span>Storage is above 85%. Export or delete older sessions before new recordings start failing.</span>
         </div>
 
-        <!-- P2-12: kept. v1.2 reverted this to "Max Sessions to Keep". -->
-        <div class="form-group">
-          <label for="maxSessions">Delete oldest recordings beyond</label>
-          <select id="maxSessions" class="select">
-            <option value="10">10 sessions</option>
-            <option value="25" selected>25 sessions</option>
-            <option value="50">50 sessions</option>
-            <option value="100">100 sessions</option>
-          </select>
+        <!-- R-007: settings profiles over settings that actually take effect. -->
+        <div class="card settings-profile-row">
+          <label for="settingsProfile">Profile</label>
+          <span class="select-wrap">
+            <select id="settingsProfile" class="field">
+              <option value="custom">Custom</option>
+              <option value="fast">Fast — fewest screenshots</option>
+              <option value="docs">Documentation — most evidence</option>
+            </select>
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+          </span>
+          <button id="exportSettingsBtn" type="button" class="pill pill-sm pill-line" title="Save settings to a file">Export</button>
+          <button id="importSettingsBtn" type="button" class="pill pill-sm pill-line" title="Load settings from a file">Import</button>
+          <input type="file" id="importSettingsFile" accept=".json,application/json" hidden>
         </div>
 
-        <!-- Values kept as auto/high/standard: v1.2 used png/jpeg-high/
-             jpeg-standard, which the export service does not accept and would
-             silently replace with "auto" — three of four choices did nothing. -->
-        <div class="form-group">
-          <label for="exportImageQuality">Export Image Quality (DOCX/PDF)</label>
-          <select id="exportImageQuality" class="select">
-            <option value="auto" selected>Auto — sharp text, balanced</option>
-            <option value="high">High — best fidelity (largest)</option>
-            <option value="standard">Standard — smaller files</option>
-          </select>
+        <section class="card settings-card" aria-labelledby="recSettingsHeading">
+          <h2 id="recSettingsHeading"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/></svg>Recording</h2>
+
+          <div class="setting-group">
+            <label class="checkbox-label">
+              <input type="checkbox" id="autoScreenshot" class="switch">
+              <span>Auto-capture screenshots</span>
+            </label>
+            <div class="sub-settings" id="screenshotInterval" style="display: none;">
+              <div class="input-group">
+                <label for="screenshotSeconds">Every</label>
+                <input type="number" id="screenshotSeconds" min="1" max="60" value="5"
+                  aria-label="Auto-capture interval in seconds">
+                <span>seconds</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <label class="checkbox-label">
+              <input type="checkbox" id="captureOnNavigation" class="switch" checked>
+              <span>Screenshot before navigation</span>
+            </label>
+          </div>
+
+          <div class="setting-group">
+            <label class="checkbox-label">
+              <input type="checkbox" id="smartDedup" class="switch" checked>
+              <span>Smart duplicate detection</span>
+            </label>
+          </div>
+
+          <div class="setting-group">
+            <label class="checkbox-label">
+              <input type="checkbox" id="includeTimestamp" class="switch" checked>
+              <span>Include timestamps</span>
+            </label>
+          </div>
+
+          <!-- E-6 -->
+          <div class="setting-group">
+            <label class="checkbox-label">
+              <input type="checkbox" id="askFieldNames" class="switch" checked aria-describedby="askFieldNamesHint">
+              <span>Ask for missing field names while recording</span>
+            </label>
+            <p id="askFieldNamesHint" class="setting-hint">Off: keep recording and name them later. Filter the review page by “Needs a name”.</p>
+          </div>
+
+          <div class="form-group">
+            <label for="screenshotFormat">Screenshot capture format</label>
+            <span class="select-wrap">
+              <select id="screenshotFormat" class="field">
+                <option value="png" selected>PNG — lossless (best quality)</option>
+                <option value="jpeg-high">JPEG — high (smaller files)</option>
+              </select>
+              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+            </span>
+          </div>
+        </section>
+
+        <section class="card settings-card" aria-labelledby="privacyHeading">
+          <h2 id="privacyHeading"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 5 6.2v5.3c0 4.3 2.9 7.7 7 9 4.1-1.3 7-4.7 7-9V6.2z"/><path d="m9.2 12 2 2 3.8-3.9"/></svg>Privacy</h2>
+          <!-- E-4 -->
+          <div class="setting-group">
+            <label class="checkbox-label">
+              <input type="checkbox" id="hideSensitiveInScreenshots" class="switch" checked aria-describedby="hideSensitiveHint">
+              <span>Cover sensitive fields in screenshots</span>
+            </label>
+            <p id="hideSensitiveHint" class="setting-hint">Password, card and ID fields that hold a value are blacked out in every screenshot.</p>
+          </div>
+          <!-- E-7 -->
+          <div class="setting-group">
+            <label class="checkbox-label">
+              <input type="checkbox" id="maskPersonalData" class="switch" aria-describedby="maskPersonalHint">
+              <span>Also mask names and addresses</span>
+            </label>
+            <p id="maskPersonalHint" class="setting-hint">Masks name, address and postcode fields in steps, and covers them in screenshots when the option above is on.</p>
+          </div>
+        </section>
+
+        <!-- Kept as its own section with its scope statement. -->
+        <section class="card settings-card" aria-labelledby="apiHeading">
+          <h2 id="apiHeading"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 0 1 7 7"/><path d="M5 5.5A13.5 13.5 0 0 1 18.5 19"/><circle cx="6" cy="18" r="1.2"/></svg>API call capture</h2>
+          <div class="setting-group">
+            <label class="checkbox-label">
+              <input type="checkbox" id="captureApiCalls" class="switch">
+              <span>Record network and API calls (XHR and fetch)</span>
+            </label>
+            <div class="sub-settings" id="apiCallsOptions" style="display: none;">
+              <label class="checkbox-label sub-option">
+                <input type="checkbox" id="captureAllCalls" checked>
+                <span>All requests</span>
+              </label>
+              <label class="checkbox-label sub-option">
+                <input type="checkbox" id="captureFailedCalls">
+                <span>Failed requests only (HTTP &ge; 400 or errors)</span>
+              </label>
+            </div>
+          </div>
+          <p class="setting-hint setting-hint-block">Captures method, URL and status only, never request or response bodies.</p>
+        </section>
+
+        <section class="card settings-card" aria-labelledby="storageSettingsHeading">
+          <h2 id="storageSettingsHeading"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="2.6"/><path d="M5 6v6c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6V6"/><path d="M5 12v6c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6v-6"/></svg>Storage</h2>
+          <!-- P0-1: says what turning it off does. -->
+          <div class="setting-group">
+            <label class="checkbox-label" for="autoSave">
+              <input type="checkbox" id="autoSave" class="switch" checked aria-describedby="autoSaveHint">
+              <span>Keep recordings after stopping</span>
+            </label>
+            <p id="autoSaveHint" class="setting-hint">If off, each recording is permanently deleted the moment you press Stop.</p>
+          </div>
+          <!-- P2-12 -->
+          <div class="form-group">
+            <label for="maxSessions">Delete oldest recordings beyond</label>
+            <span class="select-wrap">
+              <select id="maxSessions" class="field">
+                <option value="10">10 sessions</option>
+                <option value="25" selected>25 sessions</option>
+                <option value="50">50 sessions</option>
+                <option value="100">100 sessions</option>
+              </select>
+              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+            </span>
+          </div>
+          <div class="form-group">
+            <label for="exportImageQuality">Export image quality (Word and PDF)</label>
+            <span class="select-wrap">
+              <select id="exportImageQuality" class="field">
+                <option value="auto" selected>Auto — sharp text, balanced</option>
+                <option value="high">High — best fidelity (largest)</option>
+                <option value="standard">Standard — smaller files</option>
+              </select>
+              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+            </span>
+          </div>
+        </section>
+
+        <!-- R-009: per-session storage breakdown + cleanup -->
+        <section class="card settings-card" aria-labelledby="breakdownHeading">
+          <div class="section-head">
+            <h2 id="breakdownHeading"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19.5V11M12 19.5V5M19 19.5v-6"/></svg>Storage breakdown</h2>
+            <button id="smartCleanupBtn" type="button" class="pill pill-sm pill-line">Clean up &gt; 30 days</button>
+          </div>
+          <div id="storageBreakdownList" class="storage-breakdown">Loading…</div>
+        </section>
+
+        <!-- STR-MED-003: Storage Backup/Restore -->
+        <section class="card settings-card" aria-labelledby="backupHeading">
+          <h2 id="backupHeading"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="5" rx="1.5"/><path d="M5 9.5v8.5a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5V9.5M10 13h4"/></svg>Data backup</h2>
+          <p class="setting-hint setting-hint-block">Export all sessions to a backup file or import from a previous backup. Backups include screenshots, which are not redacted.</p>
+          <div class="button-pair">
+            <button id="backupAllBtn" class="pill pill-sm pill-line">Backup all data</button>
+            <button id="restoreAllBtn" class="pill pill-sm pill-line">Restore from backup</button>
+          </div>
+          <input type="file" id="restoreFileInput" accept=".json" style="display: none;">
+        </section>
+
+        <section class="card settings-card" aria-labelledby="fileSyncHeading">
+          <h2 id="fileSyncHeading"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5c0-.8.7-1.5 1.5-1.5h4l2 2h8c.8 0 1.5.7 1.5 1.5v8c0 .8-.7 1.5-1.5 1.5H5c-.8 0-1.5-.7-1.5-1.5z"/></svg>File sync</h2>
+          <div id="fileSyncStatus" class="file-sync-status">
+            <span class="sync-indicator" id="syncIndicator"></span>
+            <span id="syncFolderName">No folder set</span>
+          </div>
+          <div class="button-pair">
+            <button id="setStorageFolderBtn" class="pill pill-sm pill-line">Choose a save folder</button>
+            <button id="reauthorizeFolderBtn" class="pill pill-sm pill-line" style="display:none;">Re-authorize</button>
+          </div>
+        </section>
+
+        <!-- v1.2 "Privacy Rules" (R-003) omitted: none of those settings is read
+             by the recorder or redactor, so the controls would store a rule and
+             silently not apply it. -->
+
+        <!-- T-67: settings save as they change. "Save now" stays for an imported
+             settings file, which waits for it. -->
+        <div class="settings-foot">
+          <span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Changes save automatically</span>
+          <button id="saveSettingsBtn" class="pill pill-sm pill-line">Save now</button>
         </div>
       </div>
 
-      <!-- R-009: per-session storage breakdown + cleanup -->
-      <div class="export-section">
-        <div class="section-head">
-          <h2>Storage Breakdown</h2>
-          <button id="smartCleanupBtn" type="button" class="btn btn-secondary btn-small">Clean up &gt; 30 days</button>
-        </div>
-        <div id="storageBreakdownList" class="storage-breakdown">Loading…</div>
+      <!-- Optional, so it sits after the content rather than on top of it. -->
+      <div id="storageOnboarding" class="card note" style="display:none;">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5c0-.8.7-1.5 1.5-1.5h4l2 2h8c.8 0 1.5.7 1.5 1.5v8c0 .8-.7 1.5-1.5 1.5H5c-.8 0-1.5-.7-1.5-1.5z"/></svg>
+        <span>Optional: also save recordings to a folder on this computer.</span>
+        <button id="onboardingPickFolderBtn" class="pill pill-sm pill-line">Pick folder</button>
       </div>
+    </main>
 
-      <!-- STR-MED-003: Storage Backup/Restore -->
-      <div class="export-section">
-        <h2><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg> Data Backup</h2>
-        <p class="setting-hint setting-hint-block">Export all sessions to a backup file or import from a previous backup. Backups include screenshots, which are not redacted.</p>
-        <div class="button-pair">
-          <button id="backupAllBtn" class="btn btn-secondary btn-small">Backup All Data</button>
-          <button id="restoreAllBtn" class="btn btn-secondary btn-small">Restore from Backup</button>
-        </div>
-        <input type="file" id="restoreFileInput" accept=".json" style="display: none;">
-      </div>
-
-      <div class="export-section">
-        <h2>File Sync</h2>
-        <div id="fileSyncStatus" class="file-sync-status">
-          <span class="sync-indicator" id="syncIndicator"></span>
-          <span id="syncFolderName">No folder set</span>
-        </div>
-        <div class="button-pair">
-          <button id="setStorageFolderBtn" class="btn btn-secondary btn-small">Choose a save folder</button>
-          <button id="reauthorizeFolderBtn" class="btn btn-secondary btn-small" style="display:none;">Re-authorize</button>
-        </div>
-      </div>
-
-      <!-- v1.2 "Privacy Rules" (R-003: custom redaction patterns, URL parameter
-           redaction) omitted. None of those settings is read by the recorder
-           or redactor on the current code, so the controls would store a rule
-           and silently not apply it — a user would believe data was masked
-           when it was not. Needs a real implementation (with ReDoS-safe
-           handling of user-supplied regex) before it can be exposed. -->
-
-      <button id="saveSettingsBtn" class="btn btn-primary">
-        <span class="btn-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg></span>
-        <span>Save Settings</span>
-      </button>
-    </div>
-
-    <!-- Version comes from the manifest (v1.2 hardcoded "v1.1.5"). -->
+    <!-- Version comes from the manifest. -->
     <footer>
       <p id="versionFooter">TestSnapper</p>
     </footer>

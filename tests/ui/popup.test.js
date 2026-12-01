@@ -114,6 +114,53 @@ describe('popup', () => {
     expect(msg.className).toMatch(/error/);
   });
 
+  it('T-70: the round controls show only the buttons that apply, with "1 step" / "2 screenshots"', async () => {
+    const reply = mock.state.runtimeReply;
+    const ids = ['startBtn', 'pauseBtn', 'resumeBtn', 'stopBtn', 'screenshotBtn'];
+    const shown = () => ids.filter((id) => !document.getElementById(id).hidden);
+    const label = (id) => document.getElementById(id).parentElement.querySelector('.stat-label').textContent;
+    let state = 'idle';
+    mock.state.runtimeReply = (msg) => {
+      if (msg?.action === 'getState') {
+        return { state, session: state === 'idle' ? null : { sessionId: 'live-2', startTime: Date.now() }, stepCount: 1, screenshotCount: 2 };
+      }
+      if (msg?.action === 'getSessionSteps') return { success: true, steps: [] };
+      return reply(msg);
+    };
+    const refresh = async () => { mock.listeners.onMessage.at(-1)({ action: 'storageFull' }, { id: mock.chrome.runtime.id }, () => {}); await tick(80); };
+    try {
+      await refresh();
+      expect(shown()).toEqual(['startBtn']);
+      expect(document.getElementById('stopBtn').disabled).toBe(true);
+
+      state = 'recording';
+      await refresh();
+      expect(shown()).toEqual(['pauseBtn', 'stopBtn', 'screenshotBtn']);
+      expect(document.getElementById('stopBtn').disabled).toBe(false);
+      expect(label('stepCount')).toBe('step');
+      expect(label('screenshotCount')).toBe('screenshots');
+
+      state = 'paused';
+      await refresh();
+      expect(shown()).toEqual(['resumeBtn', 'stopBtn', 'screenshotBtn']);
+      expect(document.getElementById('screenshotBtn').disabled).toBe(true);
+
+      state = 'idle';
+      await refresh();
+      expect(shown()).toEqual(['startBtn']);
+    } finally {
+      mock.state.runtimeReply = reply;
+    }
+  });
+
+  it('T-70: Word, PDF and Spreadsheet are up front; Markdown and JSON sit under More formats', () => {
+    const tiles = [...document.querySelectorAll('.format-tiles input[name="format"]')].map((r) => r.value);
+    expect(tiles).toEqual(['docx', 'pdf', 'csv']);
+    const more = document.getElementById('moreFormats');
+    expect([...more.querySelectorAll('input[name="format"]')].map((r) => r.value)).toEqual(['markdown', 'json']);
+    expect(more.open).toBe(false); // the saved format is Word, so it stays closed
+  });
+
   it('T-41: section headings are h2 under the h1', () => {
     expect(document.querySelectorAll('h1').length).toBe(1);
     expect(document.querySelectorAll('h3').length).toBe(0);

@@ -15,6 +15,13 @@
   Start, and opened scrolled to the oldest steps (T-69). It now shows whenever a recording is active,
   without selectors, with the newest step in view.
 
+**Changed**
+- New look for the popup and the review page (T-70), in the icon's blue, light and dark. The popup
+  shows only the controls that apply: Start, then Pause or Resume, Stop and Screenshot. Word, PDF
+  and Spreadsheet are up front; Markdown and JSON, which carry no screenshots, are under
+  **More formats**. Each review step card puts the action, Pass/Fail and the screenshot on one row.
+  Features, flows and shortcuts are unchanged.
+
 ## 1.1.9 — 2026-11-28
 
 Brings together the 1.1.8 store release and the 1.1.9 work on GitHub `master`, which had

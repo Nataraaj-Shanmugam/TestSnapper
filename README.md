@@ -38,10 +38,10 @@ the `dist/` folder.
 
 ## Use it
 
-1. Open the page to test, click the TestSnapper icon, press **Start**.
+1. Open the page to test, click the TestSnapper icon, press **Start recording**.
 2. Test as usual. Press `Ctrl+Shift+S` for a screenshot.
 3. Press **Stop** (`Ctrl+Shift+E`). The review page opens.
-4. Fix names, reorder, mark Pass/Fail, then **Export Documentation**.
+4. Fix names, reorder, mark Pass/Fail, then **Export**.
 
 Step-by-step guide: [QUICK_START.md](QUICK_START.md).
 
@@ -56,7 +56,8 @@ Step-by-step guide: [QUICK_START.md](QUICK_START.md).
 - **Review** — edit, reorder, add and delete steps with undo. Mark Pass/Fail with the actual result.
   Add a test case ID, build, environment and ticket. *Copy steps* gives you a list to paste into a
   ticket.
-- **Export** — Word, PDF, CSV, JSON or Markdown, with your choice of screenshot size and quality.
+- **Export** — Word, PDF or CSV, with your choice of screenshot size and quality. Markdown and
+  JSON (text only) are under *More formats*.
 - **API calls** (optional) — the method, URL and status of the tab's XHR/fetch requests.
 
 ## Privacy

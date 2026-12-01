@@ -5,11 +5,11 @@ From install to your first exported test document in about five minutes. Not ins
 
 ## 1. Record
 
-1. Open the site you want to test, click the TestSnapper icon and press **Start**.
+1. Open the site you want to test, click the TestSnapper icon and press **Start recording**.
    A floating panel appears on the page with a green **Recording** indicator.
 2. Test as you normally would. Every click, entry, choice and page change becomes a step. Open the
-   popup any time to see them under **Live Steps**.
-3. For a screenshot, press `Ctrl+Shift+S`, the camera button on the panel, or **Capture Screenshot**
+   popup any time to see them under **Live steps**.
+3. For a screenshot, press `Ctrl+Shift+S`, the camera button on the panel, or **Screenshot**
    in the popup.
 4. If a field has no clear name, TestSnapper asks for one. Type a name, or choose **Name later**.
 
@@ -21,30 +21,31 @@ Press **Stop** (`Ctrl+Shift+E`). The review page opens, and your changes save as
 
 | To | Do this |
 |---|---|
-| Name the session and add report details | Top panel: name, author, times, test case ID, build, environment, ticket |
+| Name the session and add report details | Top of the page: the name, then author, times, test case ID, build, environment and ticket |
 | Record the outcome | **Pass** / **Fail** on each step; a failed step asks what actually happened |
 | Fix a step | Edit the field name or value in place |
-| Reorder | Drag the `⋮⋮` handle, or use ▲ / ▼ |
-| Add or remove steps | **+** between steps; tick steps, then **Delete Selection**; **Undo** reverses any of it |
+| Reorder | Drag the dotted handle, or use the up and down arrows beside it |
+| Add or remove steps | **+** between steps; tick steps, then **Delete selection**; **Undo** reverses any of it |
 | Hide something in a screenshot | Open it, **Hide an area**, drag boxes, save |
 | Paste into a ticket | **Copy steps** |
 | Check what was masked | **Privacy Audit** |
 
-You can reopen a session later from the popup: **Export** tab → pick it → **View Steps**.
+You can reopen a session later from the popup: **Export** tab → pick it → **View steps**.
 
 ## 3. Export
 
-Pick a format in the top panel and press **Export Documentation**.
+Pick a format at the top of the page and press **Export**.
 
 | Format | Best for |
 |---|---|
 | **Word (.docx)** | Test cases and bug reports you will edit further |
 | **PDF** | A fixed copy to share or archive |
-| **CSV** | Spreadsheets and test-management tools |
-| **JSON** | Your own scripts |
-| **Markdown** | Wikis, tickets and pull requests |
+| **Spreadsheet (.csv)** | Spreadsheets and test-management tools |
 
-**Configure Export** lets you leave screenshots out or make them smaller. **Preview** shows the first
+Under **More formats**: **Markdown** for wikis, tickets and pull requests, and **JSON** for your own
+scripts. Neither includes screenshots.
+
+**Configure export** lets you leave screenshots out or make them smaller. **Preview** shows the first
 five steps.
 
 ## Keyboard shortcuts
@@ -61,20 +62,20 @@ Change them at `chrome://extensions/shortcuts`.
 
 Popup → **Settings**. Start from a **Profile**: *Fast* takes the fewest screenshots, *Documentation*
 gathers the most evidence. Change any setting below to make your own. Changes are saved as you make
-them and apply to the next recording you start; an imported settings file waits for **Save Settings**.
+them and apply to the next recording you start; an imported settings file waits for **Save now**.
 
 | Setting | Effect |
 |---|---|
-| Auto-Capture Screenshots | A screenshot every 1–60 seconds |
-| Screenshot Before Navigation | Captures each page before you leave it |
+| Auto-capture screenshots | A screenshot every 1–60 seconds |
+| Screenshot before navigation | Captures each page before you leave it |
 | Ask for missing field names | Off: no prompts; name fields on the review page instead |
 | Cover sensitive fields in screenshots | Blacks out password, card and ID fields (on by default) |
 | Also mask names and addresses | Masks those fields too (off by default) |
-| API Call Capture | Records the method, URL and status of the tab's requests: all of them, or only failures (status 400+ or no response) |
+| API call capture | Records the method, URL and status of the tab's requests: all of them, or only failures (status 400+ or no response) |
 | Keep recordings after stopping | Off: each recording is discarded when you press Stop |
 | Delete oldest recordings beyond | Keep 10, 25, 50 or 100 sessions |
 
-**Backup All Data** saves every session to one file. **Pick Folder** also saves recordings to a
+**Backup all data** saves every session to one file. **Pick folder** also saves recordings to a
 folder on your computer.
 
 ## If something goes wrong
@@ -85,7 +86,7 @@ folder on your computer.
 | A local `file://` page doesn't record | `chrome://extensions` → TestSnapper → Details → **Allow access to file URLs** |
 | A screenshot is missing | Keep the recorded tab in front. Screenshots are skipped while a password or card field is focused. |
 | The Word file has no formatting | The Word library failed to load, so a basic `.doc` was saved. Reinstall the extension. |
-| Storage warning | Export what you need, then **Clean up > 30 days** or **Delete Selected** |
+| Storage warning | Export what you need, then **Clean up > 30 days** or **Delete selected** |
 | API calls you didn't expect | Security software or other extensions can add scripts to pages that make their own requests. Choose **Failed requests only**, or delete those steps on the review page. |
 
 ## Tips

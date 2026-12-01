@@ -245,15 +245,21 @@ chunks; call `resetCancellation` afterwards.
 
 ## 6. UI pages
 
-- **Popup** — Recording, Export and Settings tabs. A changed setting is saved at once (T-67) and
-  Start waits for that save; imported settings are validated against `SETTINGS_SCHEMA` and wait for
-  *Save Settings*. *Live Steps* shows while a recording is active; the 3 s state poll redraws it only
-  when the steps change (T-69).
-- **Review page** — step cards are rendered once. Search and filters toggle `.is-filtered-out`
-  instead of re-rendering. Every change calls `saveToHistory()` (undo and redo) and then
+- **Popup** — Recording, Export and Settings tabs. The round controls show only the buttons that
+  apply to the state (`updateButtonStates` sets `hidden` as well as `disabled`; T-70). A changed
+  setting is saved at once (T-67) and Start waits for that save; imported settings are validated
+  against `SETTINGS_SCHEMA` and wait for *Save now* (`#saveSettingsBtn`). *Live steps* shows while a
+  recording is active; the 3 s state poll redraws it only when the steps change (T-69). The Markdown
+  and JSON radios sit in a `<details>` (*More formats*) that opens when one of them is the saved
+  format.
+- **Review page** — step cards are rendered once, each a CSS grid; `.step-verdict` is
+  `display: contents` so its Pass/Fail buttons and actual-result field land in their own columns.
+  Search and filters toggle `.is-filtered-out` instead of re-rendering. Every change calls `saveToHistory()` (undo and redo) and then
   `updateAllSteps`.
 - **Theme** — `theme-init.js` sets `data-theme` before the first paint, and `theme.js` handles the
-  toggle. The state lives in `document.body.dataset.theme`.
+  toggle. The state lives in `document.body.dataset.theme`. Both pages share the Cobalt tokens at
+  the top of `popup.css` and `review-standalone.css` (`--b-50` … `--b-900`; the icon blue is
+  `--b-600`), with dark values under `[data-theme="dark"]`. System fonts only.
 - **Accessibility:**
   - Dialogs are `inert`-isolated and focus their first control.
   - Errors stay on screen until dismissed and are announced through `#a11yAlerts`.

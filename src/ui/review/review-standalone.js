@@ -538,7 +538,7 @@ function applyFilters() {
 
   if (stepResultsSummary) {
     stepResultsSummary.textContent = visibleSteps.length === stepsData.length
-      ? `${stepsData.length} Documented Steps`
+      ? `${stepsData.length} step${stepsData.length === 1 ? "" : "s"}`
       : `Showing ${visibleSteps.length} of ${stepsData.length} steps`;
   }
 
@@ -787,85 +787,66 @@ async function renderSteps() {
     // UX-016: Show step.sequence (stable position), not filtered list index
     const badgeNum = step.sequence || (index + 1);
 
+    // T-70: one grid per card (rail, checkbox, number, step, result,
+    // screenshot, delete). The class hooks are unchanged.
     return `
       <div class="add-between">
-         <button class="btn-add" data-before-step-id="${safeId}" title="Add step here" aria-label="Add step before step ${badgeNum}">+</button>
+         <button class="btn-add" data-before-step-id="${safeId}" title="Add step here" aria-label="Add step before step ${badgeNum}">${ICONS.plus}<span>Add step</span></button>
       </div>
       <div class="step-card" data-step-id="${safeId}">
+        <!-- A-3 (WCAG 2.5.7): the Move up/down buttons are the single-pointer
+             alternative to dragging; they share moveStep() with drag and the
+             arrow keys. UX-009: only the handle is draggable. -->
+        <div class="step-reorder">
+          <button type="button" class="step-move" data-dir="up" data-step-id="${safeId}"
+                  aria-label="Move step ${badgeNum} up" title="Move up">${ICONS.up}</button>
+          <div class="step-handle" draggable="true" tabindex="0" role="button"
+               aria-roledescription="sortable step handle"
+               aria-label="Reorder step ${badgeNum}"
+               aria-keyshortcuts="ArrowUp ArrowDown"
+               title="Drag to reorder, or press Arrow Up / Arrow Down">${ICONS.grip}</div>
+          <button type="button" class="step-move" data-dir="down" data-step-id="${safeId}"
+                  aria-label="Move step ${badgeNum} down" title="Move down">${ICONS.down}</button>
+        </div>
+
+        <input type="checkbox" class="step-checkbox" data-step-id="${safeId}"
+               ${step.selected ? 'checked' : ''}
+               draggable="false"
+               aria-label="Select step ${badgeNum} for bulk actions">
+
         <div class="step-number-badge">${badgeNum}</div>
 
-        <!-- align-items: flex-start keeps checkbox / handle / delete
-             pinned to the TOP of the card even when the screenshot makes
-             .step-main tall. -->
-        <div class="step-top" style="align-items: flex-start;">
+        <div class="step-main">
+          ${renderActionChip(step)}
+          <textarea
+            class="step-description-area"
+            data-step-id="${safeId}"
+            placeholder="Describe this step…"
+            aria-label="Description for step ${badgeNum}"
+            draggable="false"
+            rows="1">${safeDescription}</textarea>
+          <!-- P2-4: action, field and URL are shown; the selector never is. -->
+          ${renderStepMeta(step)}
+        </div>
 
-          <!-- A-3 (WCAG 2.5.7 Dragging Movements, AA): dragging was the ONLY
-               pointer route to reorder. 2.5.7 requires a single-pointer
-               alternative specifically — the ArrowUp/Down handler does not
-               discharge it, and it was undiscoverable anyway. These buttons
-               share moveStep() with drag and the arrow keys, so all three
-               routes behave identically. -->
-          <div class="step-reorder">
-            <button type="button" class="step-move" data-dir="up" data-step-id="${safeId}"
-                    aria-label="Move step ${badgeNum} up" title="Move up">▲</button>
-            <!-- UX-009: draggable="true" on handle only, not whole card -->
-            <div class="step-handle" draggable="true" tabindex="0" role="button"
-                 aria-roledescription="sortable step handle"
-                 aria-label="Reorder step ${badgeNum}"
-                 aria-keyshortcuts="ArrowUp ArrowDown"
-                 title="Drag to reorder, or press Arrow Up / Arrow Down" style="cursor: grab;">⋮⋮</div>
-            <button type="button" class="step-move" data-dir="down" data-step-id="${safeId}"
-                    aria-label="Move step ${badgeNum} down" title="Move down">▼</button>
-          </div>
+        ${renderVerdict(step, badgeNum)}
 
-          <!-- checkbox – fixed width, top-aligned -->
-          <div style="display: flex; align-items: flex-start; justify-content: center; width: 24px; flex-shrink: 0; padding-top: 8px;">
-            <input type="checkbox" class="step-checkbox" data-step-id="${safeId}"
-                   ${step.selected ? 'checked' : ''}
-                   draggable="false"
-                   aria-label="Select step ${badgeNum} for bulk actions"
-                   style="cursor: pointer; accent-color: var(--accent);">
-          </div>
+        <!-- P2-3: a thumbnail, not a full-width image; it opens the viewer. -->
+        ${screenshotData ? `
+          <button type="button" class="step-thumb" data-step-id="${safeId}"
+                  aria-label="View screenshot for step ${badgeNum}" title="View screenshot">
+            <img src="${screenshotData}" alt="" loading="lazy" decoding="async">
+          </button>
+        ` : ''}
 
-          <!-- main content: description + meta line (v1.2 design) -->
-          <div class="step-main">
-            <textarea
-              class="step-description-area"
-              data-step-id="${safeId}"
-              placeholder="Describe this step..."
-              aria-label="Description for step ${badgeNum}"
-              draggable="false"
-              rows="1">${safeDescription}</textarea>
-
-            <!-- P2-4: the card used to show none of what was captured — action,
-                 field and URL were stored on every step and rendered nowhere,
-                 so filtering to "Navigate" looked identical to "Click". The
-                 selector is deliberately NOT shown (acd82c4, reconfirmed for
-                 this port). -->
-            ${renderStepMeta(step)}
-            ${renderVerdict(step, badgeNum)}
-          </div>
-
-          <!-- v1.2: screenshot as a right-hand thumbnail instead of a
-               full-width block. This also resolves P2-3 — full-width images
-               made a 200-step session ~110,000px tall. -->
-          ${screenshotData ? `
-            <button type="button" class="step-thumb" data-step-id="${safeId}"
-                    aria-label="View screenshot for step ${badgeNum}" title="View screenshot">
-              <img src="${screenshotData}" alt="" loading="lazy" decoding="async">
-            </button>
-          ` : ''}
-
-          <!-- delete button – top-aligned -->
-          <div class="step-actions">
-            <button class="icon-btn delete-btn" title="Delete Step" aria-label="Delete step ${badgeNum}"
-                    data-step-id="${safeId}">✕</button>
-          </div>
+        <div class="step-actions">
+          <button class="icon-btn delete-btn" title="Delete step" aria-label="Delete step ${badgeNum}"
+                  data-step-id="${safeId}">${ICONS.x}</button>
         </div>
       </div>
       ${index === stepsData.length - 1 ? `
         <div class="add-between">
-           <button class="btn-add" data-after-last="true" title="Add step at the end" aria-label="Add step at the end">+</button>
+           <button class="btn-add" data-after-last="true" title="Add step at the end" aria-label="Add step at the end">${ICONS.plus}<span>Add step</span></button>
         </div>
       ` : ''}
     `;
@@ -883,6 +864,27 @@ async function renderSteps() {
  * attacker-influenced; and several raw actions intentionally share one visual
  * style (select, select_radio and check are all "a choice was made").
  */
+// T-70: stroke icons for the step cards (static strings, no user data).
+const svg = (body) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
+const ICONS = {
+  up: svg('<path d="m7 14 5-5 5 5"/>'),
+  down: svg('<path d="m7 10 5 5 5-5"/>'),
+  grip: '<svg class="ic ic-fill" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6.5" r="1.5"/><circle cx="15" cy="6.5" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="17.5" r="1.5"/><circle cx="15" cy="17.5" r="1.5"/></svg>',
+  plus: svg('<path d="M12 5.5v13M5.5 12h13"/>'),
+  x: svg('<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>'),
+  check: svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
+  lock: svg('<rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>'),
+  // per action style
+  navigate: svg('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.2 2.4 3.3 5.2 3.3 8.5s-1.1 6.1-3.3 8.5c-2.2-2.4-3.3-5.2-3.3-8.5s1.1-6.1 3.3-8.5z"/>'),
+  type: svg('<path d="M5 6.5h14M12 6.5v11.5M9 18h6"/>'),
+  click: svg('<path d="M6 4.5 18.5 10l-5.4 1.9-2.2 5.6z"/><path d="m13.2 12 5 5"/>'),
+  select: svg('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8.5 12 2.5 2.5 4.5-5"/>'),
+  submit: svg('<path d="M19 5v6.5a2.5 2.5 0 0 1-2.5 2.5H6"/><path d="m9.5 10.5-3.5 3.5 3.5 3.5"/>'),
+  screenshot: svg('<path d="M4 8.6A1.6 1.6 0 0 1 5.6 7h2.1l1.5-2.2h5.6L16.3 7h2.1A1.6 1.6 0 0 1 20 8.6v8.8a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 17.4z"/><circle cx="12" cy="12.8" r="3.3"/>'),
+  apicall: svg('<path d="M5 12a7 7 0 0 1 7 7"/><path d="M5 5.5A13.5 13.5 0 0 1 18.5 19"/><circle cx="6" cy="18" r="1.2"/>'),
+  default: svg('<circle cx="12" cy="12" r="3"/>')
+};
+
 const ACTION_BADGES = {
   click:        { style: 'click',      label: 'Click' },
   type:         { style: 'type',       label: 'Type' },
@@ -954,13 +956,16 @@ function verdictLabel(step) {
 function renderVerdict(step, n) {
   if (step.action === 'screenshot') return '';
   const id = Utils.escapeHtml(step.id);
-  const btn = (verdict, label) =>
-    `<button type="button" class="verdict-btn" data-verdict="${verdict}" data-step-id="${id}" aria-pressed="${step.verdict === verdict}">${label}</button>`;
+  const btn = (verdict, label, icon) =>
+    `<button type="button" class="verdict-btn" data-verdict="${verdict}" data-step-id="${id}" aria-pressed="${step.verdict === verdict}">${icon}${label}</button>`;
+  // T-70: the buttons sit in the card's result column and the actual result
+  // under the step, so .step-verdict wraps both (CSS display: contents).
   const actual = step.verdict === 'fail'
-    ? `<input type="text" class="step-actual" data-step-id="${id}" value="${Utils.escapeHtml(step.actualResult || '')}"
-         placeholder="What happened instead?" aria-label="Actual result for step ${n}" maxlength="1000">`
+    ? `<div class="step-actual-wrap"><span class="step-actual-label" aria-hidden="true">Actual result</span>
+         <input type="text" class="step-actual" data-step-id="${id}" value="${Utils.escapeHtml(step.actualResult || '')}"
+         placeholder="What happened instead?" aria-label="Actual result for step ${n}" maxlength="1000"></div>`
     : '';
-  return `<div class="step-verdict" role="group" aria-label="Result for step ${n}">${btn('pass', 'Pass')}${btn('fail', 'Fail')}${actual}</div>`;
+  return `<div class="step-verdict"><div class="verdict-buttons" role="group" aria-label="Result for step ${n}">${btn('pass', 'Pass', ICONS.check)}${btn('fail', 'Fail', ICONS.x)}</div>${actual}</div>`;
 }
 
 function bindVerdictControls(root) {
@@ -1028,9 +1033,26 @@ function updateResultSummary() {
     else if (step.verdict === 'fail') failed++;
     else unchecked++;
   }
-  el.textContent = (passed || failed)
-    ? `${passed} passed · ${failed} failed · ${unchecked} not checked`
-    : 'Not checked';
+  // T-70: chips with a coloured dot; the hidden commas keep the announced
+  // text readable ("3 passed, 1 failed, 1 not checked").
+  const chip = (dot, text) => {
+    const c = document.createElement('span');
+    c.className = 'rchip';
+    const i = document.createElement('i');
+    i.className = dot;
+    i.setAttribute('aria-hidden', 'true');
+    c.append(i, text);
+    return c;
+  };
+  const comma = () => {
+    const s = document.createElement('span');
+    s.className = 'visually-hidden';
+    s.textContent = ', ';
+    return s;
+  };
+  el.replaceChildren(...((passed || failed)
+    ? [chip('d-pass', `${passed} passed`), comma(), chip('d-fail', `${failed} failed`), comma(), chip('d-none', `${unchecked} not checked`)]
+    : [chip('d-none', 'Not checked')]));
   el.dataset.state = failed ? 'failed' : (passed && !unchecked ? 'passed' : '');
 }
 
@@ -1079,11 +1101,14 @@ async function copyStepsToClipboard() {
   showMessage(`Copied ${n} step${n === 1 ? '' : 's'} to the clipboard.`, 'success');
 }
 
-function renderStepMeta(step) {
+/** T-70: the action chip, with its icon. Used by the cards, table and preview. */
+function renderActionChip(step) {
   const badge = ACTION_BADGES[step.action] || { style: 'default', label: 'Step' };
-  const parts = [
-    `<span class="step-action" data-action="${badge.style}">${badge.label}</span>`
-  ];
+  return `<span class="step-action" data-action="${badge.style}">${ICONS[badge.style] || ICONS.default}${badge.label}</span>`;
+}
+
+function renderStepMeta(step) {
+  const parts = [];
 
   if (step.fieldName && step.action !== 'navigate' && step.action !== 'screenshot') {
     parts.push(`<span class="step-field">${Utils.escapeHtml(step.fieldName)}</span>`);
@@ -1103,12 +1128,11 @@ function renderStepMeta(step) {
   if (step.isSensitive) {
     parts.push(
       `<span class="step-redacted" title="This value was masked before saving. Screenshots are not redacted — check them before sharing.">` +
-      `<svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>` +
-      `Redacted</span>`
+      `${ICONS.lock}Redacted</span>`
     );
   }
 
-  return `<div class="step-meta">${parts.join('')}</div>`;
+  return parts.length ? `<div class="step-meta">${parts.join('')}</div>` : '';
 }
 
 /**
@@ -1120,12 +1144,10 @@ function renderStepMeta(step) {
  * the card persisted the "&amp;" into the description and every export.
  */
 function generateStepDescription(step) {
-  // The sentence is shared with every export (Utils.describeStep); the page
-  // adds an icon to screenshot and API steps.
-  const text = Utils.describeStep(step);
-  if (step.action === 'screenshot') return `📸 ${text}`;
-  if (step.action === 'apicall') return `🌐 ${text}`;
-  return text;
+  // The sentence is shared with every export (Utils.describeStep). T-70: the
+  // card's action chip carries the icon, so the text no longer starts with
+  // an emoji (which a saved edit used to copy into every export).
+  return Utils.describeStep(step);
 }
 
 function attachStepEventListeners() {
@@ -1700,7 +1722,7 @@ function renderTableView(steps) {
       : editableCell(s, 'value', n);
     return `<tr>
       <td class="table-time">${n}</td>
-      <td><span class="step-action" data-action="${badge.style}">${badge.label}</span></td>
+      <td>${renderActionChip(s)}</td>
       ${editableCell(s, 'fieldName', n)}
       ${valueCell}
       ${editableCell(s, 'description', n)}
@@ -1796,7 +1818,7 @@ function showExportPreview() {
     const badge = ACTION_BADGES[s.action] || { style: 'default', label: 'Step' };
     return `<tr>
       <td class="table-time">${s.sequence || ''}</td>
-      <td><span class="step-action" data-action="${badge.style}">${badge.label}</span></td>
+      <td>${renderActionChip(s)}</td>
       <td>${Utils.escapeHtml(s.description || generateStepDescription(s))}</td>
     </tr>`;
   }).join('');

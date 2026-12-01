@@ -180,37 +180,39 @@ test('start recording button is present or onboarding shown', async () => {
   await popup.close();
 });
 
-test('clicking start recording shows stop button or session name prompt', async () => {
+test('clicking Start records the active tab; the popup then shows Pause and Stop, not Start (T-70)', async () => {
+  // A routed http page: Start refuses chrome:// and extension pages, and content scripts need a real origin.
+  const origin = 'http://testsnapper-start.test';
+  await context.route(`${origin}/**`, (route) => route.fulfill({
+    status: 200, contentType: 'text/html', body: '<h1>Test Target</h1><input id="q"><button type="button">Go</button>'
+  }));
   const targetPage = await context.newPage();
-  await targetPage.goto('data:text/html,<h1>Test Target</h1><input id="q"><button>Go</button>');
+  await targetPage.goto(`${origin}/start`);
   await targetPage.waitForLoadState();
 
   const popup = await openPopup(context, extensionId);
   await popup.waitForTimeout(500);
+  await expect(popup.locator('#startBtn')).toBeVisible();
+  await expect(popup.locator('#stopBtn')).toBeHidden(); // T-70: only the controls that apply are shown
 
-  const startBtn = popup.locator('#startBtn, #startRecordingBtn').first();
-  if (!(await startBtn.isVisible().catch(() => false))) {
-    await popup.close();
-    await targetPage.close();
-    return; // Storage not set up — graceful skip
+  // Here the popup is a tab of its own; Start records the active tab, so put the target in front.
+  await targetPage.bringToFront();
+  const closed = popup.waitForEvent('close', { timeout: 10_000 });
+  await popup.evaluate(() => document.getElementById('startBtn').click());
+  await closed; // the popup closes itself only after the recording has started
+
+  const popup2 = await openPopup(context, extensionId);
+  try {
+    await expect(popup2.locator('#stateText')).toHaveText('Recording');
+    await expect(popup2.locator('#stopBtn')).toBeVisible();
+    await expect(popup2.locator('#stopBtn')).toBeEnabled();
+    await expect(popup2.locator('#pauseBtn')).toBeVisible();
+    await expect(popup2.locator('#startBtn')).toBeHidden();
+  } finally {
+    await popup2.evaluate(() => new Promise((r) => chrome.runtime.sendMessage({ action: 'stopRecording' }, r))).catch(() => {});
+    await popup2.close().catch(() => {});
+    await targetPage.close().catch(() => {});
   }
-
-  await startBtn.click();
-  await popup.waitForTimeout(1_000);
-
-  // After clicking start one of these should appear:
-  const stopBtn = popup.locator('#stopBtn, #stopRecordingBtn, [id*="stop"]').first();
-  const sessionInput = popup.locator('input[id*="session"], input[placeholder*="session" i]').first();
-  const recording = popup.locator('.recording-active, [class*="recording"]').first();
-
-  const stopVisible = await stopBtn.isVisible().catch(() => false);
-  const inputVisible = await sessionInput.isVisible().catch(() => false);
-  const recordingVisible = await recording.isVisible().catch(() => false);
-
-  expect(stopVisible || inputVisible || recordingVisible).toBe(true);
-
-  await popup.close();
-  await targetPage.close();
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
