@@ -18,7 +18,7 @@
   <link rel="icon" type="image/png" href="icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Inter+Tight:wght@700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <script>
     // Apply a saved theme before first paint so there is no flash.
     try {
@@ -28,7 +28,7 @@
   </script>
 
   <style>
-    /* ---------- Tokens: colours from the extension icon ---------- */
+    /* ---------- Tokens: colours from the extension icon (unchanged) ---------- */
     :root {
       --ink: #142247;
       --ink-soft: #4A5677;
@@ -40,47 +40,44 @@
       --rule: #DCE3F0;
       --record: #D63B3B;
       --ok: #1E8A4C;
-      --ok-wash: #E2F4E9;
       --mask: #8A5A00;
       --mask-wash: #FCF1DC;
       --on-brand: #FFFFFF;
+      --navy: #142247;
       --shadow: 0 1px 2px rgb(20 34 71 / .06), 0 14px 36px -14px rgb(20 34 71 / .22);
+      --lift: 0 2px 4px rgb(20 34 71 / .06), 0 40px 70px -28px rgb(20 34 71 / .42);
 
       --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
       --display: 'Inter Tight', 'Inter', system-ui, sans-serif;
       --mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
-      --step-3: clamp(2.1rem, 1.4rem + 2.6vw, 3.4rem);
       --gutter: clamp(1rem, 4vw, 2.5rem);
       --max: 74rem;
+      --header: 4rem;
       color-scheme: light;
     }
     @media (prefers-color-scheme: dark) {
       :root:not([data-theme="light"]) {
         --ink: #E6ECFA; --ink-soft: #A6B2CF; --brand: #8EAEF0; --brand-strong: #B9CDF7; --brand-wash: #1B2A52;
-        --paper: #0D1530; --surface: #142046; --rule: #263568; --record: #FF7A70; --ok: #62D18F; --ok-wash: #12342A;
-        --mask: #F2C46B; --mask-wash: #3A2D12; --on-brand: #0D1530;
+        --paper: #0D1530; --surface: #142046; --rule: #263568; --record: #FF7A70; --ok: #62D18F;
+        --mask: #F2C46B; --mask-wash: #3A2D12; --on-brand: #0D1530; --navy: #0A1128;
         --shadow: 0 1px 2px rgb(0 0 0 / .3), 0 16px 40px -16px rgb(0 0 0 / .6);
+        --lift: 0 2px 4px rgb(0 0 0 / .3), 0 40px 70px -28px rgb(0 0 0 / .75);
         color-scheme: dark;
       }
     }
     :root[data-theme="dark"] {
       --ink: #E6ECFA; --ink-soft: #A6B2CF; --brand: #8EAEF0; --brand-strong: #B9CDF7; --brand-wash: #1B2A52;
-      --paper: #0D1530; --surface: #142046; --rule: #263568; --record: #FF7A70; --ok: #62D18F; --ok-wash: #12342A;
-      --mask: #F2C46B; --mask-wash: #3A2D12; --on-brand: #0D1530;
+      --paper: #0D1530; --surface: #142046; --rule: #263568; --record: #FF7A70; --ok: #62D18F;
+      --mask: #F2C46B; --mask-wash: #3A2D12; --on-brand: #0D1530; --navy: #0A1128;
       --shadow: 0 1px 2px rgb(0 0 0 / .3), 0 16px 40px -16px rgb(0 0 0 / .6);
+      --lift: 0 2px 4px rgb(0 0 0 / .3), 0 40px 70px -28px rgb(0 0 0 / .75);
       color-scheme: dark;
     }
 
     *, *::before, *::after { box-sizing: border-box; }
-    html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
-    body {
-      margin: 0;
-      font: 400 1rem/1.6 var(--sans);
-      color: var(--ink);
-      background: var(--paper);
-      -webkit-font-smoothing: antialiased;
-    }
-    h1, h2, h3, h4, p, ol, ul, dl, dd, figure { margin: 0; }
+    html { scroll-padding-top: calc(var(--header) + 1rem); }
+    body { margin: 0; font: 400 1rem/1.6 var(--sans); color: var(--ink); background: var(--paper); -webkit-font-smoothing: antialiased; }
+    h1, h2, h3, p, ol, ul, dl, dd, figure { margin: 0; }
     h1, h2, .brand { font-family: var(--display); }
     ul[role="list"], ol[role="list"] { list-style: none; padding: 0; }
     img, svg { display: block; max-width: 100%; }
@@ -97,32 +94,27 @@
     .icon { width: 1.25rem; height: 1.25rem; flex: none; }
     .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-    /* ---------- Announcement + header ---------- */
-    .announce { background: var(--brand); color: var(--on-brand); font-size: .875rem; text-align: center; padding: .5rem var(--gutter); }
-    .announce a { color: inherit; font-weight: 600; }
+    /* ---------- Header ---------- */
     .site-header {
-      position: sticky; top: 0; z-index: 50;
-      background: color-mix(in srgb, var(--paper) 88%, transparent);
-      backdrop-filter: saturate(1.4) blur(10px);
-      border-bottom: 1px solid var(--rule);
+      position: sticky; top: 0; z-index: 50; height: var(--header);
+      background: color-mix(in srgb, var(--paper) 86%, transparent);
+      backdrop-filter: saturate(1.4) blur(12px);
+      border-bottom: 1px solid color-mix(in srgb, var(--rule) 70%, transparent);
     }
-    .site-header .wrap { display: flex; align-items: center; gap: 1rem; min-height: 4rem; }
-    .brand { display: inline-flex; align-items: center; gap: .6rem; font-weight: 700; font-size: 1.125rem; color: var(--ink); text-decoration: none; letter-spacing: -.01em; }
+    .site-header .wrap { display: flex; align-items: center; gap: 1rem; height: 100%; }
+    .brand { display: inline-flex; align-items: center; gap: .6rem; font-weight: 800; font-size: 1.15rem; color: var(--ink); text-decoration: none; letter-spacing: -.02em; }
     .brand img { width: 2rem; height: 2rem; border-radius: 7px; }
-    .nav { display: flex; align-items: center; gap: 1.6rem; margin-left: auto; }
+    .nav { display: flex; align-items: center; gap: 1.75rem; margin-left: auto; }
     .nav a { color: var(--ink-soft); text-decoration: none; font-weight: 500; font-size: .95rem; }
     .nav a:hover { color: var(--ink); }
-    .icon-btn {
-      display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem;
-      border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); color: var(--ink); cursor: pointer;
-    }
+    .icon-btn { display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem; border: 1px solid var(--rule); border-radius: 9px; background: var(--surface); color: var(--ink); cursor: pointer; }
     .icon-btn .icon { width: 1.1rem; height: 1.1rem; }
     .nav-toggle { display: none; }
 
     /* ---------- Buttons ---------- */
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: .55rem;
-      min-height: 2.75rem; padding: .7rem 1.2rem; border-radius: 9px;
+      min-height: 2.75rem; padding: .7rem 1.25rem; border-radius: 10px;
       font: 600 .975rem/1.2 var(--sans); text-decoration: none; border: 1px solid transparent; cursor: pointer;
       transition: background-color .15s, border-color .15s, color .15s;
     }
@@ -130,254 +122,209 @@
     .btn-primary:hover { background: var(--brand-strong); color: var(--on-brand); }
     .btn-quiet { background: var(--surface); color: var(--ink); border-color: var(--rule); }
     .btn-quiet:hover { border-color: var(--ink-soft); color: var(--ink); }
-    .nav .btn { padding: .5rem 1rem; min-height: 2.5rem; color: var(--on-brand); }
+    .nav .btn { padding: .5rem 1rem; min-height: 2.5rem; }
+    .nav .btn-primary, .nav .btn-primary:hover { color: var(--on-brand); }
+    .btn-lg { min-height: 3.25rem; padding: .9rem 1.6rem; font-size: 1.05rem; border-radius: 12px; }
 
-    /* ---------- Hero ---------- */
-    .hero {
-      padding-block: clamp(2.5rem, 6vw, 5rem) clamp(3rem, 7vw, 6rem); overflow: hidden;
-      /* Stage light: one soft pool of brand colour under the 3D scene */
-      background: radial-gradient(48% 62% at 72% 52%, var(--brand-wash), transparent 72%);
-    }
-    .hero .wrap { display: grid; grid-template-columns: minmax(0, 4.5fr) minmax(0, 7.5fr); gap: clamp(2rem, 5vw, 4rem); align-items: center; }
-    .hero h1 { font-size: var(--step-3); line-height: 1.04; font-weight: 800; letter-spacing: -.035em; max-width: 13ch; }
+    /* ---------- Hero: words only. The product appears in the story right below. ---------- */
+    .hero { padding-block: clamp(3.5rem, 8vw, 6rem) 0; text-align: center; }
+    .hero h1 { font-size: clamp(2.5rem, 1.3rem + 4.6vw, 5rem); line-height: .98; font-weight: 800; letter-spacing: -.045em; max-width: 14ch; margin-inline: auto; text-wrap: balance; }
+    .hero .lede { margin: 1.5rem auto 0; font-size: clamp(1.075rem, 1rem + .35vw, 1.25rem); line-height: 1.55; color: var(--ink-soft); max-width: 40ch; text-wrap: pretty; }
+    .hero .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; margin-top: 2.25rem; }
+    .proof { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem 1.75rem; margin-top: 1.5rem; font-size: .9rem; color: var(--ink-soft); }
+    .proof li { display: inline-flex; align-items: center; gap: .4rem; }
+    .proof .icon { width: 1rem; height: 1rem; color: var(--brand); }
+    .stars { color: #E8A317; }
 
-    /* ---------- 3D scene: the real walkthrough on a test bench, recorded steps floating off it ---------- */
-    .scene { perspective: 1700px; perspective-origin: 40% 30%; padding: 2.5rem 1rem 3.5rem 2.5rem; }
-    .rig {
-      --rx: 7deg; --ry: -15deg;
-      position: relative; transform-style: preserve-3d;
-      transform: rotateX(var(--rx)) rotateY(var(--ry));
+    /* ---------- The story: one real test, played by scrolling ---------- */
+    .story { position: relative; height: 560vh; }
+    .story-pin {
+      position: sticky; top: var(--header); height: calc(100vh - var(--header)); height: calc(100svh - var(--header));
+      overflow: hidden;
+      display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); align-items: center; gap: clamp(1.5rem, 4vw, 4rem);
+      width: min(100% - 2 * var(--gutter), 80rem); margin-inline: auto;
     }
-    .scene:not(.is-in) .rig { --rx: 24deg; --ry: -3deg; }
-    .scene.is-settling .rig { transition: transform 1.3s cubic-bezier(.2, .75, .15, 1); }
-    .rig > .walk { position: relative; transform: translateZ(0); box-shadow: 0 2px 4px rgb(20 34 71 / .08), 0 40px 80px -30px rgb(20 34 71 / .45); }
+    .captions { position: relative; height: 18rem; }
+    .cap { position: absolute; inset: 0 0 auto 0; opacity: 0; transform: translateY(14px); transition: opacity .45s ease, transform .55s cubic-bezier(.2, .7, .2, 1); pointer-events: none; }
+    .cap.is-on { opacity: 1; transform: none; pointer-events: auto; }
+    .cap-n { display: inline-grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--brand); color: var(--on-brand); font: 700 .9rem var(--sans); margin-bottom: 1.1rem; }
+    .cap h2 { font-size: clamp(1.7rem, 1.1rem + 1.9vw, 2.7rem); line-height: 1.05; font-weight: 800; letter-spacing: -.035em; text-wrap: balance; }
+    .cap p { margin-top: 1rem; color: var(--ink-soft); font-size: 1.075rem; max-width: 34ch; text-wrap: pretty; }
+
+    .rail { position: absolute; left: 0; bottom: clamp(1.25rem, 4vh, 2.5rem); display: flex; gap: .4rem; }
+    .rail button { display: grid; gap: .45rem; width: 4.6rem; padding: .3rem 0; border: 0; background: none; color: var(--ink-soft); font: 500 .78rem var(--sans); text-align: left; cursor: pointer; }
+    .rail .bar { height: 3px; border-radius: 2px; background: var(--rule); overflow: hidden; }
+    .rail .bar i { display: block; height: 100%; width: 0; background: var(--brand); }
+    .rail button[aria-current="step"] { color: var(--ink); font-weight: 600; }
+
+    .stage { position: relative; height: min(36rem, 78%); perspective: 1800px; perspective-origin: 50% 35%; }
+    .stage > * { will-change: transform, opacity; }
     .floor {
-      position: absolute; left: -18%; right: -18%; top: 100%; height: 60%;
-      transform-origin: top center; transform: rotateX(90deg); pointer-events: none;
+      position: absolute; left: -20%; right: -20%; top: 82%; height: 70%;
+      transform-origin: top center; transform: rotateX(78deg); pointer-events: none;
       background:
-        linear-gradient(color-mix(in srgb, var(--brand) 22%, transparent) 1px, transparent 1px) 0 0 / 2.5rem 2.5rem,
-        linear-gradient(90deg, color-mix(in srgb, var(--brand) 22%, transparent) 1px, transparent 1px) 0 0 / 2.5rem 2.5rem;
-      -webkit-mask-image: radial-gradient(60% 75% at 50% 0%, #000 30%, transparent 75%);
-      mask-image: radial-gradient(60% 75% at 50% 0%, #000 30%, transparent 75%);
+        linear-gradient(color-mix(in srgb, var(--brand) 20%, transparent) 1px, transparent 1px) 0 0 / 3rem 3rem,
+        linear-gradient(90deg, color-mix(in srgb, var(--brand) 20%, transparent) 1px, transparent 1px) 0 0 / 3rem 3rem;
+      -webkit-mask-image: radial-gradient(55% 70% at 50% 0%, #000 20%, transparent 72%);
+      mask-image: radial-gradient(55% 70% at 50% 0%, #000 20%, transparent 72%);
     }
-    .float {
-      --z: 80px;
-      position: absolute; z-index: 5; pointer-events: none;
-      display: flex; align-items: center; gap: .6rem;
-      padding: .6rem .8rem; border-radius: 11px; font-size: .82rem; white-space: nowrap;
-      background: var(--surface); color: var(--ink); border: 1px solid var(--rule);
-      box-shadow: 0 1px 2px rgb(20 34 71 / .08), 0 24px 40px -18px rgb(20 34 71 / .5);
-      opacity: 0; transform: translateZ(0);
+    .glow { position: absolute; inset: 5% 10%; background: radial-gradient(closest-side, var(--brand-wash), transparent); pointer-events: none; }
+
+    /* The browser plane: real screenshots from scripts/capture-site-screens.js */
+    .browser {
+      position: absolute; left: 0; top: 6%; width: 74%;
+      border-radius: 12px; overflow: hidden; background: var(--surface); border: 1px solid var(--rule); box-shadow: var(--lift);
+      transform-origin: 50% 60%;
     }
-    .scene.is-in .float { opacity: 1; transform: translateZ(var(--z)); transition: opacity .6s ease var(--d, 0s), transform 1.1s cubic-bezier(.2, .75, .15, 1) var(--d, 0s); }
-    .float .v-n { flex: none; }
-    .f-1 { --z: 150px; --d: .35s; top: 16%; left: -13%; }
-    .f-2 { --z: 95px; --d: .5s; top: 33%; left: -7%; }
-    .f-3 { --z: 175px; --d: .65s; bottom: 22%; right: -9%; }
-    .f-rec { --z: 60px; --d: .2s; top: -1.4rem; right: 9%; font-weight: 600; }
-    .f-file { --z: 120px; --d: .8s; bottom: -1.2rem; left: 12%; font-family: var(--mono); font-size: .76rem; }
-    .f-file .icon { color: var(--brand); width: 1.1rem; height: 1.1rem; }
+    .browser-bar { display: flex; align-items: center; gap: .7rem; padding: .5rem .8rem; border-bottom: 1px solid var(--rule); font-size: .72rem; color: var(--ink-soft); }
+    .dots { display: flex; gap: .3rem; }
+    .dots i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--rule); }
+    .url { flex: 1; min-width: 0; padding: .15rem .7rem; border-radius: 999px; background: var(--paper); font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .shot { position: relative; aspect-ratio: 16 / 10; background: #F4F6FB; }
+    .shot img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+    .flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+    .cursor { position: absolute; width: 1.35rem; height: 1.35rem; color: #142247; z-index: 2; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .35)); transition: left .5s cubic-bezier(.4, 0, .2, 1), top .5s cubic-bezier(.4, 0, .2, 1), opacity .3s; }
+    .cursor::after { content: ""; position: absolute; left: -.55rem; top: -.55rem; width: 1.1rem; height: 1.1rem; border-radius: 50%; border: 2px solid #2F5FC4; opacity: 0; }
+    .cursor.is-click::after { animation: ripple .5s ease-out; }
+    @keyframes ripple { 0% { opacity: .9; transform: scale(.4); } 100% { opacity: 0; transform: scale(2.4); } }
+
+    /* The steps plane: mirrors the review page's step cards */
+    .doc {
+      position: absolute; right: 3%; top: 4%; width: 44%;
+      padding: .9rem; border-radius: 14px; background: color-mix(in srgb, var(--surface) 92%, transparent);
+      border: 1px solid var(--rule); box-shadow: var(--lift);
+      backdrop-filter: blur(6px);
+      transform-origin: 50% 40%;
+    }
+    .doc-head { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .5s cubic-bezier(.2, .7, .2, 1), opacity .4s; }
+    .doc-head > div { overflow: hidden; }
+    .doc.is-doc .doc-head { grid-template-rows: 1fr; opacity: 1; }
+    .doc-head strong { display: block; font: 800 1.05rem/1.2 var(--display); letter-spacing: -.02em; padding-top: .15rem; }
+    .doc-meta { display: flex; flex-wrap: wrap; gap: .35rem; margin: .5rem 0 .8rem; font-size: .7rem; }
+    .doc-meta span { padding: .1rem .5rem; border-radius: 999px; background: var(--paper); border: 1px solid var(--rule); color: var(--ink-soft); }
+    .doc-meta .passed { background: var(--brand-wash); border-color: transparent; color: var(--brand-strong); font-weight: 600; }
+    .doc-title { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .55rem; font-size: .72rem; color: var(--ink-soft); font-weight: 600; }
+    .doc.is-doc .doc-title { display: none; }
+    .live { display: inline-flex; align-items: center; gap: .35rem; font-weight: 500; }
     /* Green is only for the live Recording indicator */
-    .rec-dot { width: .55rem; height: .55rem; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 55%, transparent); animation: rec 1.8s ease-out infinite; }
-    .rec-time { font-family: var(--mono); font-weight: 500; color: var(--ink-soft); }
-    @keyframes rec { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 55%, transparent); } 100% { box-shadow: 0 0 0 .55rem transparent; } }
-    .hero .lede { margin-top: 1.25rem; font-size: 1.2rem; line-height: 1.55; color: var(--ink-soft); max-width: 34ch; }
-    .hero .actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 2rem; }
-    .hero .fine { margin-top: 1rem; font-size: .875rem; color: var(--ink-soft); }
+    .live i { width: .45rem; height: .45rem; border-radius: 50%; background: var(--ok); }
+    .doc.is-doc .live { display: none; }
 
-    /* ---------- Walkthrough (real screenshots from scripts/capture-site-screens.js) ---------- */
-    .walk { background: var(--surface); border: 1px solid var(--rule); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; }
-    .walk-bar { display: flex; align-items: center; gap: .75rem; padding: .55rem .9rem; border-bottom: 1px solid var(--rule); font-size: .75rem; color: var(--ink-soft); }
-    .walk-dots { display: flex; gap: .3rem; }
-    .walk-dots i { width: .55rem; height: .55rem; border-radius: 50%; background: var(--rule); }
-    .walk-url { flex: 1; min-width: 0; padding: .2rem .7rem; border-radius: 999px; background: var(--paper); font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .walk-stage { position: relative; aspect-ratio: 16 / 10; background: #F4F6FB; overflow: hidden; }
-    .walk-layer { position: absolute; inset: 0; opacity: 0; transition: opacity .45s ease; }
-    .walk-layer.is-on { opacity: 1; }
-    .walk-layer.is-instant { transition: none; }
-    .walk-layer > img.page { width: 100%; height: 100%; object-fit: cover; object-position: top; }
-    .walk-layer.has-popup > img.page { filter: saturate(.8) brightness(.92); }
-    .walk-layer > img.popup {
-      position: absolute; top: 3%; right: 3%; height: 94%; width: auto;
-      border-radius: 10px; box-shadow: 0 18px 50px -10px rgb(10 20 50 / .45); border: 1px solid #DCE3F0;
+    .steps { display: grid; gap: .4rem; }
+    .step {
+      display: grid; grid-template-columns: 1.55rem minmax(0, 1fr) auto; gap: .2rem .6rem; align-items: start;
+      padding: .55rem .6rem; border-radius: 10px; background: var(--surface); border: 1px solid var(--rule);
+      font-size: .78rem; line-height: 1.35;
     }
-    .walk-cursor {
-      position: absolute; left: 40%; top: 80%; width: 1.4rem; height: 1.4rem; color: #142247; z-index: 3;
-      transition: left .7s cubic-bezier(.4, 0, .2, 1), top .7s cubic-bezier(.4, 0, .2, 1), opacity .3s;
-      filter: drop-shadow(0 1px 2px rgb(0 0 0 / .35)); pointer-events: none;
-    }
-    .walk-cursor.is-hidden { opacity: 0; }
-    .walk-cursor::after {
-      content: ""; position: absolute; left: -.55rem; top: -.55rem; width: 1.1rem; height: 1.1rem; border-radius: 50%;
-      border: 2px solid var(--brand); opacity: 0; transform: scale(.4);
-    }
-    .walk-cursor.is-click::after { animation: ripple .5s ease-out; }
-    @keyframes ripple { 0% { opacity: .9; transform: scale(.4); } 100% { opacity: 0; transform: scale(2.2); } }
-    .walk-caption {
-      position: absolute; left: 50%; bottom: 4%; transform: translateX(-50%); z-index: 4;
-      max-width: 90%; padding: .4rem .85rem; border-radius: 999px;
-      background: rgb(20 34 71 / .88); color: #fff; font-size: .82rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    }
-    .walk-nav { display: flex; align-items: stretch; gap: .5rem; padding: .6rem .7rem .7rem; border-top: 1px solid var(--rule); }
-    .walk-chapters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; flex: 1; }
-    .walk-chapter { width: 100%; min-height: 2.75rem; padding: .35rem .1rem 0; border: 0; background: none; text-align: left; font: 500 .78rem/1.3 var(--sans); color: var(--ink-soft); cursor: pointer; }
-    .walk-chapter .bar { display: block; height: 3px; border-radius: 2px; background: var(--rule); margin-bottom: .4rem; overflow: hidden; }
-    .walk-chapter .bar i { display: block; height: 100%; width: 0; background: var(--brand); }
-    .walk-chapter[aria-current="step"] { color: var(--ink); font-weight: 600; }
-    .walk-toggle { flex: none; }
+    /* Steps join the list as they are recorded, so the panel grows with the test */
+    .step:not(.is-on) { display: none; }
+    .step.is-on { animation: step-in .45s cubic-bezier(.2, .7, .2, 1); }
+    @keyframes step-in { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+    .waiting { padding: .7rem .6rem; border-radius: 10px; border: 1px dashed var(--rule); color: var(--ink-soft); font-size: .74rem; text-align: center; }
+    .steps:has(.step.is-on) + .waiting { display: none; }
+    .doc.is-doc .waiting { display: none; }
+    .step .n { grid-row: span 2; width: 1.55rem; height: 1.55rem; display: grid; place-items: center; border-radius: 50%; background: var(--brand-wash); color: var(--brand-strong); font-weight: 700; font-size: .72rem; }
+    .step .t { font-weight: 600; overflow-wrap: anywhere; }
+    .step .m { grid-column: 2; display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; color: var(--ink-soft); font-size: .68rem; }
+    .step .m code { font-size: .66rem; }
+    .step .r { grid-row: 1 / span 2; grid-column: 3; display: grid; gap: .3rem; justify-items: end; }
+    .tag { display: inline-flex; align-items: center; gap: .2rem; padding: .05rem .45rem; border-radius: 999px; font-size: .64rem; font-weight: 600; white-space: nowrap; }
+    .tag-nav { background: var(--brand); color: var(--on-brand); }
+    .tag-type { background: var(--brand-wash); color: var(--brand-strong); }
+    .tag-click { border: 1px solid var(--brand); color: var(--brand-strong); }
+    .tag-shot { background: var(--paper); border: 1px solid var(--rule); color: var(--ink-soft); }
+    .tag-mask { background: var(--mask-wash); color: var(--mask); }
+    .pass { display: inline-flex; align-items: center; gap: .2rem; padding: .1rem .5rem; border-radius: 999px; background: var(--brand); color: var(--on-brand); font-size: .64rem; font-weight: 600; opacity: 0; transform: scale(.6); transition: opacity .25s, transform .35s cubic-bezier(.3, 1.6, .5, 1); }
+    .pass .icon { width: .7rem; height: .7rem; }
+    .step.is-passed .pass { opacity: 1; transform: none; }
+    .thumb { width: 3.6rem; aspect-ratio: 16 / 10; border-radius: 4px; border: 1px solid var(--rule); object-fit: cover; object-position: top; }
+    .caret { display: inline-block; width: 1px; height: 1em; margin-left: 1px; background: var(--brand); vertical-align: -2px; animation: blink 1s steps(1) infinite; }
+    @keyframes blink { 50% { opacity: 0; } }
 
-    /* ---------- Trust strip ---------- */
-    .trust { border-block: 1px solid var(--rule); background: var(--surface); }
-    .trust ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .trust li { padding: 1.1rem 1rem; text-align: center; border-left: 1px solid var(--rule); }
-    .trust li:first-child { border-left: 0; }
-    .trust strong { display: block; font-size: 1.15rem; font-weight: 700; letter-spacing: -.01em; }
-    .trust span { font-size: .82rem; color: var(--ink-soft); }
-    .stars { color: #E8A317; letter-spacing: .05em; }
+    .formats-row { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .75rem; opacity: 0; transform: translateY(8px); transition: opacity .4s, transform .5s cubic-bezier(.2, .7, .2, 1); }
+    .doc.is-export .formats-row { opacity: 1; transform: none; }
+    .fmt { display: inline-flex; align-items: center; gap: .3rem; padding: .3rem .6rem; border-radius: 8px; border: 1px solid var(--rule); background: var(--paper); font-size: .7rem; font-weight: 600; }
+    .fmt .icon { width: .85rem; height: .85rem; color: var(--brand); }
 
-    /* ---------- Sections ---------- */
-    .section { padding-block: clamp(3.5rem, 8vw, 6rem); }
-    .section + .section { border-top: 1px solid var(--rule); }
-    .section-head { max-width: 42rem; margin-bottom: clamp(2rem, 4vw, 3rem); }
-    .section-head h2 { font-size: clamp(1.6rem, 1.2rem + 1.4vw, 2.25rem); line-height: 1.15; font-weight: 800; letter-spacing: -.025em; }
-    .section-head p { margin-top: .75rem; color: var(--ink-soft); font-size: 1.075rem; }
+    /* ---------- Sections after the story ---------- */
+    .section { padding-block: clamp(4.5rem, 10vw, 8rem); }
+    .section-head { max-width: 40rem; margin-bottom: clamp(2rem, 4vw, 3rem); }
+    .section-head h2 { font-size: clamp(1.9rem, 1.3rem + 2vw, 3rem); line-height: 1.04; font-weight: 800; letter-spacing: -.04em; text-wrap: balance; }
+    .section-head p { margin-top: .9rem; color: var(--ink-soft); font-size: 1.1rem; max-width: 36rem; }
 
-    /* Features: tiles of different sizes, each with a small real-looking visual */
-    .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
-    .tile { display: flex; flex-direction: column; gap: 1rem; padding: 1.5rem; background: var(--surface); border: 1px solid var(--rule); border-radius: 14px; }
-    .tile.wide { grid-column: span 2; }
-    .tile h3 { font-size: 1.1rem; font-weight: 700; letter-spacing: -.01em; }
-    .tile p { color: var(--ink-soft); font-size: .95rem; margin-top: .3rem; }
-    .tile-visual { margin-top: auto; padding: .9rem; border-radius: 10px; background: var(--paper); border: 1px solid var(--rule); font-size: .82rem; }
-    .v-step { display: grid; grid-template-columns: 1.5rem 1fr auto; gap: .6rem; align-items: center; padding: .45rem 0; border-top: 1px solid var(--rule); }
-    .v-step:first-child { border-top: 0; padding-top: 0; }
-    .v-n { width: 1.5rem; height: 1.5rem; display: grid; place-items: center; border-radius: 50%; background: var(--brand); color: var(--on-brand); font-size: .72rem; font-weight: 700; }
-    .pill { display: inline-block; padding: .05rem .45rem; border-radius: 5px; font-size: .68rem; font-weight: 700; letter-spacing: .02em; }
-    .pill-type { background: var(--ok-wash); color: var(--ok); }
-    .pill-click { background: var(--brand-wash); color: var(--brand-strong); }
-    .pill-mask { background: var(--mask-wash); color: var(--mask); }
-    .v-compare { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: .6rem; text-align: center; }
-    .v-compare code { padding: .3rem .4rem; border-radius: 6px; background: var(--surface); border: 1px dashed var(--rule); color: var(--ink-soft); font-size: .78rem; overflow-wrap: anywhere; }
-    .v-compare strong { padding: .3rem .4rem; border-radius: 6px; background: var(--brand-wash); color: var(--brand-strong); }
-    .v-shot { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
-    .v-shot img { border-radius: 6px; border: 1px solid var(--rule); aspect-ratio: 16 / 10; object-fit: cover; object-position: top; width: 100%; }
-    .v-redact { display: grid; grid-template-columns: auto 1fr 1fr; gap: .35rem .9rem; align-items: center; }
-    .v-redact .h { font-size: .7rem; font-weight: 700; color: var(--ink-soft); }
-    .v-redact code { font-size: .78rem; }
-    .v-redact s { color: var(--ink-soft); }
-    .v-log { font-family: var(--mono); font-size: .74rem; display: grid; gap: .3rem; }
-    .v-log span b { display: inline-block; min-width: 2.6rem; font-weight: 500; }
-    .v-log .bad { color: var(--record); }
-    .v-keys { display: grid; gap: .45rem; }
-    .v-keys div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .5rem; }
+    /* Privacy: the one dark band */
+    .privacy { background: var(--navy); color: #fff; }
+    .privacy .wrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(2rem, 5vw, 5rem); align-items: start; }
+    .privacy h2 { font-size: clamp(1.9rem, 1.3rem + 2vw, 3rem); line-height: 1.04; font-weight: 800; letter-spacing: -.04em; text-wrap: balance; }
+    .privacy .lead { margin-top: 1rem; color: #C9D3EA; font-size: 1.1rem; max-width: 30rem; }
+    .privacy .lead a { color: #fff; font-weight: 600; }
+    .masking { margin-top: 2rem; display: grid; grid-template-columns: auto auto; gap: .5rem 1.25rem; justify-content: start; font-size: .9rem; }
+    .masking dt { color: #C9D3EA; }
+    .masking dd { font-family: var(--mono); font-size: .82rem; color: #fff; }
+    .masking dd s { color: #7C88A8; margin-right: .6rem; }
+    .points { display: grid; gap: 0; border-top: 1px solid rgb(255 255 255 / .14); }
+    .points li { display: grid; grid-template-columns: auto 1fr; gap: 1rem; padding: 1.25rem 0; border-bottom: 1px solid rgb(255 255 255 / .14); }
+    .points .icon { color: #8EAEF0; margin-top: .2rem; }
+    .points strong { display: block; font-weight: 700; font-size: 1.05rem; }
+    .points span { display: block; margin-top: .2rem; color: #C9D3EA; }
 
-    /* How it works */
-    .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; counter-reset: step; }
-    .steps li { counter-increment: step; padding: 1.25rem; border-radius: 12px; background: var(--surface); border: 1px solid var(--rule); position: relative; }
-    .steps li::before {
-      content: counter(step); display: grid; place-items: center; width: 2rem; height: 2rem; margin-bottom: .9rem;
-      border-radius: 50%; background: var(--brand); color: var(--on-brand); font-weight: 700;
-    }
-    .steps h3 { font-size: 1.05rem; font-weight: 700; }
-    .steps p { margin-top: .35rem; color: var(--ink-soft); font-size: .95rem; }
-
-    /* What you get: audience switch + real sample viewer */
-    .audience { display: inline-flex; flex-wrap: wrap; gap: .25rem; padding: .25rem; border-radius: 10px; background: var(--surface); border: 1px solid var(--rule); margin-bottom: 1.25rem; }
-    .audience button { min-height: 2.5rem; padding: .4rem 1rem; border: 0; border-radius: 8px; background: none; font: 600 .9rem var(--sans); color: var(--ink-soft); cursor: pointer; }
-    .audience button[aria-selected="true"] { background: var(--brand); color: var(--on-brand); }
-    .output { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 1.5rem; align-items: start; }
-    .output-copy h3 { font-size: 1.25rem; font-weight: 700; }
-    .output-copy p { margin-top: .5rem; color: var(--ink-soft); }
-    .output-copy ul { margin-top: 1rem; padding-left: 1.1rem; color: var(--ink-soft); }
-    .output-copy li { margin-bottom: .35rem; }
-    .output-copy .btn { margin-top: 1.25rem; }
-    .viewer { background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; box-shadow: var(--shadow); }
+    /* Real output */
+    .output { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: clamp(1.5rem, 4vw, 3.5rem); align-items: start; }
+    .files { display: grid; gap: 0; border-top: 1px solid var(--rule); }
+    .files a { display: grid; grid-template-columns: auto 1fr auto; gap: .9rem; align-items: center; padding: .9rem .2rem; border-bottom: 1px solid var(--rule); color: var(--ink); text-decoration: none; }
+    .files a:hover { color: var(--brand-strong); }
+    .files .icon { color: var(--brand); }
+    .files b { font-weight: 600; }
+    .files small { color: var(--ink-soft); font-size: .85rem; }
+    .files em { font: 500 .75rem var(--mono); font-style: normal; color: var(--ink-soft); }
+    .viewer { background: var(--surface); border: 1px solid var(--rule); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); }
     .viewer-tabs { display: flex; flex-wrap: wrap; gap: .25rem; padding: .5rem; border-bottom: 1px solid var(--rule); }
-    .viewer-tabs button { min-height: 2.25rem; padding: .3rem .8rem; border: 0; border-radius: 7px; background: none; font: 500 .85rem var(--sans); color: var(--ink-soft); cursor: pointer; }
+    .viewer-tabs button { min-height: 2.5rem; padding: .3rem .85rem; border: 0; border-radius: 8px; background: none; font: 500 .875rem var(--sans); color: var(--ink-soft); cursor: pointer; }
     .viewer-tabs button[aria-selected="true"] { background: var(--brand-wash); color: var(--brand-strong); font-weight: 600; }
-    .viewer-body { height: 24rem; overflow: auto; }
+    .viewer-body { height: 26rem; overflow: auto; }
     .viewer-body img { width: 100%; }
     .viewer-body pre { margin: 0; padding: 1rem 1.1rem; font-size: .78rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
 
-    /* Export formats: 3 tiles on the first row, 2 wider ones on the second */
-    .formats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1rem; margin-top: 2.5rem; }
-    .format { grid-column: span 2; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto 1fr; column-gap: 1rem; row-gap: .4rem; padding: 1.25rem 1.4rem; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); }
-    .format:nth-child(n + 4) { grid-column: span 3; }
-    .format-icon { grid-row: span 2; width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: 10px; background: var(--brand-wash); color: var(--brand); }
-    .format-icon .icon { width: 1.4rem; height: 1.4rem; }
-    .format dt { display: flex; align-items: baseline; flex-wrap: wrap; gap: .5rem; font-weight: 700; }
-    .format dt small { padding: .05rem .45rem; border-radius: 4px; background: var(--paper); border: 1px solid var(--rule); font: 500 .72rem var(--mono); color: var(--ink-soft); }
-    .format dd { color: var(--ink-soft); font-size: .95rem; }
-    .format dd a { font-weight: 600; }
-
-    /* Privacy band: highlighted near the top */
-    .privacy-band { border-block: 1px solid #263568; background: #142247; color: #fff; padding-block: clamp(2.5rem, 6vw, 4rem); }
-    .privacy-band .wrap { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: clamp(1.5rem, 4vw, 3.5rem); align-items: center; }
-    .privacy-band .badge { display: inline-grid; place-items: center; width: 3rem; height: 3rem; border-radius: 12px; background: color-mix(in srgb, #fff 14%, transparent); margin-bottom: 1rem; }
-    .privacy-band .badge .icon { width: 1.6rem; height: 1.6rem; color: #7EE2A8; }
-    .privacy-band h2 { font-size: clamp(1.6rem, 1.2rem + 1.4vw, 2.25rem); line-height: 1.15; font-weight: 800; letter-spacing: -.025em; }
-    .privacy-band .lead { margin-top: .75rem; opacity: .85; }
-    .privacy-band .lead a { color: inherit; font-weight: 600; }
-    .privacy-points { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
-    .privacy-points li { display: flex; gap: .75rem; padding: 1.1rem 1.2rem; border-radius: 12px; background: color-mix(in srgb, #fff 8%, transparent); border: 1px solid color-mix(in srgb, #fff 16%, transparent); }
-    .privacy-points .icon { color: #7EE2A8; margin-top: .15rem; }
-    .privacy-points strong { display: block; font-weight: 700; }
-    .privacy-points span { font-size: .925rem; opacity: .85; }
-
     /* Install */
-    .install { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
-    .install-path { padding: 1.5rem; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); }
-    .install-path h3 { font-size: 1.125rem; font-weight: 700; }
+    .install { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(1.5rem, 4vw, 3.5rem); }
+    .install-path h3 { font-size: 1.2rem; font-weight: 700; letter-spacing: -.01em; }
     .install-path > p { margin-top: .35rem; color: var(--ink-soft); }
     .install-path ol { margin-top: 1rem; padding-left: 1.25rem; }
-    .install-path li { padding-block: .25rem; }
-    .install-path .btn { margin-top: 1.25rem; }
-    pre.cmd { margin: 1rem 0 0; padding: 1rem; border-radius: 8px; background: var(--paper); border: 1px solid var(--rule); overflow-x: auto; font-size: .85rem; line-height: 1.6; }
+    .install-path li { padding-block: .2rem; }
+    .install-path .btn { margin-top: 1.4rem; }
+    pre.cmd { margin: 1rem 0 0; padding: 1rem; border-radius: 10px; background: var(--surface); border: 1px solid var(--rule); overflow-x: auto; font-size: .85rem; line-height: 1.6; }
 
     /* FAQ */
-    .faq { max-width: 50rem; }
+    .faq-grid { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: clamp(1.5rem, 4vw, 3.5rem); }
     .faq details { border-top: 1px solid var(--rule); }
     .faq details:last-child { border-bottom: 1px solid var(--rule); }
-    .faq summary { display: flex; justify-content: space-between; gap: 1rem; padding: 1.1rem 0; font-weight: 600; font-size: 1.05rem; cursor: pointer; list-style: none; }
+    .faq summary { display: flex; justify-content: space-between; gap: 1rem; padding: 1.15rem 0; font-weight: 600; font-size: 1.05rem; cursor: pointer; list-style: none; }
     .faq summary::-webkit-details-marker { display: none; }
     .faq summary::after { content: "+"; font-size: 1.4rem; line-height: 1; color: var(--brand); transition: transform .2s; }
     .faq details[open] summary::after { transform: rotate(45deg); }
     .faq details > div { padding: 0 0 1.2rem; color: var(--ink-soft); max-width: 44rem; }
     .faq details > div p + p { margin-top: .6rem; }
 
-    /* Maker: highlighted card */
-    .maker-card {
-      display: grid; grid-template-columns: auto 1fr; gap: clamp(1.25rem, 3vw, 2.25rem); align-items: center;
-      padding: clamp(1.5rem, 4vw, 2.75rem); border-radius: 18px;
-      background: linear-gradient(135deg, var(--brand-wash), var(--surface) 70%);
-      border: 1px solid var(--rule); box-shadow: var(--shadow);
-    }
-    .maker-photo { width: 6rem; height: 6rem; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 4px var(--surface), 0 0 0 6px var(--brand); }
-    .maker-initials { display: grid; place-items: center; background: var(--brand); color: var(--on-brand); font-size: 1.75rem; font-weight: 800; }
-    .maker-kicker { font-size: .9rem; font-weight: 600; color: var(--brand); }
-    .maker h2 { margin-top: .25rem; font-size: clamp(1.5rem, 1.1rem + 1.2vw, 2rem); font-weight: 800; letter-spacing: -.02em; line-height: 1.2; }
-    .maker-role { margin-top: .2rem; font-weight: 600; color: var(--ink); }
-    .maker-text { margin-top: .6rem; color: var(--ink-soft); max-width: 46rem; font-size: 1.05rem; }
-    .maker-links { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.25rem; }
-    @media (max-width: 560px) { .maker-card { grid-template-columns: 1fr; } }
+    /* Closing: one last call, then the maker */
+    .closing { text-align: center; padding-block: clamp(4.5rem, 10vw, 8rem); border-top: 1px solid var(--rule); }
+    .closing h2 { font-size: clamp(2rem, 1.3rem + 2.6vw, 3.4rem); line-height: 1.02; font-weight: 800; letter-spacing: -.045em; max-width: 16ch; margin-inline: auto; text-wrap: balance; }
+    .closing .btn { margin-top: 2rem; }
+    .maker { display: flex; align-items: center; justify-content: center; gap: 1rem; margin-top: 3.5rem; text-align: left; }
+    .initials { flex: none; display: grid; place-items: center; width: 3.25rem; height: 3.25rem; border-radius: 50%; background: var(--brand); color: var(--on-brand); font: 800 1.1rem var(--display); }
+    .maker p { font-size: .95rem; color: var(--ink-soft); max-width: 34rem; }
+    .maker strong { color: var(--ink); }
 
-    .site-footer { border-top: 1px solid var(--rule); padding-block: 2.5rem; font-size: .925rem; color: var(--ink-soft); }
-    .site-footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1.5rem; }
+    .site-footer { border-top: 1px solid var(--rule); padding-block: 2.25rem; font-size: .9rem; color: var(--ink-soft); }
+    .site-footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1.25rem; }
     .site-footer ul { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
     .site-footer a { color: var(--ink-soft); }
     .site-footer a:hover { color: var(--ink); }
 
     /* ---------- Responsive ---------- */
     @media (max-width: 1000px) {
-      .hero .wrap { grid-template-columns: 1fr; }
-      .hero h1 { max-width: 16ch; }
-      .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .output { grid-template-columns: 1fr; }
-      .formats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .format, .format:nth-child(n + 4) { grid-column: auto; }
-      .format:last-child { grid-column: 1 / -1; }
+      .privacy .wrap, .output, .faq-grid { grid-template-columns: minmax(0, 1fr); }
     }
-    @media (max-width: 820px) {
+    @media (max-width: 860px) {
       .nav-toggle { display: inline-grid; margin-left: auto; }
       .nav {
         display: none; position: absolute; top: 100%; left: 0; right: 0; flex-direction: column; align-items: stretch; gap: 0;
@@ -387,34 +334,31 @@
       .nav a { padding: .8rem 0; border-top: 1px solid var(--rule); }
       .nav a:first-child { border-top: 0; }
       .nav .btn { margin-top: .5rem; }
-      .tiles { grid-template-columns: 1fr; }
-      .tile.wide { grid-column: auto; }
-      .install, .privacy-band .wrap, .privacy-points { grid-template-columns: minmax(0, 1fr); }
-    }
-    @media (max-width: 1000px) {
-      .scene { padding: 2rem 2.5rem 3rem; }
-      .f-1 { left: -6%; } .f-2 { left: -3%; } .f-3 { right: -4%; }
-    }
-    /* Phones: the player lies flat and the floating cards step aside */
-    @media (max-width: 640px) {
-      .scene { perspective: none; padding: 0; }
-      .rig, .scene:not(.is-in) .rig { transform: none; }
-      .floor, .float { display: none; }
+
+      /* Story on narrow screens: words on top, the stage below, no rail */
+      .story { height: 480vh; }
+      .story-pin { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: start; gap: 1rem; padding-top: 1.25rem; }
+      .captions { height: 10.5rem; }
+      .cap-n { width: 1.6rem; height: 1.6rem; font-size: .78rem; margin-bottom: .6rem; }
+      .cap h2 { font-size: 1.45rem; }
+      .cap p { font-size: .95rem; margin-top: .5rem; }
+      .rail { display: none; }
+      .stage { height: 100%; perspective: none; }
+      .floor { display: none; }
+      .browser { width: 100%; top: 0; }
+      .doc { width: 90%; top: auto; bottom: .5rem; right: 0; transform-origin: 50% 100%; }
+      .step { font-size: .74rem; padding: .45rem .55rem; }
+      .step .m > span:not(.tag):not(.pass), .step .m > code { display: none; }
+      .doc { padding: .7rem; }
+      .install { grid-template-columns: minmax(0, 1fr); }
     }
     @media (max-width: 560px) {
-      .steps, .formats { grid-template-columns: 1fr; }
-      .format:last-child { grid-column: auto; }
-      .trust li { padding: .9rem .4rem; }
-      .trust strong { font-size: 1rem; }
       .hero .actions .btn { flex: 1 1 100%; }
-      .walk-chapter { font-size: .7rem; }
-      .walk-caption { font-size: .72rem; }
-      .v-redact { grid-template-columns: 1fr 1fr; }
-      .v-redact .f { grid-column: 1 / -1; font-weight: 600; }
-      .v-redact .h:first-child { display: none; }
+      .maker { flex-direction: column; text-align: center; }
+      .captions { height: 12rem; }
+      .cap p { font-size: .9rem; }
     }
     @media (prefers-reduced-motion: reduce) {
-      html { scroll-behavior: auto; }
       *, *::before, *::after { transition-duration: 0s !important; animation: none !important; }
     }
   </style>
@@ -424,35 +368,26 @@
   <!-- Icon sprite (stroke icons, 24px grid) -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
     <defs>
-      <symbol id="i-record" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/></symbol>
-      <symbol id="i-tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.25" fill="currentColor"/></symbol>
-      <symbol id="i-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="2"/></symbol>
-      <symbol id="i-camera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="4"/></symbol>
       <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></symbol>
-      <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></symbol>
-      <symbol id="i-network" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h11M4 7l3-3M4 7l3 3"/><path d="M20 17H9M20 17l-3-3M20 17l-3 3"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
       <symbol id="i-doc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v4h4M8.5 12h7M8.5 16h5"/></symbol>
       <symbol id="i-pdf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v4h4"/><rect x="7.5" y="11" width="9" height="6" rx="1"/></symbol>
       <symbol id="i-table" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.5h18M3 15h18M9.5 4v16"/></symbol>
       <symbol id="i-braces" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4c-2 0-3 1-3 3v2.5c0 1-.7 2-2 2.5 1.3.5 2 1.5 2 2.5V17c0 2 1 3 3 3M16 4c2 0 3 1 3 3v2.5c0 1 .7 2 2 2.5-1.3.5-2 1.5-2 2.5V17c0 2-1 3-3 3"/></symbol>
       <symbol id="i-markdown" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M6 15V9l2.5 3L11 9v6M15.5 9v6M13.5 13l2 2 2-2"/></symbol>
-      <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
       <symbol id="i-chrome" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M12 8.5h8.5M8.97 13.75L4.7 6.4M15.03 13.75L10.8 21"/></symbol>
       <symbol id="i-github" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.46-1.16-1.11-1.47-1.11-1.47-.9-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/></symbol>
       <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
       <symbol id="i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
-      <symbol id="i-replay" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></symbol>
-      <symbol id="i-pause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></symbol>
-      <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l12-7z"/></symbol>
       <symbol id="i-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></symbol>
       <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
       <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></symbol>
       <symbol id="i-linkedin" viewBox="0 0 24 24" fill="currentColor"><path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9.75h4V21H3zM9.5 9.75h3.83v1.54h.05c.53-1.01 1.84-2.07 3.79-2.07 4.05 0 4.8 2.67 4.8 6.13V21h-4v-5.02c0-1.2-.02-2.74-1.67-2.74-1.67 0-1.93 1.3-1.93 2.65V21h-4z"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/></symbol>
     </defs>
   </svg>
   <a class="skip" href="#main">Skip to content</a>
-
-  <p class="announce">New in 1.1.10: a redesigned popup and review page, and more of your data masked before it's saved. <a href="https://github.com/Nataraaj-Shanmugam/TestSnapper/blob/master/CHANGELOG.md">See what changed</a></p>
 
   <header class="site-header">
     <div class="wrap">
@@ -464,11 +399,10 @@
         <svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg>
       </button>
       <nav class="nav" id="site-nav" aria-label="Main">
-        <a href="#features">Features</a>
-        <a href="#output">What you get</a>
+        <a href="#story">How it works</a>
         <a href="#privacy">Privacy</a>
+        <a href="#output">Sample files</a>
         <a href="#faq">FAQ</a>
-        <a href="https://github.com/Nataraaj-Shanmugam/TestSnapper">GitHub</a>
         <a class="btn btn-primary" href="https://chromewebstore.google.com/detail/testsnapper/bmfadpkojaocmadfomifleaghfnipala">Add to Chrome</a>
       </nav>
       <button class="icon-btn" type="button" id="theme-toggle" aria-label="Theme: system">
@@ -480,190 +414,140 @@
   <main id="main">
     <section class="hero" id="top" aria-labelledby="hero-title">
       <div class="wrap">
-        <div>
-          <h1 id="hero-title">Click through your test once. Get the test case.</h1>
-          <p class="lede">TestSnapper records what you do in Chrome as numbered test steps with field names and screenshots. Mark each step Pass or Fail, then export to Word, PDF, CSV, JSON or Markdown.</p>
-          <div class="actions">
-            <a class="btn btn-primary" href="https://chromewebstore.google.com/detail/testsnapper/bmfadpkojaocmadfomifleaghfnipala">
-              <svg class="icon" aria-hidden="true"><use href="#i-chrome"/></svg>
-              Add to Chrome, it's free
-            </a>
-            <a class="btn btn-quiet" href="https://github.com/Nataraaj-Shanmugam/TestSnapper">
-              <svg class="icon" aria-hidden="true"><use href="#i-github"/></svg>
-              View source on GitHub
-            </a>
-          </div>
-          <p class="fine">Open source under MIT. Runs entirely in your browser. Chrome 105 or later.</p>
+        <h1 id="hero-title">Click through your test once. Get the test case.</h1>
+        <p class="lede">A free Chrome extension that writes your test steps while you test, with field names, screenshots and Pass/Fail, ready to hand over.</p>
+        <div class="actions">
+          <a class="btn btn-primary btn-lg" href="https://chromewebstore.google.com/detail/testsnapper/bmfadpkojaocmadfomifleaghfnipala">
+            <svg class="icon" aria-hidden="true"><use href="#i-chrome"/></svg>
+            Add to Chrome, it's free
+          </a>
+          <a class="btn btn-quiet btn-lg" href="https://github.com/Nataraaj-Shanmugam/TestSnapper">
+            <svg class="icon" aria-hidden="true"><use href="#i-github"/></svg>
+            View source
+          </a>
         </div>
-
-        <div class="scene" id="scene">
-        <div class="rig" id="rig">
-        <div class="floor" aria-hidden="true"></div>
-        <div class="float f-rec" aria-hidden="true"><span class="rec-dot"></span>Recording <span class="rec-time" id="rec-time">00:42</span></div>
-        <div class="float f-1" aria-hidden="true"><span class="v-n">1</span>Type "qa_lead" in Username<span class="pill pill-type">TYPE</span></div>
-        <div class="float f-2" aria-hidden="true"><span class="v-n">2</span>Type "••••••••" in Password<span class="pill pill-mask">REDACTED</span></div>
-        <div class="float f-3" aria-hidden="true"><span class="v-n">3</span>Click "Sign in"<span class="pill pill-click">CLICK</span></div>
-        <div class="float f-file" aria-hidden="true"><svg class="icon"><use href="#i-doc"/></svg>sign-in-smoke-test.docx</div>
-        <figure class="walk" id="walk" aria-label="Walkthrough of the real extension: start a recording, use a site, review the steps, export to Word">
-          <div class="walk-bar" aria-hidden="true">
-            <span class="walk-dots"><i></i><i></i><i></i></span>
-            <span class="walk-url" id="walk-url">TestSnapper popup</span>
-          </div>
-          <div class="walk-stage" id="walk-stage">
-            <div class="walk-layer is-on">
-              <img class="page" src="img/walk-07-review.png" alt="The TestSnapper review page listing recorded steps" width="1200" height="750">
-            </div>
-          </div>
-          <div class="walk-nav">
-            <ol class="walk-chapters" id="walk-chapters" role="list" aria-label="Walkthrough chapters"></ol>
-            <button class="icon-btn walk-toggle" type="button" id="walk-toggle" aria-label="Pause walkthrough" hidden>
-              <svg class="icon" aria-hidden="true"><use href="#i-pause"/></svg>
-            </button>
-          </div>
-        </figure>
-        </div>
-        </div>
+        <ul class="proof" role="list">
+          <li><span class="stars" aria-hidden="true">★</span> 4.7 on the Chrome Web Store</li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>Nothing leaves your browser</li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg>Open source, MIT</li>
+        </ul>
       </div>
     </section>
 
-    <section class="trust" aria-label="At a glance">
-      <ul class="wrap" role="list">
-        <li><strong><span class="stars" aria-hidden="true">★</span> 4.7 / 5</strong><span>Chrome Web Store rating</span></li>
-        <li><strong>0</strong><span>Servers your data touches</span></li>
-        <li><strong>MIT</strong><span>Open source</span></li>
-      </ul>
+    <!-- One real recording, played by scrolling. Screenshots come from scripts/capture-site-screens.js. -->
+    <section class="story" id="story" aria-labelledby="story-title">
+      <h2 class="visually-hidden" id="story-title">How it works</h2>
+      <div class="story-pin">
+        <div class="captions">
+          <article class="cap is-on" data-ch="0">
+            <span class="cap-n" aria-hidden="true">1</span>
+            <h2>Press Start. Test the way you already do.</h2>
+            <p>A small toolbar sits on the page with the timer, pause, screenshot and stop. Everything else stays out of your way.</p>
+          </article>
+          <article class="cap" data-ch="1">
+            <span class="cap-n" aria-hidden="true">2</span>
+            <h2>Every action becomes a step anyone can follow.</h2>
+            <p>Fields are named from their labels, not CSS selectors. Clicks, typing, selects, submits and page changes, in every frame.</p>
+          </article>
+          <article class="cap" data-ch="2">
+            <span class="cap-n" aria-hidden="true">3</span>
+            <h2>Secrets are masked before they're saved.</h2>
+            <p>Passwords, card numbers, one-time codes and tokens never reach storage or an export, and are blacked out in screenshots.</p>
+          </article>
+          <article class="cap" data-ch="3">
+            <span class="cap-n" aria-hidden="true">4</span>
+            <h2>The evidence comes with it.</h2>
+            <p>Page changes are logged, and each screenshot lands under the step it proves. Take one any time with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>.</p>
+          </article>
+          <article class="cap" data-ch="4">
+            <span class="cap-n" aria-hidden="true">5</span>
+            <h2>Mark Pass or Fail. Export the test case.</h2>
+            <p>Add the test case details, then hand over Word or PDF, or take CSV, JSON and Markdown to your tools.</p>
+          </article>
+        </div>
+
+        <div class="stage" id="stage" aria-hidden="true">
+          <div class="glow"></div>
+          <div class="floor"></div>
+
+          <div class="browser" id="browser">
+            <div class="browser-bar"><span class="dots"><i></i><i></i><i></i></span><span class="url" id="url">https://staging.example.com/sign-in</span></div>
+            <div class="shot">
+              <img id="shot" src="img/walk-02-page.png" alt="" width="1200" height="750">
+              <svg class="cursor" id="cursor" viewBox="0 0 24 24" style="left:50%;top:80%;opacity:0"><path d="M5 3l14 7.5-6.2 1.6L10 18z" fill="currentColor" stroke="#fff" stroke-width="1.5"/></svg>
+              <div class="flash" id="flash"></div>
+            </div>
+          </div>
+
+          <div class="doc" id="doc">
+            <div class="doc-head"><div>
+              <strong>Sign-in smoke test</strong>
+              <div class="doc-meta"><span class="passed">6 passed</span><span>QA-2281</span><span>Staging</span><span>QA team</span></div>
+            </div></div>
+            <div class="doc-title"><span>Steps</span><span class="live"><i></i>Recording</span></div>
+            <ol class="steps" role="list" id="steps">
+              <li class="step"><span class="n">1</span><span class="t">Navigate to /sign-in</span><span class="r"><span class="tag tag-nav">Navigate</span><span class="pass"><svg class="icon"><use href="#i-check"/></svg>Pass</span></span><span class="m"><code>staging.example.com</code></span></li>
+              <li class="step"><span class="n">2</span><span class="t">Type "<span id="typed"></span>" in Username</span><span class="r"><span class="tag tag-type">Type</span><span class="pass"><svg class="icon"><use href="#i-check"/></svg>Pass</span></span><span class="m"><span>Username</span> <code>/sign-in</code></span></li>
+              <li class="step"><span class="n">3</span><span class="t">Type "<span id="dots"></span>" in Password</span><span class="r"><span class="tag tag-type">Type</span><span class="pass"><svg class="icon"><use href="#i-check"/></svg>Pass</span></span><span class="m"><span>Password</span> <code>/sign-in</code> <span class="tag tag-mask" id="redacted" style="visibility:hidden"><svg class="icon" style="width:.65rem;height:.65rem"><use href="#i-lock"/></svg>Redacted</span></span></li>
+              <li class="step"><span class="n">4</span><span class="t">Click "Sign in"</span><span class="r"><span class="tag tag-click">Click</span><span class="pass"><svg class="icon"><use href="#i-check"/></svg>Pass</span></span><span class="m"><span>Sign in</span> <code>/sign-in</code></span></li>
+              <li class="step"><span class="n">5</span><span class="t">Navigate to /dashboard</span><span class="r"><span class="tag tag-nav">Navigate</span><span class="pass"><svg class="icon"><use href="#i-check"/></svg>Pass</span></span><span class="m"><code>staging.example.com</code></span></li>
+              <li class="step"><span class="n">6</span><span class="t">Manual screenshot</span><span class="r"><img class="thumb" src="img/walk-05-dashboard.png" alt="" width="1200" height="750"></span><span class="m"><span class="tag tag-shot">Screenshot</span><span class="pass"><svg class="icon"><use href="#i-check"/></svg>Pass</span></span></li>
+            </ol>
+            <p class="waiting">Steps appear here as you test</p>
+            <div class="formats-row">
+              <span class="fmt"><svg class="icon"><use href="#i-doc"/></svg>Word</span>
+              <span class="fmt"><svg class="icon"><use href="#i-pdf"/></svg>PDF</span>
+              <span class="fmt"><svg class="icon"><use href="#i-table"/></svg>CSV</span>
+              <span class="fmt"><svg class="icon"><use href="#i-braces"/></svg>JSON</span>
+              <span class="fmt"><svg class="icon"><use href="#i-markdown"/></svg>Markdown</span>
+            </div>
+          </div>
+        </div>
+
+        <nav class="rail" id="rail" aria-label="Story chapters">
+          <button type="button" data-go="0"><span class="bar"><i></i></span>Record</button>
+          <button type="button" data-go="1"><span class="bar"><i></i></span>Steps</button>
+          <button type="button" data-go="2"><span class="bar"><i></i></span>Masking</button>
+          <button type="button" data-go="3"><span class="bar"><i></i></span>Evidence</button>
+          <button type="button" data-go="4"><span class="bar"><i></i></span>Export</button>
+        </nav>
+      </div>
     </section>
 
-    <section class="privacy-band" id="privacy" aria-labelledby="privacy-title">
+    <section class="section privacy" id="privacy" aria-labelledby="privacy-title">
       <div class="wrap">
         <div>
-          <span class="badge" aria-hidden="true"><svg class="icon"><use href="#i-shield"/></svg></span>
-          <h2 id="privacy-title">Your recordings stay on your machine</h2>
-          <p class="lead">Test environments are full of real accounts and real data. None of it leaves your browser. <a href="https://github.com/Nataraaj-Shanmugam/TestSnapper/blob/master/PRIVACY_POLICY.md">Privacy policy</a></p>
+          <h2 id="privacy-title">Your recordings never leave your machine.</h2>
+          <p class="lead">Test environments are full of real accounts and real data. TestSnapper has no servers and no analytics. <a href="https://github.com/Nataraaj-Shanmugam/TestSnapper/blob/master/PRIVACY_POLICY.md">Read the privacy policy</a></p>
+          <dl class="masking" aria-label="What is stored when you type">
+            <dt>Password</dt><dd><s>correct-horse</s>••••••••</dd>
+            <dt>Card number</dt><dd><s>4242 4242 4242 4242</s>**** **** **** ****</dd>
+            <dt>Page address</dt><dd><s>?token=9f3a…</s>?token removed</dd>
+          </dl>
         </div>
-        <ul class="privacy-points" role="list">
-          <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><div><strong>Stored locally</strong><span>Sessions and screenshots live in Chrome on your computer. Nothing is uploaded, no analytics.</span></div></li>
+        <ul class="points" role="list">
+          <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><div><strong>Stored in your browser</strong><span>Sessions and screenshots live in Chrome on your computer, or a folder you choose.</span></div></li>
           <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><div><strong>Masked as you record</strong><span>Passwords, card numbers, CVCs, one-time codes, IBANs and tokens are hidden before they're saved, and stripped from page addresses.</span></div></li>
-          <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><div><strong>Audited</strong><span>Every session has a privacy audit listing what was masked.</span></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><div><strong>Audited</strong><span>Every session has a privacy audit listing what was masked, for reviewers.</span></div></li>
           <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><div><strong>No remote code</strong><span>The Word and PDF libraries ship inside the extension, and its pages can't load anything from the web.</span></div></li>
         </ul>
-      </div>
-    </section>
-
-    <section class="section" id="features" aria-labelledby="features-title">
-      <div class="wrap">
-        <div class="section-head">
-          <h2 id="features-title">Steps someone else can follow</h2>
-          <p>Manual test cases and bug reports take longer to write than to run. TestSnapper writes them while you run them.</p>
-        </div>
-        <ul class="tiles" role="list">
-          <li class="tile wide">
-            <div>
-              <h3>Records every interaction</h3>
-              <p>Clicks, typing, dropdowns, checkboxes, form submits, key presses and page loads, in every frame. Pause and resume whenever you like.</p>
-            </div>
-            <div class="tile-visual" aria-hidden="true">
-              <div class="v-step"><span class="v-n">1</span><span>Type "qa_lead" in Username</span><span class="pill pill-type">TYPE</span></div>
-              <div class="v-step"><span class="v-n">2</span><span>Type "••••••••" in Password</span><span class="pill pill-mask">REDACTED</span></div>
-              <div class="v-step"><span class="v-n">3</span><span>Click "Sign in"</span><span class="pill pill-click">CLICK</span></div>
-            </div>
-          </li>
-          <li class="tile">
-            <div>
-              <h3>Names fields the way people do</h3>
-              <p>From labels, ARIA, placeholders and nearby text. If none is found, you're asked.</p>
-            </div>
-            <div class="tile-visual v-compare" aria-hidden="true">
-              <code>input#f-29a</code><span>→</span><strong>Email</strong>
-            </div>
-          </li>
-          <li class="tile">
-            <div>
-              <h3>Screenshots as evidence</h3>
-              <p>On demand with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>, on every page change, or on a timer.</p>
-            </div>
-            <div class="tile-visual v-shot" aria-hidden="true">
-              <img src="img/walk-02-page.png" alt="" loading="lazy" width="1200" height="750">
-              <img src="img/walk-04-password.png" alt="" loading="lazy" width="1200" height="750">
-              <img src="img/walk-05-dashboard.png" alt="" loading="lazy" width="1200" height="750">
-            </div>
-          </li>
-          <li class="tile wide">
-            <div>
-              <h3>Sensitive values never get stored</h3>
-              <p>Passwords, PINs, card numbers, CVCs, SSNs, dates of birth and tokens are masked the moment they're recorded. Sensitive fields are blacked out in screenshots, and <em>Hide an area</em> covers anything else.</p>
-            </div>
-            <div class="tile-visual v-redact" aria-hidden="true">
-              <span class="h">Field</span><span class="h">You typed</span><span class="h">TestSnapper stores</span>
-              <span class="f">Password</span><code><s>correct-horse</s></code><code>••••••••</code>
-              <span class="f">Card number</span><code><s>4242 4242 4242 4242</s></code><code>**** **** **** ****</code>
-              <span class="f">Email field</span><code><s>qa@example.com</s></code><code>***@***.com</code>
-            </div>
-          </li>
-          <li class="tile">
-            <div>
-              <h3>Pass, fail, share</h3>
-              <p>Mark each step Pass or Fail, add the test case ID, build, environment and ticket, and tidy steps with undo. <em>Copy steps</em> pastes a numbered list into a ticket.</p>
-            </div>
-            <div class="tile-visual" aria-hidden="true">
-              <div class="v-step"><span class="v-n">4</span><span>Check: welcome banner shows</span><span class="pill pill-type">MANUAL</span></div>
-            </div>
-          </li>
-          <li class="tile">
-            <div>
-              <h3>Optional API call log</h3>
-              <p>Record the XHR and fetch calls a page makes, or only failures. Never bodies.</p>
-            </div>
-            <div class="tile-visual v-log" aria-hidden="true">
-              <span><b>POST</b> /api/session 200</span>
-              <span><b>GET</b> /api/profile 200</span>
-              <span class="bad"><b>GET</b> /api/alerts 503</span>
-            </div>
-          </li>
-          <li class="tile">
-            <div>
-              <h3>Keyboard first</h3>
-              <p>Use <kbd>⌘</kbd> instead of <kbd>Ctrl</kbd> on a Mac.</p>
-            </div>
-            <div class="tile-visual v-keys">
-              <div><span>Screenshot</span><span><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></span></div>
-              <div><span>Pause or resume</span><span><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd></span></div>
-              <div><span>Stop</span><span><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd></span></div>
-            </div>
-          </li>
-        </ul>
-      </div>
-    </section>
-
-    <section class="section" id="how-it-works" aria-labelledby="how-title">
-      <div class="wrap">
-        <div class="section-head">
-          <h2 id="how-title">How it works</h2>
-        </div>
-        <ol class="steps" role="list">
-          <li><h3>Start recording</h3><p>Open the page you're testing, click the TestSnapper icon and press Start.</p></li>
-          <li><h3>Run your test</h3><p>Use the site as normal. A small toolbar on the page shows the timer, pause, screenshot and stop.</p></li>
-          <li><h3>Review the steps</h3><p>Stop opens the review page. Mark each step Pass or Fail, add the test case details, check the privacy audit.</p></li>
-          <li><h3>Export</h3><p>Pick a format and screenshot size. The file is named after the session.</p></li>
-        </ol>
       </div>
     </section>
 
     <section class="section" id="output" aria-labelledby="output-title">
       <div class="wrap">
         <div class="section-head">
-          <h2 id="output-title">What you get</h2>
-          <p>These are the real files from the walkthrough's recording. Pick who it's for, or open any format.</p>
+          <h2 id="output-title">Open the files from that test.</h2>
+          <p>These are the real exports of the recording above. Nothing has been edited.</p>
         </div>
-
-        <div class="audience" role="tablist" aria-label="Who is it for">
-          <button type="button" role="tab" aria-selected="true" data-audience="qa">QA teams</button>
-          <button type="button" role="tab" aria-selected="false" data-audience="dev">Developers</button>
-          <button type="button" role="tab" aria-selected="false" data-audience="compliance">Compliance</button>
-        </div>
-
         <div class="output">
-          <div class="output-copy" id="audience-copy" aria-live="polite"></div>
+          <div class="files">
+            <a href="samples/sign-in-smoke-test.docx" download><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg><span><b>Word</b><br><small>Test case details and steps with screenshots</small></span><em>.docx</em></a>
+            <a href="samples/sign-in-smoke-test.pdf"><svg class="icon" aria-hidden="true"><use href="#i-pdf"/></svg><span><b>PDF</b><br><small>The same layout on A4, for sign-off</small></span><em>.pdf</em></a>
+            <a href="samples/sign-in-smoke-test.csv"><svg class="icon" aria-hidden="true"><use href="#i-table"/></svg><span><b>CSV</b><br><small>One row per step, for spreadsheets</small></span><em>.csv</em></a>
+            <a href="samples/sign-in-smoke-test.json"><svg class="icon" aria-hidden="true"><use href="#i-braces"/></svg><span><b>JSON</b><br><small>The full session, for scripts and imports</small></span><em>.json</em></a>
+            <a href="samples/sign-in-smoke-test.md"><svg class="icon" aria-hidden="true"><use href="#i-markdown"/></svg><span><b>Markdown</b><br><small>A step list for tickets and wikis</small></span><em>.md</em></a>
+          </div>
           <div class="viewer">
             <div class="viewer-tabs" role="tablist" aria-label="Sample export">
               <button type="button" role="tab" aria-selected="true" aria-controls="viewer-body" data-sample="preview">Word / PDF</button>
@@ -673,50 +557,22 @@
               <button type="button" role="tab" aria-selected="false" aria-controls="viewer-body" data-sample="audit">Privacy audit</button>
             </div>
             <div class="viewer-body" id="viewer-body" role="tabpanel" tabindex="0">
-              <img src="img/walk-10-preview.png" alt="Export preview of the five recorded steps" width="1200" height="750" loading="lazy">
+              <img src="img/walk-10-preview.png" alt="Export preview of the recorded steps" width="1200" height="750" loading="lazy">
             </div>
           </div>
         </div>
-
-        <dl class="formats" id="export">
-          <div class="format">
-            <span class="format-icon"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg></span>
-            <dt>Word <small>.docx</small></dt>
-            <dd>Test case details, Pass/Fail totals and numbered steps with screenshots. <a href="samples/sign-in-smoke-test.docx" download>Sample file</a></dd>
-          </div>
-          <div class="format">
-            <span class="format-icon"><svg class="icon" aria-hidden="true"><use href="#i-pdf"/></svg></span>
-            <dt>PDF <small>.pdf</small></dt>
-            <dd>The same layout on A4, for sign-off. <a href="samples/sign-in-smoke-test.pdf">Sample file</a></dd>
-          </div>
-          <div class="format">
-            <span class="format-icon"><svg class="icon" aria-hidden="true"><use href="#i-table"/></svg></span>
-            <dt>CSV <small>.csv</small></dt>
-            <dd>Test case details, then step, action, field name, value, URL and result. <a href="samples/sign-in-smoke-test.csv">Sample file</a></dd>
-          </div>
-          <div class="format">
-            <span class="format-icon"><svg class="icon" aria-hidden="true"><use href="#i-braces"/></svg></span>
-            <dt>JSON <small>.json</small></dt>
-            <dd>The full session and every step as structured data, for scripts and test-management imports. <a href="samples/sign-in-smoke-test.json">Sample file</a></dd>
-          </div>
-          <div class="format">
-            <span class="format-icon"><svg class="icon" aria-hidden="true"><use href="#i-markdown"/></svg></span>
-            <dt>Markdown <small>.md</small></dt>
-            <dd>A plain step list for tickets, pull requests and wikis. <a href="samples/sign-in-smoke-test.md">Sample file</a></dd>
-          </div>
-        </dl>
       </div>
     </section>
 
     <section class="section" id="install" aria-labelledby="install-title">
       <div class="wrap">
         <div class="section-head">
-          <h2 id="install-title">Install</h2>
+          <h2 id="install-title">Install in a minute.</h2>
         </div>
         <div class="install">
           <div class="install-path">
             <h3>From the Chrome Web Store</h3>
-            <p>The quickest way. Updates install automatically. Works in Edge and other Chromium browsers too.</p>
+            <p>Updates install automatically. Works in Edge, Brave and other Chromium browsers too.</p>
             <ol>
               <li>Open TestSnapper in the Chrome Web Store.</li>
               <li>Click <strong>Add to Chrome</strong>, then <strong>Add extension</strong>.</li>
@@ -744,7 +600,7 @@ npm run build</code></pre>
     </section>
 
     <section class="section" id="faq" aria-labelledby="faq-title">
-      <div class="wrap">
+      <div class="wrap faq-grid">
         <div class="section-head">
           <h2 id="faq-title">Questions</h2>
         </div>
@@ -766,8 +622,8 @@ npm run build</code></pre>
             <div><p>Yes. It records in every frame of the page, and picks up in-app navigation as well as full page loads. For <code>file://</code> pages, open the extension's details in <code>chrome://extensions</code> and turn on <strong>Allow access to file URLs</strong>.</p></div>
           </details>
           <details>
-            <summary>Does it work in Edge or Brave?</summary>
-            <div><p>Yes. Install it from the Chrome Web Store in any Chromium browser that supports Chrome extensions. Firefox and Safari aren't supported.</p></div>
+            <summary>What are the keyboard shortcuts?</summary>
+            <div><p>Screenshot <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>, pause or resume <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd>, stop <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>. Use <kbd>⌘</kbd> instead of <kbd>Ctrl</kbd> on a Mac.</p></div>
           </details>
           <details>
             <summary>Is it free?</summary>
@@ -777,28 +633,16 @@ npm run build</code></pre>
       </div>
     </section>
 
-    <section class="section maker" id="about" aria-labelledby="about-title">
+    <section class="closing" aria-labelledby="closing-title">
       <div class="wrap">
-        <div class="maker-card">
-          <span class="maker-photo maker-initials" aria-hidden="true">NS</span>
-          <div>
-            <p class="maker-kicker">Meet the developer</p>
-            <h2 id="about-title">Nataraaj Shanmugam</h2>
-            <p class="maker-role">SDET, building tools for QA teams</p>
-            <p class="maker-text">I build QA tooling. TestSnapper started as a way to stop retyping test steps after exploratory sessions. Bug reports, ideas and pull requests are welcome.</p>
-            <div class="maker-links">
-              <a class="btn btn-primary" href="https://www.linkedin.com/in/nataraajshanmugam-sdet">
-                <!-- The LinkedIn mark as a white tile, so it stands out on the blue button -->
-                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="4.5" fill="#fff"/><use href="#i-linkedin" x="4.5" y="4.5" width="15" height="15" style="color:#0A66C2"/></svg>
-                Connect on LinkedIn
-              </a>
-              <a class="btn btn-quiet" href="https://github.com/Nataraaj-Shanmugam">
-                <svg class="icon" aria-hidden="true"><use href="#i-github"/></svg>
-                Follow on GitHub
-              </a>
-              <a class="btn btn-quiet" href="https://github.com/Nataraaj-Shanmugam/TestSnapper/issues">Report an issue</a>
-            </div>
-          </div>
+        <h2 id="closing-title">Your next test case writes itself.</h2>
+        <a class="btn btn-primary btn-lg" href="https://chromewebstore.google.com/detail/testsnapper/bmfadpkojaocmadfomifleaghfnipala">
+          <svg class="icon" aria-hidden="true"><use href="#i-chrome"/></svg>
+          Add to Chrome, it's free
+        </a>
+        <div class="maker" id="about">
+          <span class="initials" aria-hidden="true">NS</span>
+          <p>Built by <strong>Nataraaj Shanmugam</strong>, SDET Architect, to stop retyping test steps after exploratory sessions. <a href="https://www.linkedin.com/in/nataraajshanmugam-sdet">Connect on LinkedIn</a> or <a href="https://github.com/Nataraaj-Shanmugam/TestSnapper/issues">report an issue</a>.</p>
         </div>
       </div>
     </section>
@@ -810,7 +654,7 @@ npm run build</code></pre>
       <ul role="list" aria-label="Footer">
         <li><a href="https://github.com/Nataraaj-Shanmugam/TestSnapper#readme">README</a></li>
         <li><a href="https://github.com/Nataraaj-Shanmugam/TestSnapper/blob/master/QUICK_START.md">Quick start</a></li>
-        <li><a href="https://github.com/Nataraaj-Shanmugam/TestSnapper/blob/master/DEVELOPER_GUIDE.md">Developer guide</a></li>
+        <li><a href="https://github.com/Nataraaj-Shanmugam/TestSnapper/blob/master/CHANGELOG.md">Changelog</a></li>
         <li><a href="https://github.com/Nataraaj-Shanmugam/TestSnapper/blob/master/PRIVACY_POLICY.md">Privacy policy</a></li>
         <li><a href="https://github.com/Nataraaj-Shanmugam/TestSnapper/blob/master/LICENSE">License</a></li>
       </ul>
@@ -864,239 +708,182 @@ npm run build</code></pre>
       render();
     })();
 
-    // Walkthrough: plays the real screenshots listed in site-data.js, which
-    // scripts/capture-site-screens.js regenerates from the built extension.
+    // The story: scroll position is the timeline of one real recording.
+    // Five chapters; within each, t runs 0 -> 1. Scrolling back plays it backwards.
     (function () {
-      var stage = document.getElementById('walk-stage');
-      var urlEl = document.getElementById('walk-url');
-      var chaptersEl = document.getElementById('walk-chapters');
-      var toggle = document.getElementById('walk-toggle');
-      var FRAME_MS = 2600, QUICK_MS = 180, MOVE_AT = 300, CLICK_AT = 1300;
-      // Quick frames are single keystrokes; flipping through them shows typing.
-      function dur(f) { return f.quick ? QUICK_MS : FRAME_MS; }
+      var story = document.getElementById('story');
+      var browser = document.getElementById('browser');
+      var doc = document.getElementById('doc');
+      var shot = document.getElementById('shot');
+      var urlEl = document.getElementById('url');
+      var cursor = document.getElementById('cursor');
+      var flash = document.getElementById('flash');
+      var typed = document.getElementById('typed');
+      var dots = document.getElementById('dots');
+      var redacted = document.getElementById('redacted');
+      var caps = document.querySelectorAll('.cap');
+      var steps = document.querySelectorAll('.step');
+      var railBtns = document.querySelectorAll('#rail button');
+      var railBars = document.querySelectorAll('#rail .bar i');
+      var CH = 5;
 
-      // Without site-data.js the static review screenshot stays in place.
-      if (window.SITE_DATA) start(window.SITE_DATA.walkthrough);
+      var TYPING = ['img/walk-02-page.png', 'img/walk-02-type-01.png', 'img/walk-02-type-02.png', 'img/walk-02-type-03.png', 'img/walk-02-type-04.png', 'img/walk-02-type-05.png', 'img/walk-02-type-06.png', 'img/walk-03-typed.png'];
+      var MASKING = ['img/walk-03-typed.png', 'img/walk-03-type-02.png', 'img/walk-03-type-04.png', 'img/walk-03-type-06.png', 'img/walk-03-type-08.png', 'img/walk-03-type-10.png', 'img/walk-03-type-12.png', 'img/walk-04-password.png'];
+      TYPING.concat(MASKING, ['img/walk-05-dashboard.png', 'img/walk-05b-screenshot.png']).forEach(function (src) { var i = new Image(); i.src = src; });
 
-      function start(data) {
-        var frames = data.frames;
-        var lastPage = frames.filter(function (f) { return f.width > 600; })[0];
-        frames.forEach(function (f) {
-          if (f.width > 600) lastPage = f;
-          f.backdrop = lastPage;
-        });
-        frames.forEach(function (f) { var i = new Image(); i.src = f.img; });
-
-        data.chapters.forEach(function (title, i) {
-          var li = document.createElement('li');
-          li.innerHTML = '<button type="button" class="walk-chapter"><span class="bar"><i></i></span>' + (i + 1) + '. ' + esc(title) + '</button>';
-          li.firstChild.addEventListener('click', function () {
-            for (var k = 0; k < frames.length; k++) if (frames[k].chapter === i) { show(k); return; }
-          });
-          chaptersEl.appendChild(li);
-        });
-        var chapterBtns = chaptersEl.querySelectorAll('.walk-chapter');
-        var bars = chaptersEl.querySelectorAll('.bar i');
-        var chapterFrames = data.chapters.map(function (_, i) {
-          return frames.filter(function (f) { return f.chapter === i; });
-        });
-
-        stage.innerHTML = '';
-        stage.setAttribute('aria-live', 'polite');
-        var cursor = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        cursor.setAttribute('class', 'walk-cursor is-hidden');
-        cursor.setAttribute('viewBox', '0 0 24 24');
-        cursor.setAttribute('aria-hidden', 'true');
-        cursor.innerHTML = '<path d="M5 3l14 7.5-6.2 1.6L10 18z" fill="currentColor" stroke="#fff" stroke-width="1.5"/>';
-        var caption = document.createElement('p');
-        caption.className = 'walk-caption';
-        stage.appendChild(cursor);
-        stage.appendChild(caption);
-
-        var index = 0, t = 0, last = 0, layer = null, paused = reducedMotion, visible = true, clicked = false, moved = false;
-
-        function show(i) {
-          index = i; t = 0; clicked = false; moved = false;
-          var f = frames[i];
-          var next = document.createElement('div');
-          var isPopup = f.width <= 600;
-          next.className = 'walk-layer' + (isPopup ? ' has-popup' : '') + (f.quick ? ' is-instant' : '');
-          next.innerHTML = isPopup
-            ? '<img class="page" src="' + f.backdrop.img + '" alt=""><img class="popup" src="' + f.img + '" alt="' + esc(f.caption) + '">'
-            : '<img class="page" src="' + f.img + '" alt="' + esc(f.caption) + '">';
-          stage.insertBefore(next, cursor);
-          var prev = layer;
-          layer = next;
-          if (f.quick) next.classList.add('is-on');
-          else requestAnimationFrame(function () { next.classList.add('is-on'); });
-          if (prev) setTimeout(function () { prev.remove(); }, f.quick ? 60 : 500);
-          urlEl.textContent = f.url || '';
-          caption.textContent = f.caption;
-          cursor.classList.toggle('is-hidden', !f.click || paused);
-          chapterBtns.forEach(function (b, j) {
-            if (j === f.chapter) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
-          });
-          paint();
-        }
-
-        function placeCursor(f) {
-          // Layout offsets, not screen rects: the stage is tilted in 3D, and
-          // projected rects would put the cursor in the wrong place.
-          var img = layer.querySelector(f.width <= 600 ? 'img.popup' : 'img.page');
-          cursor.style.left = (img.offsetLeft + img.offsetWidth * f.click.x / 100) + 'px';
-          cursor.style.top = (img.offsetTop + img.offsetHeight * f.click.y / 100) + 'px';
-        }
-
-        function paint() {
-          var f = frames[index];
-          bars.forEach(function (bar, j) {
-            var w = j < f.chapter ? 1 : 0;
-            if (j === f.chapter) {
-              // By time, so a burst of quick typing frames doesn't make the bar jump
-              var list = chapterFrames[j], done = 0, total = 0;
-              list.forEach(function (g, k) { total += dur(g); if (k < list.indexOf(f)) done += dur(g); });
-              w = (done + Math.min(t, dur(f))) / total;
-            }
-            bar.style.width = (w * 100) + '%';
-          });
-        }
-
-        function frame(now) {
-          var dt = last ? now - last : 0;
-          last = now;
-          if (!paused && visible) {
-            t += dt;
-            var f = frames[index];
-            if (f.click && !moved && t >= MOVE_AT) { moved = true; placeCursor(f); }
-            if (f.click && !clicked && t >= CLICK_AT) {
-              clicked = true;
-              cursor.classList.remove('is-click'); void cursor.getBBox(); cursor.classList.add('is-click');
-            }
-            if (t >= dur(f)) show((index + 1) % frames.length);
-            paint();
-          }
-          requestAnimationFrame(frame);
-        }
-
-        function setPaused(p) {
-          paused = p;
-          toggle.setAttribute('aria-label', p ? 'Play walkthrough' : 'Pause walkthrough');
-          toggle.querySelector('use').setAttribute('href', p ? '#i-play' : '#i-pause');
-          cursor.classList.toggle('is-hidden', p || !frames[index].click);
-        }
-        toggle.hidden = false;
-        toggle.addEventListener('click', function () { setPaused(!paused); });
-        if ('IntersectionObserver' in window) {
-          new IntersectionObserver(function (e) { visible = e[0].isIntersecting; }).observe(document.getElementById('walk'));
-        }
-        setPaused(paused);
-        show(0);
-        requestAnimationFrame(frame);
+      // Poses: x/y in % of the element, z in px, rotations in deg, s scale, o opacity.
+      // Flat mode (narrow screens, reduced motion) drops the depth and rotation.
+      var flat = false;
+      function poses() {
+        return flat ? {
+          bIn: { x: 0, y: 0, z: 0, rx: 0, ry: 0, s: 1, o: 1 },
+          bRest: { x: 0, y: 0, z: 0, rx: 0, ry: 0, s: 1, o: 1 },
+          bAway: { x: 0, y: -4, z: 0, rx: 0, ry: 0, s: .94, o: .12 },
+          dRest: { x: 0, y: 0, z: 0, rx: 0, ry: 0, s: 1, o: 1 },
+          dFront: { x: -5.5, y: 0, z: 0, rx: 0, ry: 0, s: .97, o: 1 }
+        } : {
+          bIn: { x: 0, y: 10, z: -140, rx: 24, ry: 6, s: .92, o: 1 },
+          bRest: { x: 0, y: 0, z: 0, rx: 5, ry: 16, s: 1, o: 1 },
+          bAway: { x: -14, y: 2, z: -520, rx: 6, ry: 30, s: 1, o: .16 },
+          dRest: { x: 0, y: 0, z: 90, rx: 4, ry: -12, s: 1, o: 1 },
+          dFront: { x: -62, y: -1, z: 40, rx: 0, ry: 0, s: 1.14, o: 1 }
+        };
       }
+      function mix(a, b, t) {
+        var o = {}; for (var k in a) o[k] = a[k] + (b[k] - a[k]) * t; return o;
+      }
+      function apply(el, p) {
+        el.style.transform = 'translate3d(' + p.x.toFixed(2) + '%,' + p.y.toFixed(2) + '%,' + p.z.toFixed(1) + 'px) rotateX(' + p.rx.toFixed(2) + 'deg) rotateY(' + p.ry.toFixed(2) + 'deg) scale(' + p.s.toFixed(3) + ')';
+        el.style.opacity = p.o.toFixed(3);
+      }
+      function ease(t) { return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+      function clamp(v) { return Math.max(0, Math.min(1, v)); }
+      function span(t, a, b) { return clamp((t - a) / (b - a)); }
+
+      var lastSrc = '', lastCh = -1, clickKey = '';
+      function setShot(src, url) {
+        if (src !== lastSrc) { shot.src = src; lastSrc = src; }
+        if (urlEl.textContent !== url) urlEl.textContent = url;
+      }
+      function setCursor(x, y, show, clickId, doClick) {
+        cursor.style.left = x + '%'; cursor.style.top = y + '%';
+        cursor.style.opacity = show ? '1' : '0';
+        if (doClick && clickKey !== clickId) {
+          clickKey = clickId;
+          cursor.classList.remove('is-click'); void cursor.getBBox(); cursor.classList.add('is-click');
+        }
+        if (!doClick && clickKey === clickId) clickKey = '';
+      }
+      function on(i, v) { steps[i].classList.toggle('is-on', v); }
+
+      function render() {
+        var r = story.getBoundingClientRect();
+        var total = story.offsetHeight - window.innerHeight;
+        var p = clamp(-r.top / total) * CH;
+        var ch = Math.min(CH - 1, Math.floor(p));
+        var t = p - ch;
+        var P = poses();
+
+        // Captions and rail
+        if (ch !== lastCh) {
+          caps.forEach(function (c, i) { c.classList.toggle('is-on', i === ch); });
+          railBtns.forEach(function (b, i) { if (i === ch) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
+          lastCh = ch;
+        }
+        railBars.forEach(function (b, i) { b.style.width = (i < ch ? 100 : i === ch ? t * 100 : 0) + '%'; });
+
+        // Planes
+        var bPose = ch === 0 ? mix(P.bIn, P.bRest, ease(span(t, 0, .6)))
+          : ch < 4 ? P.bRest
+          : mix(P.bRest, P.bAway, ease(span(t, 0, .45)));
+        var dPose = ch < 4 ? P.dRest : mix(P.dRest, P.dFront, ease(span(t, 0, .45)));
+        apply(browser, bPose);
+        apply(doc, dPose);
+
+        // The recording
+        var n = 0;
+        on(0, ch > 0 || t > .45);
+        if (ch === 0) {
+          setShot('img/walk-02-page.png', 'https://staging.example.com/sign-in');
+          setCursor(50, 80, false, 'c0', false);
+        } else if (ch === 1) {
+          n = Math.min(TYPING.length - 1, Math.floor(span(t, .1, .8) * TYPING.length));
+          setShot(TYPING[n], 'https://staging.example.com/sign-in');
+          setCursor(50, 32.67, t > .02, 'c1', t > .06);
+        } else if (ch === 2) {
+          n = Math.min(MASKING.length - 1, Math.floor(span(t, .1, .75) * MASKING.length));
+          setShot(MASKING[n], 'https://staging.example.com/sign-in');
+          setCursor(50, 43, t > .02, 'c2', t > .06);
+        } else if (ch === 3) {
+          var dash = t > .4;
+          setShot(t > .75 ? 'img/walk-05b-screenshot.png' : dash ? 'img/walk-05-dashboard.png' : 'img/walk-04-password.png',
+            dash ? 'https://staging.example.com/dashboard' : 'https://staging.example.com/sign-in');
+          if (dash) setCursor(52.75, 4.67, t > .62, 'c3b', t > .72);
+          else setCursor(50, 50.87, true, 'c3', t > .18);
+        } else {
+          setShot('img/walk-05b-screenshot.png', 'https://staging.example.com/dashboard');
+          setCursor(52.75, 4.67, false, 'c4', false);
+        }
+        flash.style.opacity = ch === 3 ? (1 - Math.abs(span(t, .7, .86) * 2 - 1)) * .85 * (t > .7 && t < .86 ? 1 : 0) : 0;
+
+        // Step 2 writes itself as the username is typed
+        var u = ch > 1 ? 7 : ch === 1 ? Math.round(span(t, .1, .8) * 7) : 0;
+        on(1, ch > 1 || (ch === 1 && t > .08));
+        typed.innerHTML = esc('qa_lead'.slice(0, u)) + (ch === 1 && u < 7 ? '<span class="caret"></span>' : '');
+
+        // Step 3: only dots, then the Redacted tag
+        var d = ch > 2 ? 8 : ch === 2 ? Math.round(span(t, .1, .75) * 8) : 0;
+        on(2, ch > 2 || (ch === 2 && t > .08));
+        dots.innerHTML = '•'.repeat(d) + (ch === 2 && d < 8 ? '<span class="caret"></span>' : '');
+        redacted.style.visibility = ch > 2 || (ch === 2 && t > .78) ? 'visible' : 'hidden';
+
+        on(3, ch > 3 || (ch === 3 && t > .2));
+        on(4, ch > 3 || (ch === 3 && t > .42));
+        on(5, ch > 3 || (ch === 3 && t > .8));
+
+        // Export: Pass on every step, then the list becomes the document
+        steps.forEach(function (s, i) { s.classList.toggle('is-passed', ch === 4 && t > .4 + i * .05); });
+        doc.classList.toggle('is-doc', ch === 4 && t > .72);
+        doc.classList.toggle('is-export', ch === 4 && t > .8);
+      }
+
+      var queued = false;
+      function schedule() { if (!queued) { queued = true; requestAnimationFrame(function () { queued = false; render(); }); } }
+      function setFlat() { flat = reducedMotion || window.innerWidth <= 860; schedule(); }
+      window.addEventListener('scroll', schedule, { passive: true });
+      window.addEventListener('resize', setFlat);
+      setFlat();
+
+      // Rail: jump to the middle of a chapter
+      railBtns.forEach(function (b) {
+        b.addEventListener('click', function () {
+          var total = story.offsetHeight - window.innerHeight;
+          var top = story.getBoundingClientRect().top + window.scrollY;
+          window.scrollTo({ top: top + total * (+b.dataset.go + .55) / CH, behavior: reducedMotion ? 'auto' : 'smooth' });
+        });
+      });
     })();
 
-    // 3D scene: one entrance (the bench tilts into place, the steps float off it),
-    // then a gentle tilt that follows the pointer. Static under reduced motion.
+    // Sample viewer
     (function () {
-      var scene = document.getElementById('scene');
-      var rig = document.getElementById('rig');
-      var timeEl = document.getElementById('rec-time');
-      if (!scene) return;
-      if (reducedMotion) { scene.classList.add('is-in'); return; }
-
-      scene.classList.add('is-settling');
-      requestAnimationFrame(function () { requestAnimationFrame(function () { scene.classList.add('is-in'); }); });
-      var settled = false;
-      setTimeout(function () { scene.classList.remove('is-settling'); settled = true; }, 1400);
-
-      var BASE_X = 7, BASE_Y = -15, RANGE = 5;
-      var tx = 0, ty = 0, cx = 0, cy = 0, running = false;
-      var fine = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-      function loop() {
-        cx += (tx - cx) * .08; cy += (ty - cy) * .08;
-        rig.style.setProperty('--rx', (BASE_X - cy * RANGE).toFixed(2) + 'deg');
-        rig.style.setProperty('--ry', (BASE_Y + cx * RANGE * 1.4).toFixed(2) + 'deg');
-        if (Math.abs(tx - cx) + Math.abs(ty - cy) > .001) requestAnimationFrame(loop); else running = false;
-      }
-      if (fine) {
-        document.querySelector('.hero').addEventListener('pointermove', function (e) {
-          if (!settled) return;
-          tx = e.clientX / window.innerWidth * 2 - 1;
-          ty = e.clientY / window.innerHeight * 2 - 1;
-          if (!running) { running = true; requestAnimationFrame(loop); }
-        });
-        document.querySelector('.hero').addEventListener('pointerleave', function () {
-          tx = 0; ty = 0;
-          if (!running) { running = true; requestAnimationFrame(loop); }
-        });
-      }
-
-      // The chip's timer runs like the real recording toolbar.
-      var secs = 42;
-      setInterval(function () {
-        secs = (secs + 1) % 3600;
-        timeEl.textContent = String(Math.floor(secs / 60)).padStart(2, '0') + ':' + String(secs % 60).padStart(2, '0');
-      }, 1000);
-    })();
-
-    // What you get: audience switch + real sample viewer
-    (function () {
-      var AUDIENCES = {
-        qa: {
-          title: 'Test cases and bug reports, written for you',
-          text: 'Hand a Word or PDF document to a developer, a reviewer or a client. Every step is numbered, named in plain language and backed by a screenshot.',
-          points: ['Numbered steps with field names and Pass/Fail', 'Screenshots per step, in three sizes', 'Test case ID, build, environment and ticket on the cover'],
-          sample: 'preview'
-        },
-        dev: {
-          title: 'Structured data you can script against',
-          text: 'Export the same session as JSON or CSV and feed it into your own tooling or a test-management import.',
-          points: ['Every step with action, field, value and URL', 'Session metadata: browser, viewport, timings', 'Optional log of the API calls the page made'],
-          sample: 'preview'
-        },
-        compliance: {
-          title: 'Evidence without the leaks',
-          text: 'Recordings are masked at capture time and never leave the machine. The privacy audit shows reviewers exactly what was hidden.',
-          points: ['Passwords, card numbers, SSNs and tokens masked', 'Sensitive fields blacked out in screenshots', 'Stored locally, no servers, no analytics'],
-          sample: 'audit'
-        }
-      };
       var SAMPLES = {
-        preview: { img: 'img/walk-10-preview.png', alt: 'Export preview of the five recorded steps' },
+        preview: { img: 'img/walk-10-preview.png', alt: 'Export preview of the recorded steps' },
         audit: { img: 'img/walk-08-privacy.png', alt: 'Privacy audit listing the masked password' },
         csv: { file: 'samples/sign-in-smoke-test.csv' },
         json: { file: 'samples/sign-in-smoke-test.json' },
         md: { file: 'samples/sign-in-smoke-test.md' }
       };
-      var copy = document.getElementById('audience-copy');
       var body = document.getElementById('viewer-body');
-      var audienceBtns = document.querySelectorAll('[data-audience]');
-      var sampleBtns = document.querySelectorAll('[data-sample]');
-
-      function selectSample(key) {
-        sampleBtns.forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.sample === key)); });
+      var btns = document.querySelectorAll('[data-sample]');
+      function select(key) {
+        btns.forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.sample === key)); });
         var s = SAMPLES[key];
-        if (s.img) {
-          body.innerHTML = '<img src="' + s.img + '" alt="' + esc(s.alt) + '" width="1200" height="750">';
-          return;
-        }
+        if (s.img) { body.innerHTML = '<img src="' + s.img + '" alt="' + esc(s.alt) + '" width="1200" height="750">'; return; }
         var text = window.SITE_DATA && window.SITE_DATA.samples[key];
-        body.innerHTML = text
-          ? '<pre><code>' + esc(text) + '</code></pre>'
-          : '<pre>Open <a href="' + s.file + '">' + s.file + '</a> to see this sample.</pre>';
+        body.innerHTML = text ? '<pre><code>' + esc(text) + '</code></pre>' : '<pre>Open <a href="' + s.file + '">' + s.file + '</a> to see this sample.</pre>';
         body.scrollTop = 0;
       }
-      function selectAudience(key) {
-        audienceBtns.forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.audience === key)); });
-        var a = AUDIENCES[key];
-        copy.innerHTML = '<h3>' + esc(a.title) + '</h3><p>' + esc(a.text) + '</p><ul>' +
-          a.points.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>' +
-          '<a class="btn btn-primary" href="https://chromewebstore.google.com/detail/testsnapper/bmfadpkojaocmadfomifleaghfnipala">Add to Chrome</a>';
-        selectSample(a.sample);
-      }
-      audienceBtns.forEach(function (b) { b.addEventListener('click', function () { selectAudience(b.dataset.audience); }); });
-      sampleBtns.forEach(function (b) { b.addEventListener('click', function () { selectSample(b.dataset.sample); }); });
-      selectAudience('qa');
+      btns.forEach(function (b) { b.addEventListener('click', function () { select(b.dataset.sample); }); });
     })();
   </script>
 </body>
