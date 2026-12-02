@@ -17,6 +17,10 @@
 - **Restore from backup** said it had restored the sessions, but none of them appeared in the popup
   or on the review page (T-72). The restore wiped the list those pages find saved sessions by; it
   now rebuilds it.
+- A backup made with a save folder set had no screenshots, though the popup said it did, so a
+  restore brought back steps only (T-73). Backups now carry every screenshot, and restoring an older
+  one over a session still in the folder keeps that session's screenshots. A backup that would pass
+  50MB stops and suggests copying the folder instead.
 
 **Changed**
 - New look for the popup and the review page (T-70), in the icon's blue, light and dark. The popup

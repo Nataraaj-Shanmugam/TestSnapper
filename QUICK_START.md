@@ -75,8 +75,9 @@ them and apply to the next recording you start; an imported settings file waits 
 | Keep recordings after stopping | Off: each recording is discarded when you press Stop |
 | Delete oldest recordings beyond | Keep 10, 25, 50 or 100 sessions |
 
-**Backup all data** saves every session to one file. **Pick folder** also saves recordings to a
-folder on your computer.
+**Backup all data** saves every session and its screenshots to one file, up to 50MB. **Pick
+folder** also saves recordings to a folder on your computer; copy that folder to keep a copy of any
+size.
 
 ## If something goes wrong
 

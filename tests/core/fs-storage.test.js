@@ -559,6 +559,68 @@ describe('FSStorageManager._extractAssets', () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Backup and restore with a save folder (T-73)
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('FSStorageManager — backup and restore with a save folder (T-73)', () => {
+  const onDisk = {
+    version: 2,
+    session: { sessionId: 'session-1', sessionName: 'Checkout', createdAt: '2026-12-01T10:00:00.000Z' },
+    steps: [
+      { id: 'step-001', action: 'click', fieldName: 'Place order', screenshotFile: 'screenshots/step-001.png' },
+      { id: 'step-002', action: 'navigate', value: 'https://shop.example/confirmation' },
+    ],
+  };
+  const asset = { id: 'asset_step-001', sessionId: 'session-1', stepId: 'step-001', type: 'screenshot', dataUrl: tinyPngDataURL };
+  const backupOf = (steps, assets) => ({ meta: { version: 2, sessionCount: 1 }, sessions: [{ ...onDisk.session, steps, assets }] });
+
+  it('a backup includes every screenshot in the folder', async () => {
+    const fs = makeWindowStorage();
+    mockFileSync.readAllSessionsFull.mockResolvedValue([onDisk]);
+    mockFileSync.readAssets.mockResolvedValue([asset]);
+
+    const backup = await fs.exportAllData();
+
+    expect(mockFileSync.readAssets).toHaveBeenCalledWith('session-1');
+    expect(backup.meta).toEqual({ version: 2, sessionCount: 1 });
+    expect(backup.sessions[0].assets).toEqual([asset]);
+    // The on-disk file path is not part of a backup
+    expect(backup.sessions[0].steps.some((s) => 'screenshotFile' in s)).toBe(false);
+  });
+
+  it('a backup too big to build stops with a message instead of leaving the screenshots out', async () => {
+    const fs = makeWindowStorage();
+    mockFileSync.readAllSessionsFull.mockResolvedValue([onDisk]);
+    mockFileSync.readAssets.mockResolvedValue([{ ...asset, dataUrl: 'data:image/png;base64,' + 'A'.repeat(51 * 1024 * 1024) }]);
+
+    await expect(fs.exportAllData()).rejects.toThrow(/copy that folder/);
+  });
+
+  it('a restore writes the screenshots from the backup into the folder', async () => {
+    const fs = makeWindowStorage();
+    mockFileSync.readSteps.mockResolvedValue([]);
+
+    await fs.importData(backupOf([{ id: 'step-001', action: 'click' }], [asset]));
+
+    const [meta, steps, assets] = mockFileSync.writeSession.mock.calls[0];
+    expect(meta.sessionId).toBe('session-1');
+    expect(steps).toEqual([{ id: 'step-001', action: 'click' }]);
+    expect(assets).toEqual([asset]);
+  });
+
+  it('restoring a backup without screenshots keeps the ones already in the folder', async () => {
+    const fs = makeWindowStorage();
+    mockFileSync.readSteps.mockResolvedValue(onDisk.steps);
+    // A backup made before T-73 was fixed: no assets, and no file paths on the steps
+    await fs.importData(backupOf([{ id: 'step-001', action: 'click' }, { id: 'step-002', action: 'navigate' }], []));
+
+    const [, steps] = mockFileSync.writeSession.mock.calls[0];
+    expect(steps[0].screenshotFile).toBe('screenshots/step-001.png');
+    expect(steps[1].screenshotFile).toBeUndefined();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
 // No-op methods
 // ─────────────────────────────────────────────────────────────────────────────
 

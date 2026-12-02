@@ -24,10 +24,6 @@ _Nothing open._ T-49 to T-56 were fixed and re-tested on 2026-10-03.
 - **T-59 Popup export of a never-renamed session is titled "Untitled Session"** `[S12, S13]` — the
   popup and review page show "Session <date>" without storing it. Crashed sessions are reached this
   way.
-- **T-73 A backup made with a save folder set has no screenshots** `[S17]` — with a folder,
-  `FSStorageManager.exportAllData` writes `assets: []` and drops each step's screenshot, yet the
-  popup says the backup "includes every screenshot". Restoring it brings back steps only. Check
-  too whether restoring over a session already in the folder removes its screenshots.
 
 ---
 

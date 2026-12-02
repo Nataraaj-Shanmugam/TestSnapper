@@ -17,8 +17,8 @@
  * instead of scanning all session files.
  *
  * exportAllData() no longer routes through the runtime message bus.
- * In filesystem mode it reads directly from FileSync. In chrome.storage mode it
- * aborts with a user-friendly error if the payload would exceed ~50MB.
+ * In filesystem mode it reads directly from FileSync, screenshots included (T-73).
+ * In either mode it aborts with a user-friendly error if the payload would exceed ~50MB.
  */
 
 import { FileSync } from './file-sync.js';
@@ -942,19 +942,36 @@ export class FSStorageManager {
 
     const fsReady = await this.isFilesystemReady();
     if (fsReady) {
-      // Read directly via FileSync — no message bus
+      // Read directly via FileSync — no message bus.
+      // T-73: this wrote `assets: []`, so a backup made with a save folder had no
+      // screenshots though the popup says it includes every one, and restoring it
+      // brought back steps only. Each session's screenshot files now come back as
+      // assets, in the shape the chrome.storage path writes ({ stepId, dataUrl, … }).
       const allData = await this._fileSync.readAllSessionsFull();
-      return {
-        meta: { version: 2, sessionCount: allData.length },
-        sessions: allData.map(data => ({
+      const sessionPayloads = [];
+      let estimatedSize = 0;
+      for (const data of allData) {
+        const payload = {
           ...sanitizeSessionEnv(data.session), // T-02
           steps: (data.steps || []).map(s => {
-            // Strip on-disk-only fields from exported data
+            // Strip on-disk-only fields; the screenshots travel as assets
             const { screenshotFile, screenshot, ...stepData } = s;
             return sanitizeStepUrlsForExport(stepData); // SEC-1
           }),
-          assets: [] // Screenshots are stored as binary files; not included in JSON export
-        }))
+          assets: await this._fileSync.readAssets(data.session.sessionId)
+        };
+        estimatedSize += JSON.stringify(payload).length;
+        if (estimatedSize > EXPORT_SIZE_LIMIT_BYTES) {
+          throw new Error(
+            `The backup would be larger than ${Math.round(EXPORT_SIZE_LIMIT_BYTES / 1024 / 1024)}MB. ` +
+            'Your recordings and screenshots are already saved as files in your save folder; copy that folder to keep a full copy.'
+          );
+        }
+        sessionPayloads.push(payload);
+      }
+      return {
+        meta: { version: 2, sessionCount: sessionPayloads.length },
+        sessions: sessionPayloads
       };
     }
 
@@ -973,7 +990,7 @@ export class FSStorageManager {
       if (estimatedSize > EXPORT_SIZE_LIMIT_BYTES) {
         throw new Error(
           `Export aborted: payload would exceed ${Math.round(EXPORT_SIZE_LIMIT_BYTES / 1024 / 1024)}MB safe limit. ` +
-          'Configure a storage folder (File System mode) to export large datasets without size restrictions.'
+          'Choose a save folder under Settings → File sync: recordings are then saved as files you can copy.'
         );
       }
       sessionPayloads.push(payload);
@@ -1001,7 +1018,17 @@ export class FSStorageManager {
     if (fsReady && !this._isServiceWorker) {
       for (const session of data.sessions) {
         const { steps, assets, ...meta } = session;
-        await this._fileSync.writeSession(meta, steps || [], assets || []);
+        // T-73: a backup made with a save folder before the fix has no screenshots,
+        // and writing its steps over the same session in the folder dropped the
+        // screenshots already there. Keep a step's file unless the backup brings one.
+        const fromBackup = new Set((assets || []).map(a => a && a.stepId).filter(Boolean));
+        const inFolder = new Map((await this._fileSync.readSteps(meta.sessionId))
+          .filter(s => s && s.id && s.screenshotFile)
+          .map(s => [s.id, s.screenshotFile]));
+        const merged = (steps || []).map(s => (s && !s.screenshotFile && !fromBackup.has(s.id) && inFolder.has(s.id))
+          ? { ...s, screenshotFile: inFolder.get(s.id) }
+          : s);
+        await this._fileSync.writeSession(meta, merged, assets || []);
       }
       return true;
     }

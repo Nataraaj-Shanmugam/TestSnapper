@@ -757,6 +757,124 @@ test('T-69: a popup opened mid-recording shows Live Steps, newest step in view, 
   expect(panel.scrollable && panel.atNewest, `the newest step is in view: ${JSON.stringify({ ...panel, text: undefined })}`).toBe(true);
 });
 
+// T-73 helpers. A save folder without the folder picker: FileSync keeps the folder's handle in
+// IndexedDB, and an origin-private (OPFS) folder reports "granted" like a picked one, so the real
+// FileSync code reads and writes it.
+const FOLDER_DB = { name: 'testsnapper_filesync', store: 'handles' };
+async function setSaveFolder(page) {
+  await page.evaluate(async ({ name, store }) => {
+    const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('.TestSnapper', { create: true });
+    const db = await new Promise((resolve, reject) => {
+      const req = indexedDB.open(name, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore(store);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(store, 'readwrite');
+      tx.objectStore(store).put(folder, 'directoryHandle');
+      tx.objectStore(store).put({ migrated: true, migratedAt: Date.now() }, 'migrationComplete');
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }, FOLDER_DB);
+}
+async function clearSaveFolder(page) {
+  await page.evaluate(async ({ name, store }) => {
+    const db = await new Promise((resolve, reject) => {
+      const req = indexedDB.open(name, 1);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise((resolve) => {
+      const tx = db.transaction(store, 'readwrite');
+      tx.objectStore(store).delete('directoryHandle');
+      tx.oncomplete = resolve;
+      tx.onerror = resolve;
+    });
+    db.close();
+    await (await navigator.storage.getDirectory()).removeEntry('.TestSnapper', { recursive: true }).catch(() => {});
+  }, FOLDER_DB);
+}
+/** A session's files in the save folder: its steps and the names in screenshots/, or null. `remove` deletes it. */
+async function folderSession(page, sessionId, { remove = false } = {}) {
+  return page.evaluate(async ({ id, remove }) => {
+    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('.TestSnapper');
+    for await (const [name, dir] of root.entries()) {
+      if (dir.kind !== 'directory') continue;
+      const file = await dir.getFileHandle('session.json').catch(() => null);
+      const data = file && JSON.parse(await (await file.getFile()).text());
+      if (data?.session?.sessionId !== id) continue;
+      if (remove) { await root.removeEntry(name, { recursive: true }); return null; }
+      const screenshots = [];
+      const shotsDir = await dir.getDirectoryHandle('screenshots').catch(() => null);
+      if (shotsDir) for await (const [shotName] of shotsDir.entries()) screenshots.push(shotName);
+      return { steps: data.steps, screenshots };
+    }
+    return null;
+  }, { id: sessionId, remove });
+}
+
+test('T-73: with a save folder, a backup keeps the screenshots and a restore puts them back', async () => {
+  const setup = await extensionPage();
+  await setSaveFolder(setup);
+  await setup.close();
+  try {
+    const steps = await record('/folder-backup', '<p><label for="q">Search</label><input id="q"></p>', async (page) => {
+      await page.locator('#q').click();
+      await page.keyboard.type('folder check', { delay: 20 });
+      await page.waitForTimeout(900);
+      await page.locator('#btn-screenshot').click(); // the floating panel's Screenshot button
+      await page.waitForTimeout(1500);
+    });
+    const shot = steps.find((s) => s.action === 'screenshot');
+    expect(shot, 'a manual screenshot step was recorded').toBeTruthy();
+    const { sessionId } = steps;
+    const shotFile = async (page) => (await folderSession(page, sessionId))?.steps.find((s) => s.id === shot.id)?.screenshotFile;
+    const restore = async (page, file) => {
+      await page.evaluate(() => { document.querySelector('#message').textContent = ''; });
+      await page.setInputFiles('#restoreFileInput', file);
+      await expect(page.locator('#message')).toContainText('Restored');
+    };
+
+    const pop = await extensionPage(); // opening the popup moves the recording into the folder
+    pop.on('dialog', (dialog) => dialog.accept());
+    try {
+      await expect.poll(() => shotFile(pop), { timeout: 10_000 }).toBeTruthy();
+
+      // The backup carries the screenshot itself, not the folder's file name
+      await pop.click('#tab-settings');
+      const [download] = await Promise.all([pop.waitForEvent('download'), pop.click('#backupAllBtn')]);
+      const backupPath = test.info().outputPath('folder-backup.json');
+      await download.saveAs(backupPath);
+      const backup = JSON.parse(fs.readFileSync(backupPath, 'utf8'));
+      const saved = backup.sessions.find((s) => s.sessionId === sessionId);
+      expect(saved.assets.map((a) => a.stepId)).toEqual([shot.id]);
+      expect(saved.assets[0].dataUrl).toMatch(/^data:image\/(png|jpeg);base64,/);
+      expect(saved.steps.some((s) => 'screenshotFile' in s)).toBe(false);
+
+      // Restored into a folder that no longer has the session, the screenshot is written back
+      await folderSession(pop, sessionId, { remove: true });
+      await restore(pop, backupPath);
+      expect(await shotFile(pop)).toBeTruthy();
+      expect((await folderSession(pop, sessionId)).screenshots).toHaveLength(1);
+
+      // A backup made before the fix (no screenshots) restored over the session keeps the one in the folder
+      const oldPath = test.info().outputPath('old-folder-backup.json');
+      fs.writeFileSync(oldPath, JSON.stringify({ ...backup, sessions: backup.sessions.map((s) => ({ ...s, assets: [] })) }));
+      await restore(pop, oldPath);
+      expect(await shotFile(pop)).toBeTruthy();
+    } finally {
+      await pop.close();
+    }
+  } finally {
+    const cleanup = await extensionPage();
+    await clearSaveFolder(cleanup);
+    await cleanup.close();
+  }
+});
+
 // Last in the file: it clears every session before restoring them.
 test('T-72: Restore from backup brings the sessions back to the popup and the review page', async () => {
   const steps = await record('/restore', '<p><label for="q">Search</label><input id="q"></p>', async (page) => {
