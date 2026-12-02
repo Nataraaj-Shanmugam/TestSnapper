@@ -20,6 +20,15 @@
         ],
         "createdAt": "2026-09-25T11:31:02.120Z",
         "reason": "Claude: #screenshotPreview is a JS-populated upload preview, not a placeholder. It ships with the hidden attribute and review-standalone.js only sets hidden=false after FileReader assigns src, so it never renders as a broken box."
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "docs/index.html"
+        ],
+        "createdAt": "2026-11-28T08:33:41.650Z",
+        "reason": "Claude: --shadow is a neutral elevation shadow (y-offset, negative spread, navy/black at low alpha), not a zero-offset coloured glow"
       }
     ]
   }
