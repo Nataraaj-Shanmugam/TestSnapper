@@ -1138,6 +1138,18 @@ function handleInput(event) {
 var ENTER_IGNORED_TYPES = ['checkbox', 'radio', 'button', 'submit', 'reset',
   'file', 'image', 'hidden', 'range', 'color'];
 
+// T-74: Google's and Bing's search boxes are a <textarea> in which Enter runs the search instead of
+// starting a new line, so the query and the Enter went unrecorded. Such a box is marked by the page:
+// a combobox (search with suggestions), type="search", or an Enter-key hint that submits. Any other
+// textarea keeps Enter as a new line.
+var ENTER_SUBMIT_HINTS = ['search', 'go', 'send', 'done'];
+function textareaSubmitsOnEnter(el) {
+  if (!el || el.tagName !== 'TEXTAREA') return false;
+  if ((el.getAttribute('role') || '').toLowerCase() === 'combobox') return true;
+  if ((el.getAttribute('type') || '').toLowerCase() === 'search') return true;
+  return ENTER_SUBMIT_HINTS.indexOf((el.getAttribute('enterkeyhint') || '').toLowerCase()) !== -1;
+}
+
 /**
  * Q-1: Enter was never recorded. Inside a <form> it triggers implicit
  * submission, which handleSubmit already records — but the very common
@@ -1287,8 +1299,12 @@ async function handleKeydown(event) {
       event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
 
   const element = event.target;
-  if (!element || element.tagName !== 'INPUT') return;
-  if (ENTER_IGNORED_TYPES.indexOf((element.type || 'text').toLowerCase()) !== -1) return;
+  if (!element) return;
+  if (element.tagName === 'INPUT') {
+    if (ENTER_IGNORED_TYPES.indexOf((element.type || 'text').toLowerCase()) !== -1) return;
+  } else if (!textareaSubmitsOnEnter(element)) {
+    return; // T-74: a one-line search textarea is handled like an input; others keep Enter as a new line
+  }
 
   try {
     // Commit the text Enter is acting on, so it precedes the Enter step and

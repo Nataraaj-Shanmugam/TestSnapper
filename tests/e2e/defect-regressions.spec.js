@@ -164,6 +164,24 @@ test('T-50: Enter that navigates straight after typing keeps both steps, once ea
   expect(steps.some((s) => s.action === 'keypress' && s.value === 'Enter'), `got ${actions}`).toBe(true);
 });
 
+test('T-74: a <textarea> search box (Google, Bing) keeps the query and the Enter, though the page leaves at once', async () => {
+  await context.route(`${TEST_ORIGIN}/results*`, (route) =>
+    route.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>Results</body></html>' }));
+  const steps = await record(
+    '/textarea-search',
+    // Like Google's: a one-line combobox textarea whose own script runs the search on Enter
+    '<form action="/results"><textarea id="q" name="q" rows="1" role="combobox" aria-label="Search"></textarea></form>' +
+    `<script>q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); location.href = '${TEST_ORIGIN}/results?q=' + q.value; } });</script>`,
+    async (page) => {
+      await page.locator('#q').pressSequentially('blue suede shoes', { delay: 25 });
+      await page.locator('#q').press('Enter'); // at once, before the 800 ms commit
+      await page.waitForTimeout(2_000);
+    }
+  );
+  const seq = steps.filter((s) => s.action !== 'navigate').map((s) => `${s.action}:${s.fieldName}:${s.value}`);
+  expect(seq).toEqual(['type:Search:blue suede shoes', 'keypress:Search:Enter']);
+});
+
 test('F-4: "Name later" on the field-name prompt keeps the step', async () => {
   const steps = await record(
     '/unnamed-field',

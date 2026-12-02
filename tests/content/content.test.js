@@ -210,6 +210,28 @@ describe('content — change, Enter and submit', () => {
     await tick(30);
     expect(sentSteps()).toEqual([expect.objectContaining({ action: 'submit' })]);
   });
+
+  it('T-74: a <textarea> search box (Google, Bing) records the text, then Enter, before the debounce', async () => {
+    document.body.innerHTML = '<form action="/search"><textarea id="q" name="q" rows="1" role="combobox" aria-label="Search">testsnapper</textarea></form>';
+    const el = document.getElementById('q');
+    cs.state.pendingInputs.set(el, setTimeout(() => {}, 10_000));   // Enter comes before the 800 ms commit
+    await cs.handleKeydown(trusted(el, { key: 'Enter' }));
+    await tick(30);
+    expect(sentSteps().map((s) => [s.action, s.fieldName, s.value])).toEqual([['type', 'Search', 'testsnapper'], ['keypress', 'Search', 'Enter']]);
+  });
+
+  it('T-74: Enter in an ordinary multi-line textarea is a new line, not a step', async () => {
+    document.body.innerHTML = '<label for="a">Address</label><textarea id="a">1 High Street</textarea>';
+    const el = document.getElementById('a');
+    const timer = setTimeout(() => {}, 10_000);
+    cs.state.pendingInputs.set(el, timer);
+    await cs.handleKeydown(trusted(el, { key: 'Enter' }));
+    await tick(30);
+    expect(sentSteps()).toEqual([]);
+    expect(cs.state.pendingInputs.get(el)).toBe(timer);   // the text is still committed later, with its new line
+    clearTimeout(timer);
+    cs.state.pendingInputs.delete(el);
+  });
 });
 
 describe('content — 1.1.8 release-test fixes (T-50, T-51, T-52)', () => {

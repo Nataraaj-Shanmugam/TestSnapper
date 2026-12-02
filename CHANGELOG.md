@@ -21,6 +21,9 @@
   restore brought back steps only (T-73). Backups now carry every screenshot, and restoring an older
   one over a session still in the folder keeps that session's screenshots. A backup that would pass
   50MB stops and suggests copying the folder instead.
+- On Google and Bing, Enter in the search box wasn't recorded, and pressing it right after typing
+  lost the query too (T-74). Their search box is a textarea, where the recorder ignored Enter; a
+  textarea the page marks as a search box now records the text, then Enter.
 
 **Changed**
 - New look for the popup and the review page (T-70), in the icon's blue, light and dark. The popup
