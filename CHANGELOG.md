@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.11 — unreleased
+
+_Nothing yet._
+
 ## 1.1.10 — unreleased
 
 **Fixed**
