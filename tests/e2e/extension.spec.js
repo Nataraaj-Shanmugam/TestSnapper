@@ -3,11 +3,8 @@
  *
  * Tests flow:
  *  1. Load extension → open popup → verify UI renders
- *  2. Start recording → navigate to demo page → perform actions → stop recording
- *  3. Verify session appears in popup session list
- *  4. Open review page → verify steps are listed
- *  5. Export session and verify download triggered
- *  6. Delete session and verify it disappears from list
+ *  2. Start recording on a routed http page → perform actions → stop from a fresh popup
+ *  3. Verify the review page that opens lists the recorded steps
  *
  * NOTE: The File System Access API folder picker cannot be automated (requires
  *       real user gesture), so recording tests verify UI state in buffer mode.
@@ -142,10 +139,7 @@ test('popup theme toggle changes body data-theme attribute', async () => {
   await popup.waitForTimeout(300);
 
   const themeBtn = popup.locator('#themeToggle').first();
-  if (!(await themeBtn.isVisible().catch(() => false))) {
-    await popup.close();
-    return;
-  }
+  await expect(themeBtn).toBeVisible(); // T-71: a missing toggle used to return early and pass
 
   // Theme is tracked via data-theme attribute per CLAUDE.md
   const themeBefore = await popup.evaluate(() =>
@@ -239,119 +233,73 @@ test('review page loads without crash for unknown session', async () => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 test('full workflow: record actions, stop, view session in review page', async () => {
-  // 1. Open a simple demo page to record on
-  // Note: Use type="button" to prevent form submission (which navigates away and closes the page)
+  // T-71: a routed http page. This test used a data: URL and clicked Start with the popup tab
+  // in front, so Start refused ("Chrome internal pages"), nothing was recorded, and guards
+  // skipped every assertion. type="button" keeps the click from submitting the form.
+  const origin = 'http://testsnapper-workflow.test';
+  await context.route(`${origin}/**`, (route) => route.fulfill({
+    status: 200, contentType: 'text/html',
+    body: '<html><body><form>' +
+      '<label for="email">Email</label><input id="email" type="email">' +
+      '<label for="pass">Password</label><input id="pass" type="password">' +
+      '<button type="button" id="login">Login</button>' +
+      '</form></body></html>',
+  }));
   const targetPage = await context.newPage();
-  await targetPage.goto(
-    'data:text/html,' +
-    '<html><body><form>' +
-    '<input id="email" type="email" placeholder="Email" />' +
-    '<input id="pass" type="password" placeholder="Password" />' +
-    '<button type="button" id="login">Login</button>' +
-    '</form></body></html>'
-  );
+  await targetPage.goto(`${origin}/login`);
   await targetPage.waitForLoadState();
 
-  // 2. Open popup and check recording availability
+  // Start records the active tab, and here the popup is a tab of its own: put the target in front.
   const popup = await openPopup(context, extensionId);
   await popup.waitForTimeout(500);
-
-  const startBtn = popup.locator('#startBtn, #startRecordingBtn').first();
-  if (!(await startBtn.isVisible().catch(() => false))) {
-    await popup.close();
-    await targetPage.close();
-    // Storage folder not configured — skip gracefully
-    return;
-  }
-
-  // 3. Click start recording
-  await startBtn.click();
-  await popup.waitForTimeout(500);
-
-  // Handle session name modal
-  const sessionInput = popup.locator('input[id*="sessionName"], input[placeholder*="session" i]').first();
-  if (await sessionInput.isVisible().catch(() => false)) {
-    await sessionInput.fill('E2E Recorded Session');
-    const confirmBtn = popup.locator('button:has-text("Start"), button:has-text("Create"), button:has-text("OK")').first();
-    if (await confirmBtn.isVisible().catch(() => false)) {
-      await confirmBtn.click();
-      await popup.waitForTimeout(500);
-    }
-  }
-
-  // 4. Interact with the target page (content script records these)
+  await expect(popup.locator('#startBtn')).toBeVisible();
   await targetPage.bringToFront();
-  await targetPage.waitForTimeout(300);
-  await targetPage.locator('#email').click();
-  await targetPage.locator('#email').fill('user@example.com');
-  await targetPage.waitForTimeout(300);
-  await targetPage.locator('#pass').click();
-  await targetPage.locator('#pass').fill('secret');
-  await targetPage.waitForTimeout(300);
-  await targetPage.locator('#login').click();
-  await targetPage.waitForTimeout(500);
+  const closed = popup.waitForEvent('close', { timeout: 10_000 });
+  await popup.evaluate(() => document.getElementById('startBtn').click());
+  await closed; // the popup closes itself only after the recording has started
 
-  // 5. Stop recording (only if stop button is enabled — means recording is active)
-  await popup.bringToFront();
-  const stopBtn = popup.locator('#stopBtn').first();
-  const stopEnabled = await stopBtn.isEnabled().catch(() => false);
-  if (stopEnabled) {
-    await stopBtn.click();
-    await popup.waitForTimeout(2_000); // Allow flush / state update
-  }
+  let stopped = false;
+  let review = null;
+  try {
+    // The content scripts record these.
+    await targetPage.bringToFront();
+    await targetPage.locator('#email').click();
+    await targetPage.locator('#email').fill('user@example.com');
+    await targetPage.locator('#pass').click();
+    await targetPage.locator('#pass').fill('secret');
+    await targetPage.locator('#login').click();
+    await targetPage.waitForTimeout(1_000); // past the 800ms input debounce
 
-  // 6. A session should now appear in the list
-  const sessionItems = popup.locator('.session-item, [class*="session-card"], [data-session-id]');
-  const sessionCount = await sessionItems.count();
+    // Stop from a fresh popup; the background then opens the review page for the session.
+    const popup2 = await openPopup(context, extensionId);
+    await expect(popup2.locator('#stateText')).toHaveText('Recording');
+    const reviewOpened = context.waitForEvent('page', { timeout: 10_000 });
+    await popup2.locator('#stopBtn').click();
+    review = await reviewOpened;
+    stopped = true;
+    await popup2.close().catch(() => {});
 
-  if (sessionCount > 0) {
-    // 7. Open review page for the first session
-    const firstItem = sessionItems.first();
-    const sessionId = await firstItem.getAttribute('data-session-id').catch(() => null);
+    await review.waitForLoadState('domcontentloaded');
+    expect(review.url()).toMatch(/review-standalone\.html\?sessionId=/);
+    const errors = [];
+    review.on('pageerror', (e) => errors.push(e.message));
 
-    if (sessionId) {
-      const review = await openReviewPage(context, extensionId, sessionId);
-      await review.waitForTimeout(1_500);
-
-      // Review page should not crash
-      const reviewErrors = [];
-      review.on('pageerror', e => reviewErrors.push(e.message));
-
-      // Steps should be present (or empty state shown)
-      const stepItems = review.locator('.step-item, [class*="step-row"], [class*="step-card"]');
-      const stepsCount = await stepItems.count();
-
-      // Either steps exist or empty state shown
-      const emptyState = review.locator('.empty-state, [class*="empty"], [id*="empty"]').first();
-      const emptyVisible = await emptyState.isVisible().catch(() => false);
-
-      expect(stepsCount > 0 || emptyVisible).toBe(true);
-      expect(reviewErrors).toHaveLength(0);
-
-      await review.close();
+    // The review page lists the recorded steps: Email and Password typed, Login clicked.
+    const steps = review.locator('#stepsContainer .step-card');
+    await expect.poll(() => steps.count(), { timeout: 10_000 }).toBeGreaterThanOrEqual(3);
+    await expect(review.locator('#stepsContainer')).toContainText('Email');
+    await expect(review.locator('#stepsContainer')).toContainText('Login');
+    expect(errors).toHaveLength(0);
+  } finally {
+    if (!stopped) {
+      // Don't leave a recording running into the tests that follow.
+      const ctl = await openPopup(context, extensionId);
+      await ctl.evaluate(() => new Promise((r) => chrome.runtime.sendMessage({ action: 'stopRecording' }, r))).catch(() => {});
+      await ctl.close().catch(() => {});
     }
-
-    // 8. Delete the session and verify it's gone
-    const deleteBtn = firstItem.locator('button[title*="Delete"], button[id*="delete"], .delete-btn').first();
-    if (await deleteBtn.isVisible().catch(() => false)) {
-      await deleteBtn.click();
-      await popup.waitForTimeout(500);
-
-      // Confirm dialog if present
-      const confirmDelete = popup.locator('button:has-text("Delete"), button:has-text("Confirm")').first();
-      if (await confirmDelete.isVisible().catch(() => false)) {
-        await confirmDelete.click();
-        await popup.waitForTimeout(500);
-      }
-
-      // Session should be removed from list
-      const remaining = await popup.locator('.session-item, [data-session-id]').count();
-      expect(remaining).toBeLessThan(sessionCount);
-    }
+    await review?.close().catch(() => {});
+    await targetPage.close().catch(() => {});
   }
-
-  await popup.close();
-  await targetPage.close();
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
