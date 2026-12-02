@@ -18,7 +18,7 @@
   <link rel="icon" type="image/png" href="icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Inter+Tight:wght@700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <script>
     // Apply a saved theme before first paint so there is no flash.
     try {
@@ -47,6 +47,7 @@
       --shadow: 0 1px 2px rgb(20 34 71 / .06), 0 14px 36px -14px rgb(20 34 71 / .22);
 
       --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+      --display: 'Inter Tight', 'Inter', system-ui, sans-serif;
       --mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
       --step-3: clamp(2.1rem, 1.4rem + 2.6vw, 3.4rem);
       --gutter: clamp(1rem, 4vw, 2.5rem);
@@ -80,6 +81,7 @@
       -webkit-font-smoothing: antialiased;
     }
     h1, h2, h3, h4, p, ol, ul, dl, dd, figure { margin: 0; }
+    h1, h2, .brand { font-family: var(--display); }
     ul[role="list"], ol[role="list"] { list-style: none; padding: 0; }
     img, svg { display: block; max-width: 100%; }
     img { height: auto; }
@@ -131,9 +133,54 @@
     .nav .btn { padding: .5rem 1rem; min-height: 2.5rem; color: var(--on-brand); }
 
     /* ---------- Hero ---------- */
-    .hero { padding-block: clamp(2.5rem, 6vw, 5rem) clamp(2.5rem, 5vw, 4rem); }
+    .hero {
+      padding-block: clamp(2.5rem, 6vw, 5rem) clamp(3rem, 7vw, 6rem); overflow: hidden;
+      /* Stage light: one soft pool of brand colour under the 3D scene */
+      background: radial-gradient(48% 62% at 72% 52%, var(--brand-wash), transparent 72%);
+    }
     .hero .wrap { display: grid; grid-template-columns: minmax(0, 4.5fr) minmax(0, 7.5fr); gap: clamp(2rem, 5vw, 4rem); align-items: center; }
-    .hero h1 { font-size: var(--step-3); line-height: 1.06; font-weight: 800; letter-spacing: -.03em; max-width: 13ch; }
+    .hero h1 { font-size: var(--step-3); line-height: 1.04; font-weight: 800; letter-spacing: -.035em; max-width: 13ch; }
+
+    /* ---------- 3D scene: the real walkthrough on a test bench, recorded steps floating off it ---------- */
+    .scene { perspective: 1700px; perspective-origin: 40% 30%; padding: 2.5rem 1rem 3.5rem 2.5rem; }
+    .rig {
+      --rx: 7deg; --ry: -15deg;
+      position: relative; transform-style: preserve-3d;
+      transform: rotateX(var(--rx)) rotateY(var(--ry));
+    }
+    .scene:not(.is-in) .rig { --rx: 24deg; --ry: -3deg; }
+    .scene.is-settling .rig { transition: transform 1.3s cubic-bezier(.2, .75, .15, 1); }
+    .rig > .walk { position: relative; transform: translateZ(0); box-shadow: 0 2px 4px rgb(20 34 71 / .08), 0 40px 80px -30px rgb(20 34 71 / .45); }
+    .floor {
+      position: absolute; left: -18%; right: -18%; top: 100%; height: 60%;
+      transform-origin: top center; transform: rotateX(90deg); pointer-events: none;
+      background:
+        linear-gradient(color-mix(in srgb, var(--brand) 22%, transparent) 1px, transparent 1px) 0 0 / 2.5rem 2.5rem,
+        linear-gradient(90deg, color-mix(in srgb, var(--brand) 22%, transparent) 1px, transparent 1px) 0 0 / 2.5rem 2.5rem;
+      -webkit-mask-image: radial-gradient(60% 75% at 50% 0%, #000 30%, transparent 75%);
+      mask-image: radial-gradient(60% 75% at 50% 0%, #000 30%, transparent 75%);
+    }
+    .float {
+      --z: 80px;
+      position: absolute; z-index: 5; pointer-events: none;
+      display: flex; align-items: center; gap: .6rem;
+      padding: .6rem .8rem; border-radius: 11px; font-size: .82rem; white-space: nowrap;
+      background: var(--surface); color: var(--ink); border: 1px solid var(--rule);
+      box-shadow: 0 1px 2px rgb(20 34 71 / .08), 0 24px 40px -18px rgb(20 34 71 / .5);
+      opacity: 0; transform: translateZ(0);
+    }
+    .scene.is-in .float { opacity: 1; transform: translateZ(var(--z)); transition: opacity .6s ease var(--d, 0s), transform 1.1s cubic-bezier(.2, .75, .15, 1) var(--d, 0s); }
+    .float .v-n { flex: none; }
+    .f-1 { --z: 150px; --d: .35s; top: 16%; left: -13%; }
+    .f-2 { --z: 95px; --d: .5s; top: 33%; left: -7%; }
+    .f-3 { --z: 175px; --d: .65s; bottom: 22%; right: -9%; }
+    .f-rec { --z: 60px; --d: .2s; top: -1.4rem; right: 9%; font-weight: 600; }
+    .f-file { --z: 120px; --d: .8s; bottom: -1.2rem; left: 12%; font-family: var(--mono); font-size: .76rem; }
+    .f-file .icon { color: var(--brand); width: 1.1rem; height: 1.1rem; }
+    /* Green is only for the live Recording indicator */
+    .rec-dot { width: .55rem; height: .55rem; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 55%, transparent); animation: rec 1.8s ease-out infinite; }
+    .rec-time { font-family: var(--mono); font-weight: 500; color: var(--ink-soft); }
+    @keyframes rec { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 55%, transparent); } 100% { box-shadow: 0 0 0 .55rem transparent; } }
     .hero .lede { margin-top: 1.25rem; font-size: 1.2rem; line-height: 1.55; color: var(--ink-soft); max-width: 34ch; }
     .hero .actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 2rem; }
     .hero .fine { margin-top: 1rem; font-size: .875rem; color: var(--ink-soft); }
@@ -344,6 +391,16 @@
       .tile.wide { grid-column: auto; }
       .install, .privacy-band .wrap, .privacy-points { grid-template-columns: minmax(0, 1fr); }
     }
+    @media (max-width: 1000px) {
+      .scene { padding: 2rem 2.5rem 3rem; }
+      .f-1 { left: -6%; } .f-2 { left: -3%; } .f-3 { right: -4%; }
+    }
+    /* Phones: the player lies flat and the floating cards step aside */
+    @media (max-width: 640px) {
+      .scene { perspective: none; padding: 0; }
+      .rig, .scene:not(.is-in) .rig { transform: none; }
+      .floor, .float { display: none; }
+    }
     @media (max-width: 560px) {
       .steps, .formats { grid-template-columns: 1fr; }
       .format:last-child { grid-column: auto; }
@@ -395,7 +452,7 @@
   </svg>
   <a class="skip" href="#main">Skip to content</a>
 
-  <p class="announce">New: mark each step Pass or Fail, put test case details in every export, and copy steps into a ticket. <a href="https://github.com/Nataraaj-Shanmugam/TestSnapper/blob/master/CHANGELOG.md">See what changed</a></p>
+  <p class="announce">New in 1.1.10: a redesigned popup and review page, and more of your data masked before it's saved. <a href="https://github.com/Nataraaj-Shanmugam/TestSnapper/blob/master/CHANGELOG.md">See what changed</a></p>
 
   <header class="site-header">
     <div class="wrap">
@@ -439,6 +496,14 @@
           <p class="fine">Open source under MIT. Runs entirely in your browser. Chrome 105 or later.</p>
         </div>
 
+        <div class="scene" id="scene">
+        <div class="rig" id="rig">
+        <div class="floor" aria-hidden="true"></div>
+        <div class="float f-rec" aria-hidden="true"><span class="rec-dot"></span>Recording <span class="rec-time" id="rec-time">00:42</span></div>
+        <div class="float f-1" aria-hidden="true"><span class="v-n">1</span>Type "qa_lead" in Username<span class="pill pill-type">TYPE</span></div>
+        <div class="float f-2" aria-hidden="true"><span class="v-n">2</span>Type "••••••••" in Password<span class="pill pill-mask">REDACTED</span></div>
+        <div class="float f-3" aria-hidden="true"><span class="v-n">3</span>Click "Sign in"<span class="pill pill-click">CLICK</span></div>
+        <div class="float f-file" aria-hidden="true"><svg class="icon"><use href="#i-doc"/></svg>sign-in-smoke-test.docx</div>
         <figure class="walk" id="walk" aria-label="Walkthrough of the real extension: start a recording, use a site, review the steps, export to Word">
           <div class="walk-bar" aria-hidden="true">
             <span class="walk-dots"><i></i><i></i><i></i></span>
@@ -456,6 +521,8 @@
             </button>
           </div>
         </figure>
+        </div>
+        </div>
       </div>
     </section>
 
@@ -476,9 +543,9 @@
         </div>
         <ul class="privacy-points" role="list">
           <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><div><strong>Stored locally</strong><span>Sessions and screenshots live in Chrome on your computer. Nothing is uploaded, no analytics.</span></div></li>
-          <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><div><strong>Masked as you record</strong><span>Passwords, card numbers, SSNs and tokens are hidden before they're saved.</span></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><div><strong>Masked as you record</strong><span>Passwords, card numbers, CVCs, one-time codes, IBANs and tokens are hidden before they're saved, and stripped from page addresses.</span></div></li>
           <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><div><strong>Audited</strong><span>Every session has a privacy audit listing what was masked.</span></div></li>
-          <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><div><strong>No remote code</strong><span>The Word and PDF libraries ship inside the extension.</span></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><div><strong>No remote code</strong><span>The Word and PDF libraries ship inside the extension, and its pages can't load anything from the web.</span></div></li>
         </ul>
       </div>
     </section>
@@ -873,10 +940,11 @@ npm run build</code></pre>
         }
 
         function placeCursor(f) {
+          // Layout offsets, not screen rects: the stage is tilted in 3D, and
+          // projected rects would put the cursor in the wrong place.
           var img = layer.querySelector(f.width <= 600 ? 'img.popup' : 'img.page');
-          var s = stage.getBoundingClientRect(), r = img.getBoundingClientRect();
-          cursor.style.left = (r.left - s.left + r.width * f.click.x / 100) + 'px';
-          cursor.style.top = (r.top - s.top + r.height * f.click.y / 100) + 'px';
+          cursor.style.left = (img.offsetLeft + img.offsetWidth * f.click.x / 100) + 'px';
+          cursor.style.top = (img.offsetTop + img.offsetHeight * f.click.y / 100) + 'px';
         }
 
         function paint() {
@@ -925,6 +993,50 @@ npm run build</code></pre>
         show(0);
         requestAnimationFrame(frame);
       }
+    })();
+
+    // 3D scene: one entrance (the bench tilts into place, the steps float off it),
+    // then a gentle tilt that follows the pointer. Static under reduced motion.
+    (function () {
+      var scene = document.getElementById('scene');
+      var rig = document.getElementById('rig');
+      var timeEl = document.getElementById('rec-time');
+      if (!scene) return;
+      if (reducedMotion) { scene.classList.add('is-in'); return; }
+
+      scene.classList.add('is-settling');
+      requestAnimationFrame(function () { requestAnimationFrame(function () { scene.classList.add('is-in'); }); });
+      var settled = false;
+      setTimeout(function () { scene.classList.remove('is-settling'); settled = true; }, 1400);
+
+      var BASE_X = 7, BASE_Y = -15, RANGE = 5;
+      var tx = 0, ty = 0, cx = 0, cy = 0, running = false;
+      var fine = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+      function loop() {
+        cx += (tx - cx) * .08; cy += (ty - cy) * .08;
+        rig.style.setProperty('--rx', (BASE_X - cy * RANGE).toFixed(2) + 'deg');
+        rig.style.setProperty('--ry', (BASE_Y + cx * RANGE * 1.4).toFixed(2) + 'deg');
+        if (Math.abs(tx - cx) + Math.abs(ty - cy) > .001) requestAnimationFrame(loop); else running = false;
+      }
+      if (fine) {
+        document.querySelector('.hero').addEventListener('pointermove', function (e) {
+          if (!settled) return;
+          tx = e.clientX / window.innerWidth * 2 - 1;
+          ty = e.clientY / window.innerHeight * 2 - 1;
+          if (!running) { running = true; requestAnimationFrame(loop); }
+        });
+        document.querySelector('.hero').addEventListener('pointerleave', function () {
+          tx = 0; ty = 0;
+          if (!running) { running = true; requestAnimationFrame(loop); }
+        });
+      }
+
+      // The chip's timer runs like the real recording toolbar.
+      var secs = 42;
+      setInterval(function () {
+        secs = (secs + 1) % 3600;
+        timeEl.textContent = String(Math.floor(secs / 60)).padStart(2, '0') + ':' + String(secs % 60).padStart(2, '0');
+      }, 1000);
     })();
 
     // What you get: audience switch + real sample viewer
