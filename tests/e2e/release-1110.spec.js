@@ -495,8 +495,20 @@ async function restore(file) {
   const popup = await extensionPage();
   popup.on('dialog', (d) => d.accept());
   await popup.locator('#tab-settings').click().catch(() => {});
+  // T-86: record every popup message, to check a restore never also saves the Settings form.
+  await popup.evaluate(() => {
+    window.__messages = [];
+    const el = document.getElementById('message');
+    new MutationObserver(() => window.__messages.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true });
+  });
   await popup.locator('#restoreFileInput').setInputFiles(file);
   return popup;
+}
+
+async function expectNoSettingsSave(popup) {
+  await popup.waitForTimeout(2000); // an auto-save would have shown by now
+  const seen = await popup.evaluate(() => window.__messages.join(' | '));
+  expect(seen, 'restoring a backup must not save the Settings form').not.toMatch(/Settings saved/i);
 }
 
 test('T-78: a backup with an unsafe session id is refused and nothing is lost', async () => {
@@ -515,6 +527,7 @@ test('T-78: a backup with an unsafe session id is refused and nothing is lost', 
   });
   const popup = await restore(file);
   await expect(popup.locator('#message')).toContainText(/Error restoring backup/i, { timeout: 10_000 });
+  await expectNoSettingsSave(popup);
   const after = (await send(popup, { action: 'getAllSessions' })).sessions.length;
   expect(after).toBe(before);
   await popup.close();
@@ -536,6 +549,7 @@ test('T-78: a crafted step number restores as a plain number and loads nothing r
   });
   const popup = await restore(file);
   await expect(popup.locator('#message')).toContainText(/Restored 1 session/i, { timeout: 10_000 });
+  await expectNoSettingsSave(popup);
   await popup.close();
 
   const review = await extensionPage(`src/ui/review/review-standalone.html?sessionId=${sessionId}`);

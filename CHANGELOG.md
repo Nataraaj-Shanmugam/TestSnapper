@@ -27,6 +27,8 @@
 - Typing a date recorded one step per segment ("0002-12-03", "0020-12-03", … "2026-12-03"), because
   Chrome reports a change after each one (T-85). Date and time fields now give one step, with the
   final value.
+- Restoring a backup also saved the Settings form, and its "Settings saved." note could hide the
+  restore result (T-86).
 
 **Security and privacy** (from the release security pass)
 - Secrets in URLs are removed under any spelling — `accessToken`, `api-key`, `X-Amz-Signature`,

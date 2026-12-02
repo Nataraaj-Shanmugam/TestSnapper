@@ -561,7 +561,8 @@ function setupV12PopupFeatures() {
   // nothing. (Imports still wait for Save: see handleImportSettings.)
   document.getElementById('settings-tab')?.addEventListener('change', (e) => {
     const id = e.target && e.target.id;
-    if (id === 'settingsProfile' || id === 'importSettingsFile') return;
+    // T-86: the file pickers are in this tab too; picking a backup is not a settings edit.
+    if (id === 'settingsProfile' || id === 'importSettingsFile' || id === 'restoreFileInput') return;
     syncProfileSelect();
     autoSaveSettings();
   });
