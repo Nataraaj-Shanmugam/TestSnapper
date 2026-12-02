@@ -91,13 +91,12 @@ export.
 
 | Permission | Justification |
 |---|---|
-| `tabs` | Identify the tab being recorded and read its URL and title for the session details, and open the review page when recording stops. |
-| `activeTab` | Capture screenshots of the tab the user is recording when they ask for one. |
+| `tabs` | Identify the tab being recorded and read its URL and title for the session details, capture screenshots of it when the user asks, and open the review page when recording stops. |
 | `scripting` | Attach the recorder to the recorded tab's pages only while a recording runs, and check whether a password or payment field is focused before taking a screenshot. |
 | `storage` | Keep recorded sessions, steps and settings on the user's device. |
 | `unlimitedStorage` | Screenshots are stored locally with the session; recordings with many screenshots exceed the default storage quota. |
 | `downloads` | Save the exported Word, PDF, CSV, JSON or Markdown file and backups to the user's computer. |
-| `notifications` | Tell the user when a recording interrupted by a browser or extension restart could not be recovered. |
+| `notifications` | Tell the user when a recording interrupted by a browser or extension restart could not be recovered, or was stopped because the recorded tab was closed. |
 | `webRequest` | Only for the off-by-default "API Call Capture" setting: records the method, URL and status code of XHR/fetch requests made by the recorded tab. Observed only while a recording runs with the setting on, and only for the recorded tab. It is a regular permission because Chrome delivers no request events for an optional grant until the browser restarts. Adds no install warning beyond the host permission. Request and response bodies and headers are never read. |
 | Host permission `<all_urls>` | The user decides which site to test; the recorder must be able to run on that site. It is attached only to pages of a recording in progress. |
 
