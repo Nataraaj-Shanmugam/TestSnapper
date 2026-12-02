@@ -56,6 +56,11 @@ _Nothing open._ T-49 to T-56 were fixed and re-tested on 2026-10-03.
   - On one fixture the first `#a` hash link added no Navigate step; later ones did.
   - The naming prompt can open after a pause in typing and take the Enter meant for the page.
 
+- **T-75** The PDF shows emoji and non-Latin scripts (Arabic) as `?`, with a note saying so `[S15]`;
+  Word, Markdown, CSV and JSON keep them exactly. Accepted for 1.1.10 (release test run,
+  2026-12-02). jsPDF's built-in fonts have no such glyphs; fixing it means embedding a Unicode font
+  in `libs/`.
+
 ---
 
 ## Enhancements
