@@ -8,7 +8,7 @@ module.exports = defineConfig({
   workers: 1,
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }]],
   use: {
-    headless: false,
+    headless: process.env.HEADLESS === '1', // the specs launch their own context; see tests/e2e/launch-options.js
     viewport: { width: 1280, height: 800 },
   },
   projects: [

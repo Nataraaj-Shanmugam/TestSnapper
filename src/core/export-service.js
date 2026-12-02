@@ -217,6 +217,12 @@ export class ExportService {
     notify({ percent: 10, status: 'Session loaded' });
 
     let steps = await this.storage.getSteps(sessionId);
+    // T-78: every format prints `sequence` as the step number (Markdown and the
+    // HTML fallback unescaped); keep it a positive integer or fall back to the position.
+    steps = steps.map((s) => {
+      const n = Number(s && s.sequence);
+      return { ...s, sequence: Number.isInteger(n) && n > 0 ? n : 0 };
+    });
     steps.sort((a, b) => (a.sequence || 0) - (b.sequence || 0));
 
     // PERF-003: resolve per-session so concurrent exports don't share state

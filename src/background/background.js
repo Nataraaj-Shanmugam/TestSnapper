@@ -12,7 +12,7 @@ import { ImageProcessor } from '../core/image-processor.js';
 import { addPendingFlush, removePendingFlush, getPendingFlush } from '../core/flush-utils.js';
 import { Logger } from '../core/logger.js';
 import { _isConsecutiveDuplicate, shouldRecordRequest, validateSettings } from '../core/recorder-utils.js';
-import { sanitizeUrl, maskGenericPII } from '../core/privacy-utils.js';
+import { sanitizeUrl, maskGenericPII, maskUrlPath } from '../core/privacy-utils.js';
 
 /**
  * SEC-1/SEC-2: server-side privacy pass applied to every step before it is
@@ -851,7 +851,8 @@ const ApiCapture = {
     if (!this._shouldRecord(ok)) return;
     try {
       const method = (details.method || 'GET').toUpperCase();
-      const displayUrl = ApiCapture._stripQuery(details.url);
+      // T-81: the path can carry personal data and tokens too (/users/jane@acme.com, /reset/<token>).
+      const displayUrl = maskUrlPath(ApiCapture._stripQuery(details.url));
       const sequence = await stateManager.incrementStepCount();
       const step = {
         id: Utils.generateUUID(),
@@ -860,7 +861,7 @@ const ApiCapture = {
         action: 'apicall',
         fieldName: 'API Call',
         targetLabel: method,
-        url: sanitizeUrl(details.url), // SEC-6: strip tokens from captured request URLs
+        url: maskUrlPath(sanitizeUrl(details.url)), // SEC-6 + T-81: tokens and PII out of request URLs
         value: method,
         apiStatus: ok ? status : (status || 'failed'),
         isSensitive: false,
@@ -1197,6 +1198,27 @@ async function stopRecording(tabId) {
   }
 }
 
+// T-83: closing the recorded tab left the recording running with nowhere to
+// record and nothing on screen to say so. Stop it, which keeps every step and
+// opens the review page, and say why.
+chrome.tabs?.onRemoved?.addListener(async (tabId) => {
+  try {
+    await recoveryReady;
+    if (stateManager.isIdle() || stateManager.session?.tabId !== tabId) return;
+    const result = await stopRecording(tabId);
+    if (result && result.success) {
+      chrome.notifications?.create('recorded-tab-closed', {
+        type: 'basic',
+        iconUrl: 'src/assets/icons/icon128.png',
+        title: 'TestSnapper - Recording stopped',
+        message: 'The recorded tab was closed, so the recording was stopped. Your steps are saved.'
+      })?.catch?.(() => { });
+    }
+  } catch (err) {
+    Logger.warn('Stopping after the recorded tab closed failed:', err);
+  }
+});
+
 // ==================== Step Management ====================
 
 // Track the last step to detect consecutive duplicates at the background level
@@ -1330,12 +1352,35 @@ async function getSenderTabId(sender, message) {
 
 // ==================== Runtime Message Handler ====================
 
+/** T-80: the messages a content script may send. */
+const CONTENT_SCRIPT_ACTIONS = new Set([
+  'addStep', 'getState', 'captureScreenshot', 'pauseRecording', 'resumeRecording',
+  'stopRecording', 'getFrameLabel'
+]);
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
     if (sender.id !== chrome.runtime.id) {
       Logger.warn('Rejected message from unknown sender:', sender.id);
       sendResponse({ success: false, error: 'Unauthorized' });
       return;
+    }
+
+    // T-80: content scripts run inside every page and frame loaded while
+    // recording. They get only the messages recording needs; deleting,
+    // restoring, listing or reading other sessions and changing settings is
+    // for the extension's own pages.
+    const extensionOrigin = chrome.runtime.getURL('');
+    const fromExtensionUI = typeof sender.url === 'string' && sender.url.startsWith(extensionOrigin);
+    if (!fromExtensionUI) {
+      const allowed = CONTENT_SCRIPT_ACTIONS.has(message?.action) ||
+        (message?.action === 'getSession' && !!stateManager.session &&
+          message.sessionId === stateManager.session.sessionId);
+      if (!allowed) {
+        Logger.warn('Rejected message from a content script:', message?.action);
+        sendResponse({ success: false, error: 'Not allowed from a web page' });
+        return;
+      }
     }
 
     try {

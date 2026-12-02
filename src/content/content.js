@@ -846,6 +846,20 @@ var INTERACTIVE_ANCESTOR_SELECTOR =
   '[role="option"], [role="checkbox"], [role="radio"], [role="switch"], ' +
   '[onclick], [tabindex]:not([tabindex="-1"])';
 
+/**
+ * T-77: a document-level listener sees an event from inside an open shadow
+ * root retargeted to the shadow host, a custom element with no value, name
+ * or label. composedPath()[0] is the real input. TestSnapper's own UI hosts
+ * are left as they are, so their events keep being recognised and skipped.
+ */
+function deepTarget(event) {
+  var t = event && event.target;
+  if (!t || !t.shadowRoot || (t.id && t.id.indexOf('testsnapper-') === 0)) return t;
+  if (typeof event.composedPath !== 'function') return t;
+  var p = event.composedPath();
+  return p.length && p[0] && p[0].nodeType === 1 ? p[0] : t;
+}
+
 function resolveInteractiveTarget(node) {
   if (!node || typeof node.closest !== 'function') return node;
   return node.closest(INTERACTIVE_ANCESTOR_SELECTOR) || node;
@@ -872,7 +886,7 @@ async function handleClick(event) {
   // T-25: ignore events a page script dispatched; only real user input is recorded.
   if (!event.isTrusted) return;
   try {
-    const element = resolveInteractiveTarget(event.target);
+    const element = resolveInteractiveTarget(deepTarget(event));
 
     if (element.id?.startsWith('testsnapper-')) return;
     // A click on empty page space is not a step (it was named after the page's text).
@@ -924,7 +938,7 @@ async function handleClick(event) {
 
     // A click on plain content (no interactive ancestor) with nothing to name
     // it by is empty space, not a step, and must not open the naming prompt.
-    if (!stepData.fieldName && !event.target.closest?.(INTERACTIVE_ANCESTOR_SELECTOR)) return;
+    if (!stepData.fieldName && !deepTarget(event).closest?.(INTERACTIVE_ANCESTOR_SELECTOR)) return;
 
     // T-50: this click submits its form; the submit event that follows is
     // part of it, not a separate "Submit the form" step.
@@ -1113,18 +1127,19 @@ function handleInput(event) {
   // T-51: text typed while paused is not recorded, now or later: it becomes
   // the field's baseline, so the change event after Resume doesn't add it.
   if (isPaused && event.isTrusted && event.target && recordedValues) {
-    if (pendingInputs.has(event.target)) {
-      clearTimeout(pendingInputs.get(event.target));
-      pendingInputs.delete(event.target);
+    var pausedTarget = deepTarget(event);
+    if (pendingInputs.has(pausedTarget)) {
+      clearTimeout(pendingInputs.get(pausedTarget));
+      pendingInputs.delete(pausedTarget);
     }
-    recordedValues.set(event.target, event.target.value);
+    recordedValues.set(pausedTarget, pausedTarget.value);
     return;
   }
   if (!isRecording || !selectorEngine || !redactor || isModalOpen) return;
   // T-25: ignore events a page script dispatched; only real user input is recorded.
   if (!event.isTrusted) return;
 
-  const element = event.target;
+  const element = deepTarget(event);
   // Use the element object itself as the Map key to avoid calling
   // generateSelector() synchronously on every keystroke. generateSelector() is
   // deferred to commitInput, where it runs only once per burst.
@@ -1191,7 +1206,7 @@ async function handleContextMenu(event) {
   if (!isRecording || !selectorEngine || !redactor || isModalOpen) return;
   if (!event.isTrusted) return;
   try {
-    var element = resolveInteractiveTarget(event.target);
+    var element = resolveInteractiveTarget(deepTarget(event));
     if (element.id && element.id.indexOf('testsnapper-') === 0) return;
     if (isDuplicateInteraction(element, 'rightclick')) return;
     var stepData = {
@@ -1230,7 +1245,8 @@ function dragName(el) {
 
 function handleDragStart(event) {
   if (!isRecording || !event.isTrusted) return;
-  dragSource = event.target && event.target.nodeType === 1 ? resolveInteractiveTarget(event.target) : null;
+  var dragFrom = deepTarget(event);
+  dragSource = dragFrom && dragFrom.nodeType === 1 ? resolveInteractiveTarget(dragFrom) : null;
 }
 
 function handleDrop(event) {
@@ -1239,7 +1255,7 @@ function handleDrop(event) {
   var source = dragSource;
   dragSource = null;
   try {
-    var target = resolveInteractiveTarget(event.target);
+    var target = resolveInteractiveTarget(deepTarget(event));
     var targetName = dragName(target) || 'drop area';
     var stepData = {
       action: 'drag',
@@ -1264,14 +1280,36 @@ function handleDrop(event) {
  * afterScreenshot handler removes them. Text shown outside form fields is not
  * detected — the Privacy Audit still asks the user to check screenshots.
  */
+/**
+ * T-77: every form field in the document and in open shadow roots.
+ * querySelectorAll does not enter shadow trees, so a password inside a web
+ * component was never covered.
+ */
+function collectFormFields(root, out, depth) {
+  out = out || [];
+  depth = depth || 0;
+  var found = root.querySelectorAll('input, textarea, select');
+  for (var i = 0; i < found.length; i++) out.push(found[i]);
+  if (depth >= 8) return out;
+  var all = root.querySelectorAll('*');
+  for (var j = 0; j < all.length; j++) {
+    var sr = all[j].shadowRoot;
+    if (sr && !(all[j].id && all[j].id.indexOf('testsnapper-') === 0)) collectFormFields(sr, out, depth + 1);
+  }
+  return out;
+}
+
 function coverSensitiveFields() {
   var masks = [];
   if (!redactor) return masks;
-  var fields = document.querySelectorAll('input, textarea, select');
+  var fields = collectFormFields(document);
   for (var i = 0; i < fields.length; i++) {
     var el = fields[i];
     if (el.type === 'hidden' || el.type === 'checkbox' || el.type === 'radio' || !el.value) continue;
-    if (!redactor.shouldIgnoreField(el)) continue;
+    // T-77: also cover a value the step text would mask (a card number typed
+    // into a plainly named field), not only fields named as sensitive.
+    var ignored = redactor.shouldIgnoreField(el);
+    if (!ignored && (el.tagName === 'SELECT' || redactor.maskValue(el.value, el, false) === el.value)) continue;
     var r = el.getBoundingClientRect();
     if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.right < 0 || r.top > window.innerHeight || r.left > window.innerWidth) continue;
     var mask = document.createElement('div');
@@ -1292,13 +1330,13 @@ async function handleKeydown(event) {
   // T-25: ignore events a page script dispatched; only real user input is recorded.
   if (!event.isTrusted) return;
   if (event.key === 'Escape' && !event.isComposing) {
-    recordEscape(event.target);
+    recordEscape(deepTarget(event));
     return;
   }
   if (event.key !== 'Enter' || event.isComposing ||
       event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
 
-  const element = event.target;
+  const element = deepTarget(event);
   if (!element) return;
   if (element.tagName === 'INPUT') {
     if (ENTER_IGNORED_TYPES.indexOf((element.type || 'text').toLowerCase()) !== -1) return;
@@ -1342,13 +1380,24 @@ async function handleKeydown(event) {
   }
 }
 
+var DEBOUNCED_CHANGE_TYPES = ['date', 'time', 'datetime-local', 'month', 'week'];
+
 async function handleChange(event) {
   if (!isRecording || !selectorEngine || !redactor || isModalOpen) return;
   // T-25: ignore events a page script dispatched; only real user input is recorded.
   if (!event.isTrusted) return;
 
   try {
-    const element = event.target;
+    const element = deepTarget(event);
+
+    // T-85: Chrome fires `change` on a date or time field after every segment
+    // typed, so "12/03/2026" became four steps (0002-…, 0020-…, 0202-…,
+    // 2026-12-03). Debounce these like text input: one step once typing stops.
+    if (element && element.tagName === 'INPUT' && DEBOUNCED_CHANGE_TYPES.indexOf(element.type) !== -1) {
+      if (pendingInputs.has(element)) clearTimeout(pendingInputs.get(element));
+      pendingInputs.set(element, setTimeout(() => { commitInput(element); }, 800));
+      return;
+    }
 
     // Use element object as Map key (same as handleInput)
     const elementKey = element;
@@ -1435,6 +1484,14 @@ async function handleChange(event) {
 
 function handleSubmit(event) {
   if (!isRecording || !selectorEngine || isModalOpen) return;
+  // T-80: a page script can submit a form at any time (requestSubmit(),
+  // dispatchEvent) and name the step after anything it likes. Real Enter and
+  // submit-button submissions are trusted; T-50 records those.
+  if (!event.isTrusted) return;
+  // requestSubmit() from page script still fires a *trusted* submit event, so
+  // also require a recent real user gesture (transient user activation).
+  if (typeof navigator !== 'undefined' && navigator.userActivation &&
+      navigator.userActivation.isActive === false) return;
 
   try {
     const form = event.target;

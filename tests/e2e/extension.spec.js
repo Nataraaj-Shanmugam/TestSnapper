@@ -12,6 +12,7 @@
 
 const { test, expect, chromium } = require('@playwright/test');
 const path = require('path');
+const { browserMode } = require('./launch-options');
 
 const EXTENSION_PATH = path.join(__dirname, '../../dist');
 
@@ -21,7 +22,7 @@ const EXTENSION_PATH = path.join(__dirname, '../../dist');
 
 async function launchWithExtension() {
   const context = await chromium.launchPersistentContext('', {
-    headless: false,
+    ...browserMode,
     args: [
       `--disable-extensions-except=${EXTENSION_PATH}`,
       `--load-extension=${EXTENSION_PATH}`,

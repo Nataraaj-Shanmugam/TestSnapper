@@ -24,7 +24,9 @@ class Redactor {
       /secret/i,
       /token/i,
       /api[_-]?key/i,
-      /auth/i,
+      // T-77: was /auth/, which also masked "Author" fields. Auth tokens,
+      // keys and codes are caught here and by the word lists below.
+      /auth[_-]?(?:code|key|token)|authori[sz]ation/i,
       /credit[_-]?card/i,
       // Q-8: /credit[_-]?card/ never matched the names payment forms actually
       // use — cardNumber, cc-number, card_number — so those fields were not
@@ -58,6 +60,28 @@ class Redactor {
       /driver[_-]?license/i,
       /passport/i
     ];
+
+    // T-77: the patterns above run on the raw attribute text, where `\b` and
+    // `[_-]?` miss `pin_code`, `pinCode`, `cardCvc` and every other spelling a
+    // developer may choose. These two lists run on a normalised form of the
+    // field's naming text instead: camelCase split, separators turned into
+    // spaces, lower-cased.
+    // Whole words that mark a secret only on their own ("pass", not "passenger").
+    this._sensitiveWords = new Set([
+      'pin', 'cvc', 'cvv', 'cvv2', 'csc', 'ssn', 'ein', 'otp', 'totp', 'hotp', 'mfa', '2fa',
+      'pass', 'pwd', 'iban', 'dob', 'auth', 'pincode', 'passcode', 'passphrase'
+    ]);
+    // Substrings of the separator-free form ("verificationcode", "accesskey").
+    this._sensitiveCompact = /password|passwd|passcode|passphrase|secret|token|apikey|accesskey|privatekey|secretkey|signingkey|creditcard|cardnumber|ccnumber|ccnum|cccsc|cccvc|ccexp|cardcvc|cardcvv|securitycode|cardverification|socialsecurity|routingnumber|accountnumber|bankaccount|dateofbirth|birthdate|birthday|taxid|driverlicense|driverslicense|passport|verificationcode|onetimecode|onetimepass|authcode|authorization|authkey|mfacode|twofactor|securitypin|pincode/;
+
+    // T-77: a field that was a password once stays sensitive when a
+    // "show password" toggle turns it into type=text.
+    this._wasPassword = typeof WeakSet !== 'undefined' ? new WeakSet() : null;
+
+    // T-84: masking is quadratic in the worst case (the email pattern rescans
+    // from every start position). The worker caps values at 5,000 characters,
+    // so nothing beyond that is ever stored; scanning more only blocks the page.
+    this.MAX_SCAN_LENGTH = 5000;
 
     // PII detection patterns — stored WITHOUT /g to avoid lastIndex state.
     // /g is added inline only where .replace() needs global replacement.
@@ -112,9 +136,13 @@ class Redactor {
   shouldIgnoreField(element) {
     if (!element) return false;
 
-    if (element.type === 'password') return true;
+    if (element.type === 'password') {
+      if (this._wasPassword) this._wasPassword.add(element);
+      return true;
+    }
+    if (this._wasPassword && this._wasPassword.has(element)) return true;
 
-    if (element.dataset.sensitive === 'true' || element.dataset.sensitive === '') return true;
+    if (element.dataset && (element.dataset.sensitive === 'true' || element.dataset.sensitive === '')) return true;
 
     // Q-8: `autocomplete` is the single most reliable sensitivity signal in
     // HTML and was not consulted at all. These tokens are standardised, so an
@@ -129,9 +157,9 @@ class Redactor {
     ]);
     const autocomplete = (element.getAttribute('autocomplete') || '').trim().toLowerCase();
     if (autocomplete) {
-      // The attribute may carry section/billing/shipping prefixes.
-      const token = autocomplete.split(/\s+/).pop();
-      if (AUTOCOMPLETE_SENSITIVE.has(token)) return true;
+      // The attribute may carry section/billing/shipping prefixes and, after
+      // the field name, a `webauthn` token. T-77: check every token, not just the last.
+      if (autocomplete.split(/\s+/).some((t) => AUTOCOMPLETE_SENSITIVE.has(t))) return true;
     }
 
     // Q-8: <input type="date"> reports .value as an ISO string (1985-03-14),
@@ -150,14 +178,75 @@ class Redactor {
 
     // Concatenate labeling attributes only — class names excluded to avoid
     // false positives on utility classes like "auth-button" or "token-input-wrapper"
+    // T-77: read `name` as an attribute too — a custom element has no `.name`.
     const attributes = [
-      element.name,
+      element.getAttribute('name') || (typeof element.name === 'string' ? element.name : ''),
       element.id,
-      element.placeholder,
+      element.getAttribute('placeholder') || element.placeholder,
       element.getAttribute('aria-label')
-    ].filter(Boolean).join(' ');
+    ].filter((v) => typeof v === 'string' && v).join(' ');
 
-    return this.sensitivePatterns.some(pattern => pattern.test(attributes));
+    if (this.sensitivePatterns.some(pattern => pattern.test(attributes))) return true;
+
+    // T-77: the visible label ("Password", "CVV") and aria-labelledby text
+    // name the field as surely as its attributes do.
+    const naming = [attributes].concat(this._labelTexts(element)).join(' ');
+    return this._namingIsSensitive(naming);
+  }
+
+  /**
+   * T-77: text of the field's <label>s and aria-labelledby targets, each
+   * capped so a long paragraph used as a label can't flag a field by chance.
+   * @param {Element} element
+   * @returns {string[]}
+   */
+  _labelTexts(element) {
+    const out = [];
+    const push = (t) => {
+      if (typeof t !== 'string') return;
+      const s = t.replace(/\s+/g, ' ').trim();
+      if (s && s.length <= 120) out.push(s);
+    };
+    try {
+      if (element.labels) {
+        for (let i = 0; i < element.labels.length && i < 3; i++) push(element.labels[i].textContent);
+      }
+      const ids = (element.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean);
+      if (ids.length) {
+        const root = typeof element.getRootNode === 'function' ? element.getRootNode() : document;
+        ids.slice(0, 3).forEach((id) => {
+          const el = (root && typeof root.getElementById === 'function' ? root.getElementById(id) : null) ||
+            (typeof document !== 'undefined' ? document.getElementById(id) : null);
+          if (el) push(el.textContent);
+        });
+      }
+    } catch (_) { /* detached or exotic element — attributes alone decide */ }
+    return out;
+  }
+
+  /**
+   * T-77: does this naming text (attributes plus labels) mark a secret?
+   * @param {string} text
+   * @returns {boolean}
+   */
+  _namingIsSensitive(text) {
+    if (!text) return false;
+    const spaced = text
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
+      .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+    if (!spaced) return false;
+    const words = spaced.split(' ');
+    if (words.some((w) => this._sensitiveWords.has(w))) return true;
+    // Adjacent pairs catch split compounds ("pass word", "pin code") without
+    // letting words from unrelated labels join up across the whole string.
+    for (let i = 0; i < words.length; i++) {
+      const pair = words[i] + (words[i + 1] || '') + (words[i + 2] || '');
+      if (this._sensitiveCompact.test(pair)) return true;
+    }
+    return false;
   }
 
   /**
@@ -219,7 +308,12 @@ class Redactor {
     // PERF-017: Use pre-compiled /g regex variants; reset lastIndex before each
     // use since they are stored as instance properties shared across calls.
 
-    let result = value;
+    // T-84: scan at most MAX_SCAN_LENGTH characters. The worker keeps only
+    // that many anyway, so the tail is never stored.
+    const scanned = value.length > this.MAX_SCAN_LENGTH
+      ? value.slice(0, this.MAX_SCAN_LENGTH) + '…'
+      : value;
+    let result = scanned;
 
     // Mask emails - full masking for email fields, partial for others
     this._emailPatternG.lastIndex = 0;
@@ -294,7 +388,9 @@ class Redactor {
     result = result.replace(this._dobPatternG, (match, month, day, year) =>
       `**/**/${'*'.repeat(year.length)}`);
 
-    return result;
+    // Nothing masked: hand back the original so callers' "was it masked?"
+    // comparison isn't tripped by the truncation alone.
+    return result === scanned ? value : result;
   }
 
   // NOTE: the former redactStep() was removed (SEC-2). It was never called, so

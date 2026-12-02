@@ -364,6 +364,12 @@ async function loadSession() {
     }
 
     stepsData = await storage.getSteps(sessionId);
+    // T-78: `sequence` is printed into the page as the step number; anything
+    // but a positive integer (a crafted backup) falls back to the position.
+    stepsData.forEach((s) => {
+      const n = Number(s.sequence);
+      s.sequence = Number.isInteger(n) && n > 0 ? n : 0;
+    });
     stepsData.sort((a, b) => (a.sequence || 0) - (b.sequence || 0));
 
     // Update UI

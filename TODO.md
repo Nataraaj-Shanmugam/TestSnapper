@@ -2,6 +2,8 @@
 
 The single list of open work. Items T-49 onward come from the 1.1.8 release test run on 2026-10-03
 (TEST_PLAN.md, Layer 2: 16 scenarios on real sites and local fixtures). Each was reproduced twice.
+T-84 comes from the 1.1.10 security, functional and performance pass on 2026-12-02; T-76 to
+T-83 and T-85 from it are fixed (see CHANGELOG.md).
 Older review reports (`ALL_ISSUES.md`, `AUDIT_REPORT.md`, `FINDINGS*.md` and others) are in git
 history.
 
@@ -13,7 +15,7 @@ When you pick something up, put its `T-` id in the commit message. When it's don
 
 ## P1 — Fix before the next release
 
-_Nothing open._ T-49 to T-56 were fixed and re-tested on 2026-10-03.
+_Nothing open._ T-76 and T-77 were fixed on 2026-12-02.
 
 ---
 
@@ -61,6 +63,15 @@ _Nothing open._ T-49 to T-56 were fixed and re-tested on 2026-10-03.
   2026-12-02). jsPDF's built-in fonts have no such glyphs; fixing it means embedding a Unicode font
   in `libs/`.
 
+- **T-84** Left from the 2026-12-02 pass:
+  - Content scripts can still read and write all of `chrome.storage.local` (the panel position and
+    the recovery check use it). Only matters after a renderer compromise; moving those reads behind
+    worker messages would close it.
+  - `<all_urls>` is a permanent host permission. Requesting it when Record is pressed
+    (`optional_host_permissions`) would shrink what the install grants.
+  - The worker heap grows about 60 KB per recording and doesn't fully drop after clearing (459 KB
+    to 793 KB over 3 recordings). Watch it.
+
 ---
 
 ## Enhancements
@@ -70,6 +81,9 @@ E-1 to E-7 are done. Left out on purpose, with the reason, so they are not re-pr
 - **Tab, scroll and hover capture** `[Q-1, rest of E-5]` — deliberately not recorded: every Tab
   press, scroll and hover would bury the meaningful steps. Worth revisiting only as an opt-in
   ("record keyboard navigation") if testers ask for it.
+- **Closed shadow roots for the panel and prompts** `[T-84]` — they stay `open`: the e2e suite drives
+  the panel buttons and checks the naming prompt through them, which a closed root would block, and
+  a page can find the panel's host element by its id either way.
 - **Covering sensitive text outside form fields** `[rest of E-4]` — screenshots cover form fields
   automatically and the review page can hide any area by hand; detecting PII in arbitrary page text
   (tables, messages) is not attempted.

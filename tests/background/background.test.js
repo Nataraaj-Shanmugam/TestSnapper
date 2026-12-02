@@ -278,3 +278,48 @@ describe('background — messages from other extensions', () => {
     expect(EXTENSION_ID).toBe(mock.chrome.runtime.id);
   });
 });
+
+describe('background — 1.1.10 security pass (T-80, T-83)', () => {
+  it('T-80: a content script cannot delete, list, restore or reconfigure', async () => {
+    const sessionId = await start();
+    for (const action of ['clearAllSessions', 'deleteSession', 'getAllSessions', 'importAllData', 'exportAllData', 'saveSettings', 'updateAllSteps', 'startRecording']) {
+      const reply = await fromContent({ action, sessionId, data: { meta: {}, sessions: [] }, settings: {} });
+      expect(reply, action).toMatchObject({ success: false, error: 'Not allowed from a web page' });
+    }
+    // Still recording, and the extension's own pages are unaffected.
+    expect((await send({ action: 'getState' })).state).toBe('recording');
+    expect((await send({ action: 'getAllSessions' })).success).toBe(true);
+  });
+
+  it('T-80: a content script may read only the session being recorded', async () => {
+    const sessionId = await start();
+    expect((await fromContent({ action: 'getSession', sessionId })).success).toBe(true);
+    expect(await fromContent({ action: 'getSession', sessionId: 'someone-elses' }))
+      .toMatchObject({ success: false });
+  });
+
+  it('T-80: recording messages from content scripts still work', async () => {
+    const sessionId = await start();
+    expect((await fromContent({ action: 'addStep', stepData: click() })).success).toBe(true);
+    expect((await fromContent({ action: 'getState' })).state).toBe('recording');
+    expect((await fromContent({ action: 'stopRecording' })).success).toBe(true);
+    const { steps } = await send({ action: 'getSessionSteps', sessionId });
+    expect(steps.length).toBe(1);
+  });
+
+  it('T-83: closing the recorded tab stops the recording, keeps the steps and says so', async () => {
+    const sessionId = await start();
+    await fromContent({ action: 'addStep', stepData: click() });
+    await Promise.all(mock.listeners.onTabRemoved.map((fn) => fn(TAB, { isWindowClosing: false })));
+    expect((await send({ action: 'getState' })).state).toBe('idle');
+    const { steps } = await send({ action: 'getSessionSteps', sessionId });
+    expect(steps.length).toBe(1);
+    expect(mock.chrome.notifications.create).toHaveBeenCalledWith('recorded-tab-closed', expect.objectContaining({ title: expect.stringMatching(/stopped/i) }));
+  });
+
+  it('T-83: closing some other tab changes nothing', async () => {
+    await start();
+    await Promise.all(mock.listeners.onTabRemoved.map((fn) => fn(99, { isWindowClosing: false })));
+    expect((await send({ action: 'getState' })).state).toBe('recording');
+  });
+});

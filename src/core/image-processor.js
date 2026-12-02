@@ -230,6 +230,9 @@ export const ImageProcessor = {
       const img = new Image();
 
       img.onload = () => {
+        // T-82: the `img.src = ''` below (LOW-028) fires onerror, which logged
+        // "Failed to load image" for every image that had loaded fine.
+        img.onerror = null;
         try {
           const imgWidth = img.width;   // LOW-028: capture before img.src = '' clears them
           const imgHeight = img.height;

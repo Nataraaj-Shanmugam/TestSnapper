@@ -23,7 +23,7 @@ export const TINY_PNG =
 export function createChromeMock(opts = {}) {
   const store = opts.store || new Map();
   const tabs = new Map((opts.tabs || [{ id: 7, url: 'https://app.test/start', windowId: 1, active: true }]).map((t) => [t.id, t]));
-  const listeners = { onMessage: [], onInstalled: [], onSuspend: [], onCommand: [] };
+  const listeners = { onMessage: [], onInstalled: [], onSuspend: [], onCommand: [], onTabRemoved: [] };
   const registered = new Map();
   const state = {
     bytesInUse: opts.bytesInUse || 0,
@@ -80,6 +80,7 @@ export function createChromeMock(opts = {}) {
       update: vi.fn(async () => ({})),
       create: vi.fn(async (o) => ({ id: 999, ...o })),
       captureVisibleTab: vi.fn(async () => { if (state.captureError) throw state.captureError; return TINY_PNG; }),
+      onRemoved: event('onTabRemoved'),
     },
     windows: { update: vi.fn(async () => ({})) },
     scripting: {

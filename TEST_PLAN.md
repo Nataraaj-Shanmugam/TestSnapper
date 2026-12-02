@@ -18,7 +18,8 @@ So this plan adds a human **output review** on top of the automated suites.
 
 ```bash
 npm test                            # unit
-npm run build && npm run test:e2e   # end-to-end, real Chromium with dist/
+npm run build && npm run test:e2e   # end-to-end, real Chromium with dist/ (headed)
+npm run test:e2e:headless           # the same suite in new headless mode
 ```
 
 CI runs both on every pull request. A red build stops the release; don't go on to Layer 2.

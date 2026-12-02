@@ -26,6 +26,7 @@ import { StorageManager } from './storage.js';
 import { getPendingFlush, addPendingFlush, removePendingFlush } from './flush-utils.js';
 import { Logger } from './logger.js';
 import { sanitizeUrl, sanitizeSessionEnv } from './privacy-utils.js';
+import { validateBackup, stripStepForBackup } from './backup-validator.js';
 import { normalizeLegacyIncompleteName } from './schema-migrator.js';
 
 /**
@@ -34,7 +35,7 @@ import { normalizeLegacyIncompleteName } from './schema-migrator.js';
  * sanitization existed).
  */
 function sanitizeStepUrlsForExport(step) {
-  const out = { ...step };
+  const out = stripStepForBackup(step); // T-84: no selectors in backups
   if (typeof out.url === 'string') out.url = sanitizeUrl(out.url);
   if (out.action === 'navigate' && typeof out.value === 'string') out.value = sanitizeUrl(out.value);
   return out;
@@ -1010,9 +1011,8 @@ export class FSStorageManager {
    * @throws {Error} If data structure is invalid
    */
   async importData(data) {
-    if (!data || !data.meta || !Array.isArray(data.sessions)) {
-      throw new Error('Invalid backup data structure');
-    }
+    // T-78: the save-folder path wrote backups to disk unchecked.
+    validateBackup(data);
 
     const fsReady = await this.isFilesystemReady();
     if (fsReady && !this._isServiceWorker) {

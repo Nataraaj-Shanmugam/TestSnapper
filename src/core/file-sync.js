@@ -468,12 +468,20 @@ export class FileSync {
     const shortId = (sessionId || '').substring(0, 8);
     if (!shortId) return null;
 
+    // T-78: folder names carry only the first 8 characters of the id, so two
+    // sessions can share a suffix. A folder whose session.json names another
+    // session is not this one's — writeSession would otherwise overwrite and
+    // then delete it. A folder without a readable session.json still matches.
+    let fallback = null;
     for await (const [name, entry] of handle.entries()) {
       if (entry.kind === 'directory' && name.endsWith(`_${shortId}`)) {
-        return entry;
+        const data = await this._readFile(entry, 'session.json');
+        const storedId = data && data.session && data.session.sessionId;
+        if (storedId === sessionId) return entry;
+        if (!storedId && !fallback) fallback = entry;
       }
     }
-    return null;
+    return fallback;
   }
 
   // ─────────────────────────────────────────────

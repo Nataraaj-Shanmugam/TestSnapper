@@ -40,6 +40,7 @@ import { META_KEY, SESSIONS_KEY, PENDING_INDEX_KEY, stepsKey, assetIndexKey, ass
 import { OrphanCleaner } from './orphan-cleaner.js';
 import { Logger } from './logger.js';
 import { sanitizeUrl, sanitizeSessionEnv } from './privacy-utils.js';
+import { validateBackup, stripStepForBackup } from './backup-validator.js';
 
 const MAX_IMAGE_WIDTH = 1920;
 const MAX_IMAGE_HEIGHT = 1080;
@@ -49,8 +50,6 @@ const IMAGE_QUALITY = 0.95;
 const MAX_EXPORT_BYTES = 50 * 1024 * 1024; // 50MB
 
 // Defensive caps for imported (potentially hostile) string fields.
-const MAX_SESSION_NAME_LEN = 500;
-const MAX_FIELD_NAME_LEN = 500;
 
 // In-memory steps cache size cap (PERF-005). Oldest entry evicted on overflow.
 const MAX_STEPS_CACHE_ENTRIES = 25;
@@ -546,7 +545,7 @@ class StorageManager {
       // SEC-1: backstop for data recorded before capture-time sanitization —
       // strip sensitive query params from URLs in the exported/backed-up copy.
       const safeSteps = steps.map((s) => {
-        const out = { ...s };
+        const out = stripStepForBackup(s); // T-84: no selectors in backups
         if (typeof out.url === 'string') out.url = sanitizeUrl(out.url);
         if (out.action === 'navigate' && typeof out.value === 'string') out.value = sanitizeUrl(out.value);
         return out;
@@ -580,61 +579,9 @@ class StorageManager {
   }
 
   async _importDataLocked(data) {
-    // Validate data structure
-    if (!data || !data.meta || !Array.isArray(data.sessions)) {
-      throw new Error('Invalid backup data structure');
-    }
-
-    // Allowlists for imported content
-    const SAFE_ID_RE = /^[0-9a-f-]{8,64}$/i;
-    const SAFE_DATA_URL_RE = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/]+=*$/;
-
-    for (const [i, s] of data.sessions.entries()) {
-      if (!s || typeof s.sessionId !== 'string') {
-        throw new Error(`Invalid session at index ${i}: missing or invalid sessionId`);
-      }
-      if (s.steps !== undefined && !Array.isArray(s.steps)) {
-        throw new Error(`Invalid session ${s.sessionId}: steps must be an array`);
-      }
-      if (s.assets !== undefined && !Array.isArray(s.assets)) {
-        throw new Error(`Invalid session ${s.sessionId}: assets must be an array`);
-      }
-      // Defense-in-depth: type/length-validate the human-supplied sessionName.
-      // Non-string → coerce to empty string; over-long → truncate. (No HTML-escaping
-      // here — escaping belongs at render time.)
-      if (s.sessionName !== undefined) {
-        if (typeof s.sessionName !== 'string') {
-          s.sessionName = '';
-        } else if (s.sessionName.length > MAX_SESSION_NAME_LEN) {
-          s.sessionName = s.sessionName.slice(0, MAX_SESSION_NAME_LEN);
-        }
-      }
-      // Validate step IDs are safe identifiers + normalize fieldName
-      if (Array.isArray(s.steps)) {
-        for (const [j, step] of s.steps.entries()) {
-          if (step && typeof step.id === 'string' && !SAFE_ID_RE.test(step.id)) {
-            throw new Error(`Invalid step id at session ${s.sessionId} step ${j}`);
-          }
-          // Defense-in-depth: type/length-validate fieldName when present.
-          if (step && step.fieldName !== undefined) {
-            if (typeof step.fieldName !== 'string') {
-              step.fieldName = '';
-            } else if (step.fieldName.length > MAX_FIELD_NAME_LEN) {
-              step.fieldName = step.fieldName.slice(0, MAX_FIELD_NAME_LEN);
-            }
-          }
-        }
-      }
-      // Validate asset data URLs are well-formed image URLs
-      if (Array.isArray(s.assets)) {
-        for (const [j, asset] of s.assets.entries()) {
-          const url = asset && (asset.dataUrl || asset.data);
-          if (url && typeof url === 'string' && !SAFE_DATA_URL_RE.test(url)) {
-            throw new Error(`Invalid asset dataUrl at session ${s.sessionId} asset ${j}`);
-          }
-        }
-      }
-    }
+    // T-78: one validator for both storage modes (ids, sequence, text fields,
+    // screenshot data URLs). Throws before anything is cleared.
+    validateBackup(data);
 
     // Clear only TestSnapper keys (not all extension storage)
     const allData = await chrome.storage.local.get(null);

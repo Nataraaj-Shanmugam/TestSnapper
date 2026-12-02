@@ -24,6 +24,30 @@
 - On Google and Bing, Enter in the search box wasn't recorded, and pressing it right after typing
   lost the query too (T-74). Their search box is a textarea, where the recorder ignored Enter; a
   textarea the page marks as a search box now records the text, then Enter.
+- Typing a date recorded one step per segment ("0002-12-03", "0020-12-03", … "2026-12-03"), because
+  Chrome reports a change after each one (T-85). Date and time fields now give one step, with the
+  final value.
+
+**Security and privacy** (from the release security pass)
+- Secrets in URLs are removed under any spelling — `accessToken`, `api-key`, `X-Amz-Signature`,
+  every `#…` parameter, `#/reset?token=` — and a username or password in the URL is dropped (T-76).
+- More sensitive fields are masked: `pin_code`, `otp`, `mfa_code`, `cardCvc`, IBANs, private and
+  access keys, a field known only by its label ("Password", "CVV") or `aria-labelledby`, and a
+  password shown with a "show password" button. Fields inside web components are now recorded and
+  masked; before, they were missed or recorded as a click on the component (T-77).
+- Screenshots also cover a field whose value the step text masks (a card number in a plain field),
+  and fields inside web components (T-77).
+- Restoring a backup checks it the same way with or without a save folder: session and step ids,
+  step numbers, text lengths and screenshot data. A crafted backup can no longer put HTML in the
+  review page or the Markdown export, or overwrite another session's folder; files over 512MB are
+  refused (T-78).
+- The extension's pages may connect to and load images from the extension only (T-79).
+- A web page can no longer use the recorder's messages to list, delete or restore sessions or change
+  settings, nor add a "Submit" step by submitting a form from script (T-80).
+- Recorded API calls mask emails and long tokens in the URL path (T-81).
+- Closing the recorded tab stops the recording, keeps its steps and opens the review page (T-83).
+- Backups no longer carry internal element locators. The unused `activeTab` permission and the
+  icons exposed to other extensions are removed (T-84).
 
 **Changed**
 - New look for the popup and the review page (T-70), in the icon's blue, light and dark. The popup
@@ -31,6 +55,9 @@
   and Spreadsheet are up front; Markdown and JSON, which carry no screenshots, are under
   **More formats**. Each review step card puts the action, Pass/Fail and the screenshot on one row.
   Features, flows and shortcuts are unchanged.
+- No more false "Failed to load image" error in the console for each screenshot in a Word or PDF
+  export (T-82).
+- End-to-end tests run headless with `npm run test:e2e:headless` (T-84).
 
 ## 1.1.9 — 2026-11-28
 
