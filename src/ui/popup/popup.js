@@ -1032,7 +1032,8 @@ async function handleRestoreAll(event) {
     // PERF-016: call importData() directly in window context — no 64MB message limit.
     await fsStorage.importData(backupData);
 
-    showMessage(`Restored ${backupData.sessions.length} sessions successfully`, "success");
+    const n = backupData.sessions.length;
+    showMessage(`Restored ${n} ${n === 1 ? 'session' : 'sessions'}`, "success");
     await loadSessions();
     await updateStorageUsage();
   } catch (err) {

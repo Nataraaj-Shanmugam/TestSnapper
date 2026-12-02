@@ -14,6 +14,9 @@
 - The popup's Live Steps list showed each step's internal selector, appeared only for a moment after
   Start, and opened scrolled to the oldest steps (T-69). It now shows whenever a recording is active,
   without selectors, with the newest step in view.
+- **Restore from backup** said it had restored the sessions, but none of them appeared in the popup
+  or on the review page (T-72). The restore wiped the list those pages find saved sessions by; it
+  now rebuilds it.
 
 **Changed**
 - New look for the popup and the review page (T-70), in the icon's blue, light and dark. The popup

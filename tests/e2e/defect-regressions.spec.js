@@ -10,6 +10,7 @@
  *   F-4  "Skip" on the field-name prompt discarded the step itself.
  */
 const { test, expect, chromium } = require('@playwright/test');
+const fs = require('fs');
 const path = require('path');
 
 const EXTENSION_PATH = path.join(__dirname, '../../dist');
@@ -754,4 +755,51 @@ test('T-69: a popup opened mid-recording shows Live Steps, newest step in view, 
   expect(steps).toHaveLength(5);
   expect(panel.text, 'selectors are never shown').not.toMatch(/Selector/);
   expect(panel.scrollable && panel.atNewest, `the newest step is in view: ${JSON.stringify({ ...panel, text: undefined })}`).toBe(true);
+});
+
+// Last in the file: it clears every session before restoring them.
+test('T-72: Restore from backup brings the sessions back to the popup and the review page', async () => {
+  const steps = await record('/restore', '<p><label for="q">Search</label><input id="q"></p>', async (page) => {
+    await page.locator('#q').click();
+    await page.keyboard.type('backup check', { delay: 20 });
+    await page.waitForTimeout(900);
+  });
+  expect(steps.length).toBeGreaterThan(0);
+  const { sessionId } = steps;
+  const listed = (page) => page.locator(`#sessionDropdown option[value="${sessionId}"]`);
+
+  const pop = await extensionPage();
+  pop.on('dialog', (dialog) => dialog.accept()); // Clear all and Restore both ask first
+  let backedUp;
+  try {
+    await pop.click('#tab-settings');
+    const [download] = await Promise.all([pop.waitForEvent('download'), pop.click('#backupAllBtn')]);
+    const backupPath = test.info().outputPath('backup.json');
+    await download.saveAs(backupPath);
+    backedUp = JSON.parse(fs.readFileSync(backupPath, 'utf8')).sessions.length;
+
+    await pop.click('#tab-export');
+    await expect(listed(pop)).toHaveCount(1);
+    await pop.click('#clearAllBtn');
+    await expect(listed(pop)).toHaveCount(0);
+
+    await pop.click('#tab-settings');
+    await pop.setInputFiles('#restoreFileInput', backupPath);
+    await expect(pop.locator('#message')).toContainText(`Restored ${backedUp} session`);
+    await pop.click('#tab-export');
+    await expect(listed(pop)).toHaveCount(1);
+    await expect(pop.locator('#sessionDropdown option:not([value=""])')).toHaveCount(backedUp);
+  } finally {
+    await pop.close();
+  }
+
+  const fresh = await extensionPage();
+  await fresh.click('#tab-export');
+  await expect(listed(fresh)).toHaveCount(1);
+  await fresh.close();
+
+  const review = await context.newPage();
+  await review.goto(`chrome-extension://${extensionId}/src/ui/review/review-standalone.html?sessionId=${sessionId}`);
+  await expect(review.locator('.step-card')).toHaveCount(steps.length);
+  await review.close();
 });

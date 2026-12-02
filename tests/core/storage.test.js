@@ -237,6 +237,21 @@ describe('StorageManager.importData — field normalization (fix #3)', () => {
   });
 });
 
+describe('StorageManager.importData — restored sessions can be found (T-72)', () => {
+  it('rebuilds the pending index, which extension pages list buffered sessions by', async () => {
+    const storage = makeStorage();
+    chromeStore.set('testsnapper_pending_index', ['before-restore-0000']);
+    const ids = ['aaaa1111-2222-3333-4444-555566667777', 'bbbb1111-2222-3333-4444-555566667777'];
+    await storage.importData({
+      meta: { version: 2, sessionCount: 2 },
+      sessions: ids.map((sessionId) => ({ sessionId, steps: [], assets: [] })),
+    });
+
+    expect(chromeStore.get('testsnapper_pending_index')).toEqual(ids);
+    expect(chromeStore.get('testsnapper_sessions').map((s) => s.sessionId)).toEqual(ids);
+  });
+});
+
 // ─────────────────────────────────────────────────────────────────────────────
 // exportAllData — 50MB size guard (fix #2)
 // ─────────────────────────────────────────────────────────────────────────────

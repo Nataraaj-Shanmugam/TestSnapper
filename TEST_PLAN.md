@@ -58,6 +58,7 @@ real personal or payment data. Use the sites' own demo logins and Stripe's test 
 | S14 | **API calls** | any site that loads data, e.g. github.com | Tick API Call Capture and record straight away (no **Save now**, no restart), browse; repeat with *Failed requests only* and force a failure (DevTools → Network → block a request URL) | Method, URL and status only; no bodies. *Failed only* keeps the blocked/4xx/5xx calls (blocked shows "failed") and drops the 200s. With the setting off, no API calls are recorded |
 | S15 | **Special characters** | any form | Type `Tom & Jerry "quoted" <b>`, `Ünïcödé`, an emoji and an Arabic word | Shown exactly as typed in every format. No `&amp;`, no HTML, no broken Markdown table or list |
 | S16 | **Pause** | any site | Pause, click and type, resume, click once | Nothing from the paused stretch is recorded |
+| S17 | **Backup and restore** | the sessions above | Settings → **Backup all data**; Export → **Clear all**; Settings → **Restore from backup** with that file. Repeat with a save folder set | Every session is listed again and opens on the review page with its steps and screenshots |
 
 ## Document checklist
 
@@ -120,6 +121,7 @@ Copy this table into the release's pull request description and fill it in.
 | S14 | | |
 | S15 | | |
 | S16 | | |
+| S17 | | |
 | Checklist (Word / PDF / Markdown / CSV / JSON) | | |
 
 ## Making it automatic

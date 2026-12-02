@@ -36,7 +36,7 @@
 import { compress, decompress, isCompressed, isPlainFallback } from './compression.js';
 import { QuotaMonitor } from './quota-monitor.js';
 import { SchemaMigrator } from './schema-migrator.js';
-import { META_KEY, SESSIONS_KEY, stepsKey, assetIndexKey, assetKey, legacyAssetsKey } from './storage-keys.js';
+import { META_KEY, SESSIONS_KEY, PENDING_INDEX_KEY, stepsKey, assetIndexKey, assetKey, legacyAssetsKey } from './storage-keys.js';
 import { OrphanCleaner } from './orphan-cleaner.js';
 import { Logger } from './logger.js';
 import { sanitizeUrl, sanitizeSessionEnv } from './privacy-utils.js';
@@ -653,6 +653,12 @@ class StorageManager {
       await this._writeSteps(session.sessionId, session.steps || []);
       await this._writeAssetsFromArray(session.sessionId, session.assets || []);
     }
+
+    // T-72: the keys removed above include the pending index, and extension pages
+    // find a session held here only through it (FSStorageManager.getAllSessions,
+    // isInBuffer). Without this, Restore reported success but its sessions never
+    // appeared. Listed here they also reach the save folder once one is set.
+    await chrome.storage.local.set({ [PENDING_INDEX_KEY]: [...new Set(data.sessions.map((s) => s.sessionId))] });
 
     Logger.info('Data imported successfully');
     return true;
