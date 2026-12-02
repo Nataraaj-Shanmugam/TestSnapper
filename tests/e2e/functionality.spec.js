@@ -18,6 +18,7 @@
 
 const { test, expect, chromium } = require('@playwright/test');
 const path = require('path');
+const { browserMode } = require('./launch-options');
 
 const EXTENSION_PATH = path.join(__dirname, '../../dist');
 
@@ -27,7 +28,7 @@ const EXTENSION_PATH = path.join(__dirname, '../../dist');
 
 async function launchWithExtension() {
   const context = await chromium.launchPersistentContext('', {
-    headless: false,
+    ...browserMode,
     args: [
       `--disable-extensions-except=${EXTENSION_PATH}`,
       `--load-extension=${EXTENSION_PATH}`,
@@ -90,12 +91,27 @@ async function setupTestRoute(context, html) {
   );
 }
 
+/** Stop a recording a failed test left running, so the tests after it can start their own. */
+async function stopIfRecording(context, extensionId) {
+  const page = await openPopup(context, extensionId);
+  const reviewOpened = context.waitForEvent('page', { timeout: 5_000 }).catch(() => null);
+  const stopped = await page.evaluate(() =>
+    new Promise(resolve => chrome.runtime.sendMessage({ action: 'stopRecording' }, resolve))).catch(() => null);
+  if (stopped?.success) (await reviewOpened)?.close().catch(() => {});
+  await page.close().catch(() => {});
+}
+
 /**
- * Record a quick session using a real HTTP URL (via route interception) and
- * explicit tabId so the background routes to the correct tab even when the
- * popup is opened as a regular browser tab rather than a toolbar popup.
+ * Record a quick session on a real HTTP URL (via route interception), then stop
+ * it from a fresh popup. Start is sent with an explicit tabId so the background
+ * records the target even though the popup here is a tab of its own.
  *
- * Returns { sessionId, reviewPage } or null if the extension isn't ready.
+ * Every step is asserted (T-71): this helper used to return null when Start,
+ * Stop or the review page failed, and the tests built on it then returned early
+ * and passed without recording anything.
+ *
+ * Returns { sessionId, reviewPage }: the review page the background opens on
+ * Stop, showing the recorded steps.
  */
 async function recordSession(context, extensionId, label = 'Functionality Test') {
   // 1. Serve real HTML at intercepted URL so content scripts inject
@@ -112,120 +128,54 @@ async function recordSession(context, extensionId, label = 'Functionality Test')
   await target.waitForLoadState();
   await target.waitForTimeout(300); // let content scripts settle
 
-  // 2. Open popup and get target tab ID via chrome.tabs API
+  // 2. Start recording on the target tab
   const popup = await openPopup(context, extensionId);
-  const startBtn = popup.locator('#startBtn');
-  if (!(await startBtn.isVisible().catch(() => false))) {
-    await popup.close();
-    await target.close();
-    return null;
-  }
-
-  // Resolve which Chrome tab ID belongs to our target page
-  const targetTabId = await popup.evaluate(async (origin) => {
+  await expect(popup.locator('#startBtn')).toBeVisible();
+  const targetTabId = await popup.evaluate(async (url) => {
     const tabs = await chrome.tabs.query({});
-    const tab = tabs.find(t => t.url && t.url.startsWith(origin));
-    return tab?.id ?? null;
-  }, TEST_ORIGIN);
+    return tabs.find(t => t.url === url)?.id ?? null;
+  }, `${TEST_ORIGIN}/record`);
+  expect(targetTabId, 'target tab should be found').not.toBeNull();
 
-  if (!targetTabId) {
-    console.warn('[recordSession] Could not find target tab — falling back to UI click');
-    // Fallback: just click start and hope the active tab is right
-    await startBtn.click();
-  } else {
-    // Send startRecording directly with explicit tabId so background routes correctly
-    const startResult = await popup.evaluate(async ({ tid, url }) => {
-      return new Promise(resolve => {
-        chrome.runtime.sendMessage({
-          action: 'startRecording',
-          tabId: tid,
-          tabInfo: { url, title: 'E2E Test', width: 1280, height: 800, tabId: tid }
-        }, resolve);
-      });
-    }, { tid: targetTabId, url: `${TEST_ORIGIN}/record` });
-
-    if (!startResult?.success) {
-      console.warn('[recordSession] startRecording failed:', startResult?.error);
-      await popup.close();
-      await target.close();
-      return null;
-    }
-  }
-
-  await popup.waitForTimeout(800);
+  const started = await popup.evaluate(({ tid, url }) => new Promise(resolve => {
+    chrome.runtime.sendMessage({
+      action: 'startRecording',
+      tabId: tid,
+      tabInfo: { url, title: 'E2E Test', width: 1280, height: 800, tabId: tid }
+    }, resolve);
+  }), { tid: targetTabId, url: `${TEST_ORIGIN}/record` });
   await popup.close().catch(() => {});
-
-  // 3. Interact with target page (content script records these)
-  await target.bringToFront();
-  await target.locator('#name').click();
-  await target.locator('#name').fill('Alice');
-  await target.waitForTimeout(200);
-  await target.locator('#email').click();
-  await target.locator('#email').fill('alice@example.com');
-  await target.waitForTimeout(200);
-  await target.locator('#submit').click();
-  await target.waitForTimeout(500);
-
-  // 4. Stop recording via a fresh popup
-  const popup2 = await openPopup(context, extensionId);
-  const stopBtn = popup2.locator('#stopBtn');
-  const stopEnabled = await stopBtn.isEnabled().catch(() => false);
+  expect(started?.success, `startRecording failed: ${started?.error}`).toBe(true);
 
   let reviewPage = null;
-  if (stopEnabled) {
-    const newTabPromise = context.waitForEvent('page', { timeout: 10_000 });
-    await stopBtn.click();
-    await popup2.waitForTimeout(500);
-    try {
-      reviewPage = await newTabPromise;
-      await reviewPage.waitForLoadState('domcontentloaded');
-      await reviewPage.waitForTimeout(2_000);
-    } catch {
-      // review page may not open in all environments
-    }
-  } else {
-    // Stop via direct message with explicit tabId as fallback
-    if (targetTabId) {
-      const newTabPromise = context.waitForEvent('page', { timeout: 8_000 });
-      await popup2.evaluate(async (tid) => {
-        return new Promise(resolve => {
-          chrome.runtime.sendMessage({ action: 'stopRecording', tabId: tid }, resolve);
-        });
-      }, targetTabId);
-      try {
-        reviewPage = await newTabPromise;
-        await reviewPage.waitForLoadState('domcontentloaded');
-        await reviewPage.waitForTimeout(2_000);
-      } catch { /* ok */ }
-    }
+  try {
+    // 3. Interact with target page (content script records these)
+    await target.bringToFront();
+    await target.locator('#name').click();
+    await target.locator('#name').fill('Alice');
+    await target.waitForTimeout(200);
+    await target.locator('#email').click();
+    await target.locator('#email').fill('alice@example.com');
+    await target.waitForTimeout(200);
+    await target.locator('#submit').click();
+    await target.waitForTimeout(500);
+
+    // 4. Stop from a fresh popup; the background then opens the review page
+    const popup2 = await openPopup(context, extensionId);
+    await expect(popup2.locator('#stopBtn')).toBeEnabled();
+    const reviewOpened = context.waitForEvent('page', { timeout: 10_000 });
+    await popup2.locator('#stopBtn').click();
+    reviewPage = await reviewOpened;
+    await popup2.close().catch(() => {});
+  } finally {
+    if (!reviewPage) await stopIfRecording(context, extensionId);
+    await target.close().catch(() => {});
   }
 
-  await popup2.close().catch(() => {});
-  await target.close().catch(() => {});
-
-  // Extract sessionId from review page URL
-  let sessionId = null;
-  if (reviewPage) {
-    const url = reviewPage.url();
-    const match = url.match(/[?&]sessionId=([^&]+)/);
-    if (match) sessionId = match[1];
-  }
-
-  // Also try to get sessionId from background if review page URL didn't have it
-  if (!sessionId) {
-    const popup3 = await openPopup(context, extensionId);
-    const sessions = await popup3.evaluate(async () => {
-      return new Promise(resolve => {
-        chrome.runtime.sendMessage({ action: 'getAllSessions' }, r => resolve(r?.sessions ?? []));
-      });
-    });
-    if (sessions.length > 0) {
-      sessions.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-      sessionId = sessions[0].sessionId;
-    }
-    await popup3.close().catch(() => {});
-  }
-
+  await reviewPage.waitForLoadState('domcontentloaded');
+  const sessionId = new URL(reviewPage.url()).searchParams.get('sessionId');
+  expect(sessionId, 'the review page is for the recorded session').toBe(started.sessionId);
+  await expect(reviewPage.locator('#stepsContainer .step-card').first()).toBeVisible({ timeout: 10_000 });
   return { sessionId, reviewPage };
 }
 
@@ -371,75 +321,43 @@ test('recording: start button transitions to recording state', async () => {
   await target.waitForTimeout(300);
 
   const popup = await openPopup(context, extensionId);
-  const startBtn = popup.locator('#startBtn');
-  if (!(await startBtn.isVisible().catch(() => false))) {
-    await popup.close();
-    await target.close();
-    return;
-  }
 
-  // Before start: startBtn enabled, stopBtn disabled
+  // Before start: startBtn shown and enabled, stopBtn disabled
+  await expect(popup.locator('#startBtn')).toBeVisible();
   await expect(popup.locator('#startBtn')).toBeEnabled();
   await expect(popup.locator('#stopBtn')).toBeDisabled();
 
   // Get target tab ID and send startRecording with explicit tabId
-  const targetTabId = await popup.evaluate(async (origin) => {
+  const targetTabId = await popup.evaluate(async (url) => {
     const tabs = await chrome.tabs.query({});
-    return tabs.find(t => t.url?.startsWith(origin))?.id ?? null;
-  }, TEST_ORIGIN);
+    return tabs.find(t => t.url === url)?.id ?? null;
+  }, `${TEST_ORIGIN}/state-test`);
+  expect(targetTabId, 'target tab should be found').not.toBeNull();
 
-  if (!targetTabId) {
-    await popup.close();
-    await target.close();
-    console.warn('[test] target tab not found — skipping');
-    return;
-  }
-
-  const startResult = await popup.evaluate(async ({ tid, url }) => {
-    return new Promise(resolve => {
-      chrome.runtime.sendMessage({
-        action: 'startRecording',
-        tabId: tid,
-        tabInfo: { url, title: 'Record State Test', width: 1280, height: 800, tabId: tid }
-      }, resolve);
-    });
-  }, { tid: targetTabId, url: `${TEST_ORIGIN}/state-test` });
-
-  await popup.waitForTimeout(600);
+  const startResult = await popup.evaluate(({ tid, url }) => new Promise(resolve => {
+    chrome.runtime.sendMessage({
+      action: 'startRecording',
+      tabId: tid,
+      tabInfo: { url, title: 'Record State Test', width: 1280, height: 800, tabId: tid }
+    }, resolve);
+  }), { tid: targetTabId, url: `${TEST_ORIGIN}/state-test` });
   await popup.close().catch(() => {});
+  expect(startResult?.success, `startRecording failed: ${startResult?.error}`).toBe(true);
 
-  if (!startResult?.success) {
-    console.warn('[test] startRecording failed:', startResult?.error, '— skipping state assertion');
-    await target.close().catch(() => {});
-    return;
-  }
-
-  // Open fresh popup to verify recording state is active
+  // A fresh popup shows the recording: both the state and an enabled Stop (T-71: was either)
   const popup2 = await openPopup(context, extensionId);
-  const stopEnabled = await popup2.locator('#stopBtn').isEnabled().catch(() => false);
-  const stateText = await popup2.locator('#stateText').textContent().catch(() => '');
-
-  expect(stopEnabled || stateText.toLowerCase().includes('record')).toBe(true);
-
-  if (stopEnabled) {
-    await popup2.locator('#stopBtn').click();
-    await popup2.waitForTimeout(1_500).catch(() => {});
+  try {
+    await expect(popup2.locator('#stateText')).toHaveText('Recording');
+    await expect(popup2.locator('#stopBtn')).toBeEnabled();
+  } finally {
+    await popup2.close().catch(() => {});
+    await stopIfRecording(context, extensionId);
+    await target.close().catch(() => {});
   }
-  await popup2.close().catch(() => {});
-  await target.close().catch(() => {});
 });
 
 test('full record → stop → review page auto-opens with session data', async () => {
-  const result = await recordSession(context, extensionId, 'Auto Review Test');
-  if (!result) return; // storage not set up
-
-  const { sessionId, reviewPage } = result;
-
-  if (!reviewPage) {
-    // review page didn't open (e.g. stop button was disabled) — log and skip
-    console.warn('[test] review page did not open; sessionId:', sessionId);
-    return;
-  }
+  const { reviewPage } = await recordSession(context, extensionId, 'Auto Review Test');
 
   // Review page should not show error
   const errors = [];
@@ -447,13 +365,10 @@ test('full record → stop → review page auto-opens with session data', async 
   await reviewPage.waitForTimeout(500);
 
   // Session name input should be populated
-  const sessionNameInput = reviewPage.locator('#sessionName');
-  const sessionName = await sessionNameInput.inputValue().catch(() => '');
-  expect(sessionName.length).toBeGreaterThan(0);
+  await expect(reviewPage.locator('#sessionName')).not.toHaveValue('');
 
-  // Steps or empty state visible (no crash)
-  const stepsContainer = reviewPage.locator('#stepsContainer');
-  await expect(stepsContainer).toBeVisible({ timeout: 5_000 });
+  // Steps visible (recordSession waited for the first one)
+  await expect(reviewPage.locator('#stepsContainer')).toBeVisible({ timeout: 5_000 });
 
   // No unfiltered JS errors
   const criticalErrors = errors.filter(e =>
@@ -467,48 +382,26 @@ test('full record → stop → review page auto-opens with session data', async 
 });
 
 test('recorded steps appear in review page stepsContainer', async () => {
-  const result = await recordSession(context, extensionId, 'Steps Visibility Test');
-  if (!result?.reviewPage) return;
+  const { reviewPage } = await recordSession(context, extensionId, 'Steps Visibility Test');
 
-  const { reviewPage } = result;
-  await reviewPage.waitForTimeout(500);
-
-  const stepsContainer = reviewPage.locator('#stepsContainer');
-  const bodyText = await stepsContainer.textContent().catch(() => '');
-
-  // Should NOT still show initial "Loading documented steps..." placeholder
-  // (it should have been replaced by either steps or empty state)
-  // If steps are captured, step-item elements exist
-  const stepItems = reviewPage.locator('.step-item, [class*="step-card"], [class*="step-row"]');
-  const stepCount = await stepItems.count();
-
-  // Also accept if loading state was replaced by content (even empty)
-  const isLoading = bodyText.trim() === 'Loading documented steps...';
-  expect(isLoading).toBe(false);
-
-  console.log(`Steps captured: ${stepCount}`);
+  // The steps replaced the loading placeholder, and the Submit click is among them.
+  // (T-71: this compared against a placeholder text the page no longer uses, so it
+  // passed even while the page was still loading.)
+  const stepItems = reviewPage.locator('#stepsContainer .step-card');
+  expect(await stepItems.count()).toBeGreaterThan(0);
+  await expect(reviewPage.locator('#stepsContainer .loading')).toHaveCount(0);
+  await expect(reviewPage.locator('#stepsContainer')).toContainText('Submit');
 
   await reviewPage.close().catch(() => {});
 });
 
 test('session appears in popup Export tab dropdown after recording', async () => {
-  const result = await recordSession(context, extensionId, 'Dropdown Visibility Test');
-  if (!result?.sessionId) return;
+  const { sessionId, reviewPage } = await recordSession(context, extensionId, 'Dropdown Visibility Test');
+  await reviewPage.close().catch(() => {});
 
-  const { sessionId, reviewPage } = result;
-  await reviewPage?.close().catch(() => {});
-
-  // Wait a moment for storage to settle
-  await new Promise(r => setTimeout(r, 1_000));
-
+  // This session, not just any: earlier tests leave sessions behind (T-71)
   const popup = await openPopupExportTab(context, extensionId);
-  const dropdown = popup.locator('#sessionDropdown');
-
-  const options = await dropdown.locator('option').allTextContents();
-  const sessionCount = options.filter(o => o !== 'Select a session...').length;
-
-  expect(sessionCount).toBeGreaterThan(0);
-  console.log(`Sessions in dropdown: ${sessionCount}, options: ${options}`);
+  await expect(popup.locator(`#sessionDropdown option[value="${sessionId}"]`)).toHaveCount(1);
 
   await popup.close();
 });
@@ -518,11 +411,7 @@ test('session appears in popup Export tab dropdown after recording', async () =>
 // ─────────────────────────────────────────────────────────────────────────────
 
 test('review page: session name can be edited and persists on reload', async () => {
-  const result = await recordSession(context, extensionId, 'Name Edit Test');
-  if (!result?.sessionId || !result?.reviewPage) return;
-
-  const { sessionId, reviewPage } = result;
-  await reviewPage.waitForTimeout(500);
+  const { reviewPage } = await recordSession(context, extensionId, 'Name Edit Test');
 
   const nameInput = reviewPage.locator('#sessionName');
   const newName = `Edited Name ${Date.now()}`;
@@ -534,131 +423,86 @@ test('review page: session name can be edited and persists on reload', async () 
 
   // Reload the review page to verify persistence
   await reviewPage.reload();
-  await reviewPage.waitForTimeout(2_000);
-
-  const persistedName = await reviewPage.locator('#sessionName').inputValue().catch(() => '');
-  expect(persistedName).toBe(newName);
+  await expect(reviewPage.locator('#sessionName')).toHaveValue(newName, { timeout: 5_000 });
 
   await reviewPage.close().catch(() => {});
 });
 
 test('review page: step count displays correctly in sidebar', async () => {
-  const result = await recordSession(context, extensionId, 'Step Count Test');
-  if (!result?.reviewPage) return;
+  const { reviewPage } = await recordSession(context, extensionId, 'Step Count Test');
 
-  const { reviewPage } = result;
-  await reviewPage.waitForTimeout(500);
-
-  const stepCountEl = reviewPage.locator('#sessionStepCount');
-  await expect(stepCountEl).toBeVisible({ timeout: 3_000 });
-
-  // The "Steps:" label lives in a separate sibling element (.meta-label);
-  // this element holds only the count itself (fixed to stop it rendering as
-  // the duplicated "Steps: Steps: 3").
-  const stepCountText = await stepCountEl.textContent().catch(() => '');
-  expect(stepCountText.trim()).toMatch(/^\d+$/);
-  console.log('Step count text:', stepCountText);
+  // The count matches the step cards. The "steps" label is in the surrounding
+  // text; this element holds only the number (no duplicated "Steps: Steps: 3").
+  const cards = await reviewPage.locator('#stepsContainer .step-card').count();
+  expect(cards).toBeGreaterThan(0);
+  await expect(reviewPage.locator('#sessionStepCount')).toHaveText(String(cards));
 
   await reviewPage.close().catch(() => {});
 });
 
 test('review page: filter input narrows displayed steps', async () => {
-  const result = await recordSession(context, extensionId, 'Filter Test');
-  if (!result?.reviewPage) return;
+  const { reviewPage } = await recordSession(context, extensionId, 'Filter Test');
 
-  const { reviewPage } = result;
-  await reviewPage.waitForTimeout(500);
-
-  const stepItems = reviewPage.locator('.step-item, [class*="step-card"]');
-  const initialCount = await stepItems.count();
-
-  if (initialCount === 0) {
-    await reviewPage.close().catch(() => {});
-    return; // no steps to filter — graceful skip
-  }
+  // Filtered-out cards stay in the DOM, hidden (PERF-008), so count the visible ones.
+  const visibleSteps = reviewPage.locator('#stepsContainer .step-card:visible');
+  const initialCount = await visibleSteps.count();
+  expect(initialCount).toBeGreaterThan(0);
 
   // Type a search term that won't match anything
   const searchInput = reviewPage.locator('#stepSearch');
   await searchInput.fill('zzz_no_match_xyz_999');
-  await reviewPage.waitForTimeout(400);
-
-  const filteredCount = await stepItems.count();
-  const noResultsMsg = reviewPage.locator('#noResultsMsg');
-  const noResultsVisible = await noResultsMsg.isVisible().catch(() => false);
-
-  // Either no steps shown or a "no results" message shown
-  expect(filteredCount === 0 || noResultsVisible).toBe(true);
+  await expect(visibleSteps).toHaveCount(0);
+  await expect(reviewPage.locator('#noResultsMsg')).toBeVisible();
 
   // Clear filter — steps return
   await searchInput.fill('');
-  await reviewPage.waitForTimeout(400);
-  const restoredCount = await stepItems.count();
-  expect(restoredCount).toBe(initialCount);
+  await expect(visibleSteps).toHaveCount(initialCount);
 
   await reviewPage.close().catch(() => {});
 });
 
 test('review page: action filter dropdown works', async () => {
-  const result = await recordSession(context, extensionId, 'Action Filter Test');
-  if (!result?.reviewPage) return;
-
-  const { reviewPage } = result;
-  await reviewPage.waitForTimeout(500);
+  const { reviewPage } = await recordSession(context, extensionId, 'Action Filter Test');
 
   const actionFilter = reviewPage.locator('#actionFilter');
   await expect(actionFilter).toBeVisible({ timeout: 3_000 });
+  const visibleSteps = reviewPage.locator('#stepsContainer .step-card:visible');
+  const total = await visibleSteps.count();
 
-  // Select 'click' — only click actions should show
+  // 'click' keeps the Submit click and hides the typed fields
   await actionFilter.selectOption('click');
-  await reviewPage.waitForTimeout(400);
+  await expect(visibleSteps.filter({ hasText: 'Submit' })).toHaveCount(1);
+  await expect.poll(() => visibleSteps.count()).toBeLessThan(total);
 
   // Reset to 'all'
   await actionFilter.selectOption('all');
-  await reviewPage.waitForTimeout(300);
+  await expect(visibleSteps).toHaveCount(total);
 
   await reviewPage.close().catch(() => {});
 });
 
 test('review page: bulk delete requires steps to be selected first', async () => {
-  const result = await recordSession(context, extensionId, 'Bulk Delete Test');
-  if (!result?.reviewPage) return;
+  const { reviewPage } = await recordSession(context, extensionId, 'Bulk Delete Test');
 
-  const { reviewPage } = result;
-  await reviewPage.waitForTimeout(500);
-
+  // Disabled until a step is selected
   const bulkDeleteBtn = reviewPage.locator('#bulkDeleteBtn');
   await expect(bulkDeleteBtn).toBeVisible({ timeout: 3_000 });
+  await expect(bulkDeleteBtn).toBeDisabled();
 
-  // Bulk delete button should be disabled/hidden when no steps selected
-  const isDisabled = await bulkDeleteBtn.isDisabled().catch(() => false);
-  const isHidden = !(await bulkDeleteBtn.isVisible().catch(() => true));
-
-  // Either disabled or has no selection yet (acceptable either way)
-  // Just verify it doesn't crash on click
-  const stepCheckboxes = reviewPage.locator('input[type="checkbox"][data-step-id], .step-checkbox');
-  const checkboxCount = await stepCheckboxes.count();
-
-  if (checkboxCount > 0) {
-    await stepCheckboxes.first().check();
-    await reviewPage.waitForTimeout(200);
-    // Now bulk delete should be enabled
-    const enabledAfterSelect = await bulkDeleteBtn.isEnabled().catch(() => false);
-    const visibleAfterSelect = await bulkDeleteBtn.isVisible().catch(() => false);
-    expect(enabledAfterSelect || visibleAfterSelect).toBe(true);
-  }
+  const stepCheckboxes = reviewPage.locator('#stepsContainer .step-checkbox');
+  expect(await stepCheckboxes.count()).toBeGreaterThan(0);
+  await stepCheckboxes.first().check();
+  await expect(bulkDeleteBtn).toBeEnabled();
 
   await reviewPage.close().catch(() => {});
 });
 
 test('review page: undo button is visible and labelled', async () => {
-  const result = await recordSession(context, extensionId, 'Undo Button Test');
-  if (!result?.reviewPage) return;
-
-  const { reviewPage } = result;
-  await reviewPage.waitForTimeout(500);
+  const { reviewPage } = await recordSession(context, extensionId, 'Undo Button Test');
 
   const undoBtn = reviewPage.locator('#undoBtn');
   await expect(undoBtn).toBeVisible({ timeout: 3_000 });
+  await expect(undoBtn).toHaveAttribute('aria-label', /undo/i);
 
   await reviewPage.close().catch(() => {});
 });
@@ -668,104 +512,43 @@ test('review page: undo button is visible and labelled', async () => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 test('review page: export as JSON triggers chrome download', async () => {
-  const result = await recordSession(context, extensionId, 'Export JSON Test');
-  if (!result?.sessionId || !result?.reviewPage) return;
+  const { reviewPage } = await recordSession(context, extensionId, 'Export JSON Test');
 
-  const { reviewPage } = result;
-  await reviewPage.waitForTimeout(500);
+  await reviewPage.locator('#exportFormat').selectOption('json');
 
-  // Select JSON format
-  const formatSelect = reviewPage.locator('#exportFormat');
-  await formatSelect.selectOption('json');
-  await reviewPage.waitForTimeout(200);
-
-  // Listen for download event
-  const downloadPromise = context.waitForEvent('page', { timeout: 8_000 }).catch(() => null);
-
-  // Click export button
   const exportBtn = reviewPage.locator('#saveExportBtn');
   await expect(exportBtn).toBeVisible({ timeout: 3_000 });
   await exportBtn.click();
 
-  // Wait for progress modal to appear then disappear (or just wait)
-  await reviewPage.waitForTimeout(3_000);
-
-  // Check for success message or that no error message is shown
-  const messageEl = reviewPage.locator('#message');
-  const messageText = await messageEl.textContent().catch(() => '');
-  const messageVisible = await messageEl.isVisible().catch(() => false);
-
-  console.log('Export message:', messageText, 'visible:', messageVisible);
-
-  // Should not show an error
-  if (messageVisible) {
-    expect(messageText.toLowerCase()).not.toContain('fail');
-    expect(messageText.toLowerCase()).not.toContain('error');
-  }
-
-  // Progress modal should be hidden after export
-  const progressModal = reviewPage.locator('#progressModal');
-  const progressVisible = await progressModal.isVisible().catch(() => false);
-  expect(progressVisible).toBe(false);
+  // The success message appears only once chrome.downloads.download has taken the
+  // file. (T-71: this read the message after a fixed 3 s wait and skipped the
+  // check whenever it had already gone.)
+  await expect(reviewPage.locator('#message')).toContainText('Exported as JSON', { timeout: 15_000 });
+  await expect(reviewPage.locator('#progressModal')).toBeHidden();
 
   await reviewPage.close().catch(() => {});
 });
 
 test('popup: export selected session as JSON triggers download', async () => {
   // First record a session so there is one to export
-  const result = await recordSession(context, extensionId, 'Popup Export Test');
-  if (!result?.sessionId) return;
-
-  const { reviewPage } = result;
-  await reviewPage?.close().catch(() => {});
-
-  await new Promise(r => setTimeout(r, 800));
+  const { sessionId, reviewPage } = await recordSession(context, extensionId, 'Popup Export Test');
+  await reviewPage.close().catch(() => {});
 
   const popup = await openPopupExportTab(context, extensionId);
   const dropdown = popup.locator('#sessionDropdown');
+  await expect(dropdown.locator(`option[value="${sessionId}"]`)).toHaveCount(1);
+  await dropdown.selectOption(sessionId);
 
-  // Wait for dropdown to have options
-  await popup.waitForTimeout(600);
-  const optionCount = await dropdown.locator('option').count();
-  if (optionCount <= 1) {
-    // No sessions — skip
-    await popup.close();
-    return;
-  }
-
-  // Select first real session
-  const options = await dropdown.locator('option').all();
-  for (const opt of options) {
-    const val = await opt.getAttribute('value');
-    if (val) {
-      await dropdown.selectOption(val);
-      break;
-    }
-  }
-  await popup.waitForTimeout(200);
-
-  // Select JSON format
+  // JSON sits under "More formats" (T-70), and the radios are drawn over, so
+  // check it with force. (T-71: the old check skipped the hidden radio and
+  // exported the default Word file.)
+  await popup.locator('#moreFormats > summary').click();
   const jsonRadio = popup.locator('input[name="format"][value="json"]');
-  if (await jsonRadio.isVisible().catch(() => false)) {
-    await jsonRadio.check({ force: true });
-  }
+  await jsonRadio.check({ force: true });
+  await expect(jsonRadio).toBeChecked();
 
-  // Click export
-  const exportBtn = popup.locator('#exportBtn');
-  await exportBtn.click();
-  await popup.waitForTimeout(3_000);
-
-  // Check message
-  const messageEl = popup.locator('#message');
-  const messageText = await messageEl.textContent().catch(() => '');
-  const messageVisible = await messageEl.isVisible().catch(() => false);
-
-  console.log('Popup export message:', messageText, 'visible:', messageVisible);
-
-  if (messageVisible) {
-    expect(messageText.toLowerCase()).not.toContain('fail');
-    expect(messageText.toLowerCase()).not.toContain('error');
-  }
+  await popup.locator('#exportBtn').click();
+  await expect(popup.locator('#message')).toContainText(/Exported as .*\.json/, { timeout: 15_000 });
 
   await popup.close();
 });
@@ -775,120 +558,60 @@ test('popup: export selected session as JSON triggers download', async () => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 test('popup: recorded session appears in Export tab dropdown', async () => {
-  const result = await recordSession(context, extensionId, 'Session List Test');
-  if (!result?.sessionId) return;
-
-  const { reviewPage } = result;
-  await reviewPage?.close().catch(() => {});
-  await new Promise(r => setTimeout(r, 800));
+  const { sessionId, reviewPage } = await recordSession(context, extensionId, 'Session List Test');
+  await reviewPage.close().catch(() => {});
 
   const popup = await openPopupExportTab(context, extensionId);
-  const dropdown = popup.locator('#sessionDropdown');
-  await popup.waitForTimeout(500);
-
-  const options = await dropdown.locator('option').all();
-  const sessionValues = [];
-  for (const opt of options) {
-    const val = await opt.getAttribute('value');
-    if (val) sessionValues.push(val);
-  }
-
-  expect(sessionValues.length).toBeGreaterThan(0);
-  console.log('Session IDs in dropdown:', sessionValues);
+  await expect(popup.locator(`#sessionDropdown option[value="${sessionId}"]`)).toHaveCount(1);
 
   await popup.close();
 });
 
 test('popup: deleting a session removes it from the dropdown', async () => {
   // Record a fresh session to delete
-  const result = await recordSession(context, extensionId, 'Delete Me Session');
-  if (!result?.sessionId) return;
-
-  const { sessionId, reviewPage } = result;
-  await reviewPage?.close().catch(() => {});
-  await new Promise(r => setTimeout(r, 800));
+  const { sessionId, reviewPage } = await recordSession(context, extensionId, 'Delete Me Session');
+  await reviewPage.close().catch(() => {});
 
   const popup = await openPopupExportTab(context, extensionId);
   const dropdown = popup.locator('#sessionDropdown');
-  await popup.waitForTimeout(500);
-
-  // Count before delete
+  const option = dropdown.locator(`option[value="${sessionId}"]`);
+  await expect(option).toHaveCount(1);
   const beforeOptions = await dropdown.locator('option[value]').count();
 
-  // Select our new session
-  const optionToSelect = dropdown.locator(`option[value="${sessionId}"]`);
-  const optionExists = await optionToSelect.count() > 0;
-  if (!optionExists) {
-    // Session may not be in dropdown if it wasn't populated yet
-    await popup.close();
-    return;
-  }
-
   await dropdown.selectOption(sessionId);
-  await popup.waitForTimeout(200);
 
   // Click delete — use page dialog handler to auto-confirm
   popup.on('dialog', dialog => dialog.accept());
   await popup.locator('#deleteSessionBtn').click();
-  await popup.waitForTimeout(1_000);
 
-  // Count after delete
-  const afterOptions = await dropdown.locator('option[value]').count();
-  expect(afterOptions).toBeLessThan(beforeOptions);
+  await expect(option).toHaveCount(0);
+  expect(await dropdown.locator('option[value]').count()).toBeLessThan(beforeOptions);
 
-  console.log(`Sessions before: ${beforeOptions}, after: ${afterOptions}`);
   await popup.close();
 });
 
 test('popup: view steps button opens review page for selected session', async () => {
-  const result = await recordSession(context, extensionId, 'View Steps Test');
-  if (!result?.sessionId) return;
-
-  const { sessionId, reviewPage } = result;
-  await reviewPage?.close().catch(() => {});
-  await new Promise(r => setTimeout(r, 800));
+  const { sessionId, reviewPage } = await recordSession(context, extensionId, 'View Steps Test');
+  await reviewPage.close().catch(() => {});
 
   const popup = await openPopupExportTab(context, extensionId);
-  await popup.waitForTimeout(500);
-
   const dropdown = popup.locator('#sessionDropdown');
-  const optionExists = await dropdown.locator(`option[value="${sessionId}"]`).count() > 0;
-  if (!optionExists) {
-    await popup.close();
-    return;
-  }
-
+  await expect(dropdown.locator(`option[value="${sessionId}"]`)).toHaveCount(1);
   await dropdown.selectOption(sessionId);
-  await popup.waitForTimeout(200);
 
-  // Click View Steps — new tab opens
+  // Click View Steps — new tab opens. (T-71: a try/catch here also swallowed the
+  // assertions below, so a wrong page or none at all passed.)
   const newPagePromise = context.waitForEvent('page', { timeout: 8_000 });
   await popup.locator('#viewStepsBtn').click();
+  const newPage = await newPagePromise;
+  await newPage.waitForLoadState('domcontentloaded');
 
-  try {
-    const newPage = await newPagePromise;
-    await newPage.waitForLoadState('domcontentloaded');
-    await newPage.waitForTimeout(2_000);
+  expect(newPage.url()).toContain('review-standalone.html');
+  expect(newPage.url()).toContain(sessionId);
+  await expect(newPage.locator('#stepsContainer .step-card').first()).toBeVisible({ timeout: 10_000 });
 
-    const url = newPage.url();
-    expect(url).toContain('review-standalone.html');
-    expect(url).toContain(sessionId);
-
-    // Should not show "Session not found" error
-    const messageEl = newPage.locator('#message');
-    const messageText = await messageEl.textContent().catch(() => '');
-    if (await messageEl.isVisible().catch(() => false)) {
-      expect(messageText.toLowerCase()).not.toContain('not found');
-      expect(messageText.toLowerCase()).not.toContain('failed');
-    }
-
-    await newPage.close().catch(() => {});
-  } catch {
-    // review page didn't open
-    console.warn('View steps new tab did not open in time');
-  }
-
-  await popup.close();
+  await newPage.close().catch(() => {});
+  await popup.close().catch(() => {}); // the popup closes itself after opening the tab
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -955,101 +678,61 @@ test('content script captures click and type interactions during recording', asy
 
   // Start recording via explicit tabId
   const popup = await openPopup(context, extensionId);
-  const startBtn = popup.locator('#startBtn');
-  if (!(await startBtn.isVisible().catch(() => false))) {
-    await popup.close();
-    await target.close();
-    return;
-  }
+  await expect(popup.locator('#startBtn')).toBeVisible();
 
-  const targetTabId = await popup.evaluate(async (origin) => {
+  const targetTabId = await popup.evaluate(async (url) => {
     const tabs = await chrome.tabs.query({});
-    return tabs.find(t => t.url?.startsWith(origin))?.id ?? null;
-  }, TEST_ORIGIN);
+    return tabs.find(t => t.url === url)?.id ?? null;
+  }, `${TEST_ORIGIN}/content-script-test`);
+  expect(targetTabId, 'target tab should be found').not.toBeNull();
 
-  if (!targetTabId) {
-    await popup.close();
-    await target.close();
-    console.warn('[test] target tab not found — skipping content script test');
-    return;
-  }
-
-  const startResult = await popup.evaluate(async ({ tid, url }) => {
-    return new Promise(resolve => {
-      chrome.runtime.sendMessage({
-        action: 'startRecording',
-        tabId: tid,
-        tabInfo: { url, title: 'Content Script Test', width: 1280, height: 800, tabId: tid }
-      }, resolve);
-    });
-  }, { tid: targetTabId, url: `${TEST_ORIGIN}/content-script-test` });
-
-  await popup.waitForTimeout(800);
+  const startResult = await popup.evaluate(({ tid, url }) => new Promise(resolve => {
+    chrome.runtime.sendMessage({
+      action: 'startRecording',
+      tabId: tid,
+      tabInfo: { url, title: 'Content Script Test', width: 1280, height: 800, tabId: tid }
+    }, resolve);
+  }), { tid: targetTabId, url: `${TEST_ORIGIN}/content-script-test` });
   await popup.close().catch(() => {});
-
-  if (!startResult?.success) {
-    await target.close().catch(() => {});
-    console.warn('[test] startRecording failed:', startResult?.error);
-    return;
-  }
-
-  // Perform actions on target
-  await target.bringToFront();
-  await target.locator('#field1').click();
-  await target.locator('#field1').fill('John');
-  await target.waitForTimeout(300);
-  await target.locator('#field2').fill('john@test.com');
-  await target.waitForTimeout(300);
-  await target.locator('#btn1').click();
-  await target.waitForTimeout(300);
-  await target.locator('#sel1').selectOption('a');
-  await target.waitForTimeout(300);
-
-  // Stop recording
-  const popup2 = await openPopup(context, extensionId);
-  const stopBtn = popup2.locator('#stopBtn');
-  const isEnabled = await stopBtn.isEnabled().catch(() => false);
-
-  if (!isEnabled) {
-    await popup2.close();
-    await target.close();
-    return;
-  }
-
-  const newPagePromise = context.waitForEvent('page', { timeout: 10_000 });
-  await stopBtn.click();
-  await popup2.waitForTimeout(500);
+  expect(startResult?.success, `startRecording failed: ${startResult?.error}`).toBe(true);
 
   let reviewPage = null;
   try {
+    // Perform actions on target
+    await target.bringToFront();
+    await target.locator('#field1').click();
+    await target.locator('#field1').fill('John');
+    await target.waitForTimeout(300);
+    await target.locator('#field2').fill('john@test.com');
+    await target.waitForTimeout(300);
+    await target.locator('#btn1').click();
+    await target.waitForTimeout(300);
+    await target.locator('#sel1').selectOption('a');
+    await target.waitForTimeout(300);
+
+    // Stop recording; the background opens the review page
+    const popup2 = await openPopup(context, extensionId);
+    await expect(popup2.locator('#stopBtn')).toBeEnabled();
+    const newPagePromise = context.waitForEvent('page', { timeout: 10_000 });
+    await popup2.locator('#stopBtn').click();
     reviewPage = await newPagePromise;
-    await reviewPage.waitForLoadState('domcontentloaded');
-    await reviewPage.waitForTimeout(2_500);
-  } catch {
-    // review did not open
+    await popup2.close().catch(() => {});
+  } finally {
+    if (!reviewPage) await stopIfRecording(context, extensionId);
+    await target.close().catch(() => {});
   }
 
-  await popup2.close().catch(() => {});
-  await target.close().catch(() => {});
-
-  if (!reviewPage) return;
-
-  // Verify steps were captured
-  const stepItems = reviewPage.locator('.step-item, [class*="step-card"], [class*="step-row"]');
-  const stepCount = await stepItems.count();
-
-  console.log(`Steps captured for click+type+select test: ${stepCount}`);
-
-  const stepCountText = await reviewPage.locator('#sessionStepCount').textContent().catch(() => '');
-  console.log('Step count text:', stepCountText);
-
-  await reviewPage.close().catch(() => {});
+  await reviewPage.waitForLoadState('domcontentloaded');
 
   // We performed 4 distinct interactions (type ×2, click, select). The button
   // click and the select change are captured synchronously; the two typed
   // fields land via the 800ms input debounce. Require at least the two
   // synchronous captures — 0 here means interaction capture is broken.
-  expect(stepCount).toBeGreaterThanOrEqual(2);
+  const stepItems = reviewPage.locator('#stepsContainer .step-card');
+  await expect.poll(() => stepItems.count(), { timeout: 10_000 }).toBeGreaterThanOrEqual(2);
+  console.log(`Steps captured for click+type+select test: ${await stepItems.count()}`);
+
+  await reviewPage.close().catch(() => {});
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

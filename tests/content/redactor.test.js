@@ -218,3 +218,83 @@ describe('Redactor — E-7 names and addresses (opt-in)', () => {
     }
   });
 });
+
+// ──────────────────────────────────────────────
+// T-77: fields the 1.1.10 security pass found unmasked
+// ──────────────────────────────────────────────
+
+describe('T-77: shouldIgnoreField recognises more sensitive fields', () => {
+  let redactor;
+  beforeEach(() => { redactor = new Redactor(); document.body.innerHTML = ''; });
+
+  it.each(['user_pass', 'pass', 'passcode', 'pinCode', 'pin_code', 'cardCvc', 'card_cvc', 'otp',
+    'mfa_code', 'verification_code', '2fa', 'iban', 'accessKey', 'privateKey', 'one-time-code'])(
+    'name="%s"', (name) => {
+      expect(redactor.shouldIgnoreField(makeInput({ type: 'text', name }))).toBe(true);
+    });
+
+  it.each(['author', 'fullName', 'search', 'promo_code', 'zip_code', 'passenger_count', 'company', 'pinterest_url'])(
+    'does not flag name="%s"', (name) => {
+      expect(redactor.shouldIgnoreField(makeInput({ type: 'text', name }))).toBe(false);
+    });
+
+  it('reads the visible <label for>', () => {
+    document.body.innerHTML = '<label for="f">Password</label><input type="text" id="f">';
+    expect(redactor.shouldIgnoreField(document.getElementById('f'))).toBe(true);
+  });
+
+  it('reads a wrapping <label>', () => {
+    document.body.innerHTML = '<label>CVV <input id="c"></label>';
+    expect(redactor.shouldIgnoreField(document.getElementById('c'))).toBe(true);
+  });
+
+  it('reads aria-labelledby', () => {
+    document.body.innerHTML = '<span id="l">Card security code</span><input id="c" aria-labelledby="l">';
+    expect(redactor.shouldIgnoreField(document.getElementById('c'))).toBe(true);
+  });
+
+  it('ignores a label too long to be a field name', () => {
+    document.body.innerHTML = `<label for="n">${'Please read our password policy and the terms. '.repeat(4)}</label><input id="n">`;
+    expect(redactor.shouldIgnoreField(document.getElementById('n'))).toBe(false);
+  });
+
+  it('checks every autocomplete token (cc-number webauthn)', () => {
+    const el = makeInput({ type: 'text', name: 'x' });
+    el.setAttribute('autocomplete', 'cc-number webauthn');
+    expect(redactor.shouldIgnoreField(el)).toBe(true);
+  });
+
+  it('a password field stays sensitive after "show password" makes it text', () => {
+    const el = makeInput({ type: 'password', name: 'x' });
+    expect(redactor.shouldIgnoreField(el)).toBe(true);
+    el.type = 'text';
+    expect(redactor.shouldIgnoreField(el)).toBe(true);
+  });
+
+  it('reads the name attribute of a custom element', () => {
+    const host = document.createElement('my-secret-input');
+    host.setAttribute('name', 'password');
+    document.body.appendChild(host);
+    expect(redactor.shouldIgnoreField(host)).toBe(true);
+  });
+});
+
+describe('T-84: maskValue on very long values', () => {
+  it('masks a 50,000-character value quickly and keeps the stored length bounded', () => {
+    const redactor = new Redactor();
+    const el = makeInput({ type: 'text', name: 'notes' });
+    const big = 'a'.repeat(50_000) + ' jane@acme.com';
+    const t0 = performance.now();
+    const out = redactor.maskValue('jane@acme.com ' + big, el);
+    expect(performance.now() - t0).toBeLessThan(1000);
+    expect(out.length).toBeLessThanOrEqual(5010); // scan cap plus a slightly longer mask
+    expect(out).not.toContain('jane@acme.com');
+  });
+
+  it('returns a long harmless value unchanged so it is not flagged as masked', () => {
+    const redactor = new Redactor();
+    const el = makeInput({ type: 'text', name: 'notes' });
+    const big = 'b'.repeat(20_000);
+    expect(redactor.maskValue(big, el)).toBe(big);
+  });
+});

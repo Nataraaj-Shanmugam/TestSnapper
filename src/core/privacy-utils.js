@@ -10,14 +10,59 @@
  * Keep the two in sync — both are covered by tests.
  */
 
-// Query-string keys whose values are almost always secrets. Matched case-insensitively.
-const SENSITIVE_QUERY_KEYS =
-  /^(token|access_token|refresh_token|id_token|code|key|api_key|apikey|password|passwd|pwd|secret|client_secret|sig|signature|auth|authorization|session|sessionid|sid|jwt|otp|reset|reset_token|magic|verify|verification|nonce|state|ticket)$/i;
+// T-76: query keys are compared after normalising — lower-cased, with `-`, `_`,
+// `.` and spaces removed — so `access-token`, `accessToken` and `ACCESS_TOKEN`
+// are one key. The old exact-match list missed every spelling but one.
+// Short words that are only secret on their own (`code`, `key`, `sig`).
+const SENSITIVE_KEY_EXACT = new Set([
+  'code', 'key', 'sig', 'sid', 'auth', 'session', 'jwt', 'otp', 'pin', 'pass', 'reset', 'magic',
+  'verify', 'verification', 'nonce', 'state', 'ticket', 'hash', 'hmac', 'saml', 'samlresponse',
+  'samlrequest', 'ssn'
+]);
+// Any key containing one of these is a secret (`csrf_token`, `client_secret`, `X-Amz-Signature`).
+const SENSITIVE_KEY_PART =
+  /token|secret|passw|passwd|pwd|passcode|apikey|accesskey|privatekey|secretkey|signingkey|signature|credential|sessionid|sessionkey|authorization|authcode|authkey|codeverifier|codechallenge|otp|mfa|2fa|verificationcode|resetcode/;
+// Cloud-signed URL parameters (S3, GCS) carry the signature across several keys.
+const SENSITIVE_KEY_PREFIX = /^(xamz|xgoog)/;
+
+function normaliseKey(key) {
+  return String(key).toLowerCase().replace(/[-_.\s]/g, '');
+}
+
+/**
+ * T-76: is this query or fragment parameter name one whose value is a secret?
+ * @param {string} key
+ * @returns {boolean}
+ */
+export function isSensitiveParamKey(key) {
+  const k = normaliseKey(key);
+  if (!k) return false;
+  return SENSITIVE_KEY_EXACT.has(k) || SENSITIVE_KEY_PART.test(k) || SENSITIVE_KEY_PREFIX.test(k);
+}
+
+/**
+ * Remove sensitive keys from a query string (without its leading `?`).
+ * Returns the input unchanged when nothing was removed, so harmless URLs keep
+ * their exact encoding.
+ */
+function stripSensitiveParams(query) {
+  if (!query || query.indexOf('=') === -1) return query;
+  const params = new URLSearchParams(query);
+  const toDelete = [];
+  params.forEach((_, key) => { if (isSensitiveParamKey(key)) toDelete.push(key); });
+  if (toDelete.length === 0) return query;
+  toDelete.forEach((k) => params.delete(k));
+  return params.toString();
+}
 
 /**
  * Strip sensitive query parameters from a URL, preserving everything else.
  * Applied at CAPTURE time (server-side, in the background) so tokens are never
  * written to storage/backups — not just masked at export (SEC-1 / SEC-6).
+ *
+ * T-76: also covers every fragment parameter (`#token_type=Bearer&access_token=…`),
+ * a query inside a hash route (`#/reset?token=…`), and credentials written into
+ * the URL itself (`https://user:pass@host`).
  *
  * @param {string} url
  * @returns {string} URL with sensitive query params removed, or the original
@@ -27,19 +72,63 @@ export function sanitizeUrl(url) {
   if (!url || typeof url !== 'string') return url || '';
   try {
     const parsed = new URL(url);
-    const toDelete = [];
-    parsed.searchParams.forEach((_, key) => {
-      if (SENSITIVE_QUERY_KEYS.test(key)) toDelete.push(key);
-    });
-    toDelete.forEach((k) => parsed.searchParams.delete(k));
-    // Also drop a token-bearing fragment (e.g. #access_token=… in OAuth implicit flow).
-    if (parsed.hash && SENSITIVE_QUERY_KEYS.test(parsed.hash.replace(/^#/, '').split('=')[0])) {
-      parsed.hash = '';
+    if (parsed.username || parsed.password) {
+      parsed.username = '';
+      parsed.password = '';
+    }
+    if (parsed.search) {
+      const query = stripSensitiveParams(parsed.search.slice(1));
+      if (query !== parsed.search.slice(1)) parsed.search = query;
+    }
+    if (parsed.hash) {
+      const frag = parsed.hash.slice(1);
+      const q = frag.indexOf('?');
+      let next = frag;
+      if (q !== -1) {
+        // Hash route with its own query: #/reset?token=…
+        const query = stripSensitiveParams(frag.slice(q + 1));
+        next = query ? `${frag.slice(0, q)}?${query}` : frag.slice(0, q);
+      } else if (frag.indexOf('=') !== -1) {
+        // Parameter-shaped fragment: #access_token=…&token_type=Bearer
+        next = stripSensitiveParams(frag);
+      }
+      if (next !== frag) parsed.hash = next;
     }
     return parsed.toString();
   } catch {
     return url;
   }
+}
+
+/**
+ * T-81: mask personal data and secrets in a URL's path, for request URLs the
+ * page made (API capture). Query and fragment secrets are removed by
+ * sanitizeUrl; this covers `/users/jane@acme.com` and `/reset/<long token>`.
+ * Long opaque path segments (20+ characters of letters, digits, `-` and `_`
+ * with at least one digit) are replaced with `{redacted}`; UUID-length ids
+ * are kept readable only when they are plain UUIDs.
+ * @param {string} url
+ * @returns {string}
+ */
+export function maskUrlPath(url) {
+  if (!url || typeof url !== 'string') return url || '';
+  let parsed;
+  try { parsed = new URL(url); } catch { return maskGenericPII(url); }
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const segments = parsed.pathname.split('/').map((seg) => {
+    if (!seg) return seg;
+    let decoded = seg;
+    try { decoded = decodeURIComponent(seg); } catch { /* keep raw */ }
+    if (UUID.test(decoded)) return seg;
+    if (decoded.length >= 20 && /^[A-Za-z0-9._~+=-]+$/.test(decoded) && /\d/.test(decoded) && /[A-Za-z]/.test(decoded)) {
+      return '{redacted}';
+    }
+    const masked = maskGenericPII(decoded);
+    return masked === decoded ? seg : encodeURIComponent(masked).replace(/%2A/gi, '*').replace(/%40/g, '@');
+  });
+  const path = segments.join('/');
+  if (path === parsed.pathname) return parsed.toString();
+  return `${parsed.origin}${path}${parsed.search}${parsed.hash}`;
 }
 
 /**

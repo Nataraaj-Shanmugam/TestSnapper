@@ -10,7 +10,6 @@
   "minimum_chrome_version": "105",
   "permissions": [
     "tabs",
-    "activeTab",
     "storage",
     "unlimitedStorage",
     "downloads",
@@ -22,7 +21,7 @@
     "<all_urls>"
   ],
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'"
+    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'"
   },
   "background": {
     "service_worker": "src/background/background.js",
@@ -66,15 +65,5 @@
       },
       "description": "Stop recording"
     }
-  },
-  "web_accessible_resources": [
-    {
-      "resources": [
-        "src/assets/icons/*"
-      ],
-      "matches": [
-        "chrome-extension://*/*"
-      ]
-    }
-  ]
+  }
 }

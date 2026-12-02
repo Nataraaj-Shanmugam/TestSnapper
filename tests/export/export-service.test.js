@@ -377,3 +377,22 @@ describe('1.1.8 release-test fixes (T-49, T-54, T-56)', () => {
     expect(content).not.toContain('token=abc');
   });
 });
+
+describe('ExportService — T-78 crafted step numbers', () => {
+  const storage = {
+    getSession: async () => ({ sessionId: 's1', sessionName: 'Restored', createdAt: '2026-12-01T10:00:00Z' }),
+    getSteps: async () => [
+      { id: 'a', sequence: '1\n\n<img src="https://attacker.example/beacon">', action: 'click', fieldName: 'Save', url: 'https://app.test/' },
+      { id: 'b', sequence: 2, action: 'click', fieldName: 'Pay', url: 'https://app.test/' },
+    ],
+    getAllAssets: async () => [],
+  };
+
+  it.each(['markdown', 'csv', 'json'])('%s never prints a non-numeric sequence', async (format) => {
+    const service = new ExportService(storage);
+    const { content } = await service.exportSession('s1', format, () => {});
+    const text = typeof content === 'string' ? content : JSON.stringify(content);
+    expect(text).not.toContain('attacker.example');
+    expect(text).not.toContain('<img');
+  });
+});

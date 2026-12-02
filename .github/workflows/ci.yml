@@ -1,10 +1,11 @@
-# T-45: run the unit tests, the production build and the end-to-end suite on
-# every push and pull request.
+# T-45: run the unit tests, the production build and the end-to-end suite.
+# Only V1.1.11 is tested: 1.1.10 is uploaded to the Web Store and frozen, so
+# pushes to it and pull requests from it run nothing.
 name: CI
 
 on:
   push:
-    branches: [master, 'V*', 'fix/**']
+    branches: ['V1.1.11']
   pull_request:
 
 permissions:
@@ -12,7 +13,9 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || github.head_ref == 'V1.1.11'
+    # Pinned: ubuntu-latest became 26.04, where Playwright 1.59 cannot install Chromium.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4

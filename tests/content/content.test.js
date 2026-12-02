@@ -5,7 +5,7 @@
  * trusted (isTrusted === false), so capture handlers are exercised through the
  * functions they call; the untrusted-event gate itself is tested as such.
  */
-import { describe, it, expect, beforeAll, beforeEach, onTestFinished } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, onTestFinished, vi } from 'vitest';
 import { createRequire } from 'module';
 import { createChromeMock } from '../helpers/chrome-mock.js';
 
@@ -324,5 +324,78 @@ describe('content — release re-test follow-ups', () => {
     await cs.handleClick(trusted(document.getElementById('b'), { detail: 1 }));
     await tick(30);
     expect(sentSteps()).toEqual([expect.objectContaining({ action: 'click', fieldName: 'Submit' })]);
+  });
+});
+
+describe('content — 1.1.10 security pass (T-77, T-80)', () => {
+  const trusted = (target, extra = {}) => ({ isTrusted: true, target, preventDefault() {}, ...extra });
+
+  function shadowField(html) {
+    document.body.innerHTML = '<div id="host"></div>';
+    const host = document.getElementById('host');
+    const root = host.attachShadow({ mode: 'open' });
+    root.innerHTML = html;
+    return { host, root };
+  }
+
+  it('T-80: a page-dispatched (untrusted) submit adds no step', async () => {
+    document.body.innerHTML = '<form id="f" aria-label="Transfer funds"><button>Go</button></form>';
+    cs.handleSubmit({ isTrusted: false, target: document.getElementById('f'), preventDefault() {} });
+    await tick(30);
+    expect(sentSteps()).toEqual([]);
+  });
+
+  it('T-77: typing into an input inside an open shadow root is recorded with its label', async () => {
+    const { host, root } = shadowField('<label>Shadow field <input id="i" value="shadow value"></label>');
+    const input = root.getElementById('i');
+    await cs.handleChange(trusted(host, { composedPath: () => [input, root, host, document.body] }));
+    await tick(30);
+    expect(sentSteps()).toEqual([expect.objectContaining({ action: 'type', fieldName: 'Shadow field', value: 'shadow value' })]);
+  });
+
+  it('T-77: a password inside a shadow root is masked', async () => {
+    const { host, root } = shadowField('<label>Password <input id="p" type="password" value="Hunter2!"></label>');
+    const input = root.getElementById('p');
+    await cs.handleChange(trusted(host, { composedPath: () => [input, root, host, document.body] }));
+    await tick(30);
+    const [step] = sentSteps();
+    expect(step.value).not.toContain('Hunter2');
+    expect(step.isSensitive).toBe(true);
+  });
+
+  it('T-77: screenshots cover a card number in a plain field and a password in a shadow root', () => {
+    const rect = { left: 10, top: 10, right: 210, bottom: 40, width: 200, height: 30 };
+    const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect);
+    try {
+      document.body.innerHTML = '<input id="notes" name="notes" value="4242 4242 4242 4242"><input id="city" name="city" value="Paris"><div id="host"></div>';
+      const root = document.getElementById('host').attachShadow({ mode: 'open' });
+      root.innerHTML = '<input type="password" value="Hunter2!">';
+      const masks = cs.coverSensitiveFields();
+      expect(masks.length).toBe(2);
+      masks.forEach((m) => m.remove());
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe('content — T-85 date and time fields', () => {
+  const trusted = (target, extra = {}) => ({ isTrusted: true, target, preventDefault() {}, ...extra });
+
+  it('a change on a date field waits for typing to stop instead of recording each segment', async () => {
+    document.body.innerHTML = '<label for="d">Start date</label><input id="d" type="date" value="0002-12-03">';
+    const el = document.getElementById('d');
+    await cs.handleChange(trusted(el));
+    el.value = '0020-12-03';
+    await cs.handleChange(trusted(el));
+    el.value = '2026-12-03';
+    await cs.handleChange(trusted(el));
+    await tick(30);
+    expect(sentSteps()).toEqual([]);
+    expect(cs.state.pendingInputs.has(el)).toBe(true);
+    clearTimeout(cs.state.pendingInputs.get(el));
+    await cs.commitInput(el);
+    await tick(30);
+    expect(sentSteps().map((s) => [s.action, s.fieldName, s.value])).toEqual([['type', 'Start date', '2026-12-03']]);
   });
 });

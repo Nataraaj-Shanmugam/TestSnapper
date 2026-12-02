@@ -22,6 +22,7 @@ import { Utils } from '../../core/utils.js';
 import { Logger } from '../../core/logger.js';
 import { stepsKey, assetIndexKey, assetKey } from '../../core/storage-keys.js';
 import { setupTheme } from '../theme.js';
+import { MAX_BACKUP_BYTES } from '../../core/backup-validator.js';
 
 Logger.info("✅ TestSnapper Popup loaded");
 
@@ -560,7 +561,8 @@ function setupV12PopupFeatures() {
   // nothing. (Imports still wait for Save: see handleImportSettings.)
   document.getElementById('settings-tab')?.addEventListener('change', (e) => {
     const id = e.target && e.target.id;
-    if (id === 'settingsProfile' || id === 'importSettingsFile') return;
+    // T-86: the file pickers are in this tab too; picking a backup is not a settings edit.
+    if (id === 'settingsProfile' || id === 'importSettingsFile' || id === 'restoreFileInput') return;
     syncProfileSelect();
     autoSaveSettings();
   });
@@ -1010,6 +1012,13 @@ async function handleRestoreAll(event) {
 
   if (!file.name.endsWith('.json')) {
     showMessage("Invalid file type. Please select a .json backup file.", "error");
+    return;
+  }
+
+  // T-78: the whole file is read into memory; refuse one too large to be a backup.
+  if (file.size > MAX_BACKUP_BYTES) {
+    showMessage(`This file is too large to be a TestSnapper backup (over ${Math.round(MAX_BACKUP_BYTES / 1024 / 1024)} MB).`, "error");
+    event.target.value = '';
     return;
   }
 

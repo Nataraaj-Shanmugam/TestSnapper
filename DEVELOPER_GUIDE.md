@@ -43,7 +43,7 @@ once, in `CONTENT_SCRIPT_FILES` in `background.js`, in load order. `content.js` 
 |---|---|---|
 | Content scripts | Can be injected twice into one frame | Uses top-level `var`, `if (!window.X)` around classes, init guards |
 | Service worker | No DOM; can be killed at any time | Persists `activeRecording` on every change; uses `OffscreenCanvas` |
-| Extension pages | CSP `script-src 'self'` | Loads vendored libraries with `chrome.runtime.getURL()` |
+| Extension pages | CSP `script-src 'self'`, `connect-src 'self'`, `img-src 'self' data: blob:` (T-79: no network) | Loads vendored libraries with `chrome.runtime.getURL()` |
 | Everywhere | No network requests | Has no web fonts, analytics or CDN fallbacks |
 
 ## 2. A recording, end to end

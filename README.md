@@ -73,11 +73,11 @@ Full policy: [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
 
 | Permission | Why |
 |---|---|
-| `tabs`, `activeTab` | Know which tab is recorded, and capture it |
+| `tabs` | Know which tab is recorded, and capture it |
 | `scripting`, `<all_urls>` | Attach the recorder to the site you test, only while recording |
 | `storage`, `unlimitedStorage` | Keep sessions and screenshots on your computer |
 | `downloads` | Save exports and backups |
-| `notifications` | Tell you if an interrupted recording couldn't be recovered |
+| `notifications` | Tell you if an interrupted recording couldn't be recovered, or stopped because its tab closed |
 | `webRequest` | API call capture, off by default. Used only while a recording runs with the setting on |
 
 ## Develop
