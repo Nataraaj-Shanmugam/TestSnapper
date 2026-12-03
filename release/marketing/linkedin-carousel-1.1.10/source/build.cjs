@@ -136,7 +136,7 @@ const slides = [
       <li><span>3</span>Press Start</li>
     </ol>
     <p class="gh" data-body>Bugs and ideas: <code>${GITHUB}</code></p>
-    <p class="question" data-body>What's the most tedious part of your test documentation?</p>
+    <p class="question" data-body>After a test run, how many minutes does writing it up take you?</p>
     <p class="repost" data-body>Repost if a tester you know still writes steps by hand.</p>`, { tone: 'dark' })
 ];
 

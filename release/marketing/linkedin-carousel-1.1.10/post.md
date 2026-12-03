@@ -5,29 +5,48 @@ title: *Stop writing test steps by hand*. The `slide-*.png` files are the same s
 
 The slides follow the project site (`docs/index.html`): its order, headlines, Inter type and
 components. **Post it once 1.1.10 is live on the Web Store**; the site's panel shows the 1.1.10 look.
+Best timing is around 9 December, the one-year mark the post opens with.
 
-## Post text (1,285 characters)
+## Post text (1,626 characters)
 
 ```text
-Writing test steps by hand was the slowest part of my QA day, so I made the browser write them.
+One year ago I released a free Chrome extension that writes your test steps while you do manual testing. It's used globally now.
 
-The routine never changed. Run the test, then retype every click into a test case. Capture screenshots, crop them, paste them in order. Then watch two testers word the same step two different ways.
+If you've written test documentation, you know the routine. You run the test, then do it all again in a document: retype every click, take a screenshot, crop it, paste it under the right step. Then a colleague words the same step differently and the test cases stop matching.
 
-So I built TestSnapper, a free, open-source Chrome extension. It's been on the Chrome Web Store since December 2025, it's used in 14 countries, and it's rated 4.7.
+I've been writing test automation since 2015, and that part of QA never got faster. So I built TestSnapper for my own testing.
 
-Press Start, test the way you always do, press Stop. Every click and entry becomes a numbered step named after the field you used: Type "Jane Doe" in Full name, not a CSS selector. Take screenshots where you need them, mark each step Pass or Fail, then export to PDF, Word, CSV, JSON or Markdown.
+Press Start and test the way you always do. Every click and entry becomes a numbered step named after the field you used, like Type "Jane Doe" in Full name. Take screenshots with Ctrl+Shift+S, press Stop, and mark each step Pass or Fail, with the actual result when it fails.
 
-Card numbers never get stored. Passwords, cards and tokens are masked before they're saved, those fields are blacked out in screenshots, and nothing leaves your computer.
+PDF and Word exports keep the screenshots, so each regression run has its test evidence in one file. CSV, JSON and Markdown export the steps alone, and Copy steps pastes a numbered list into a bug report in any tracker.
 
-Try it on your next test:
+Testers record real logins and checkouts, so passwords and card numbers are masked before anything is saved and blacked out in screenshots. The extension makes no network requests and needs no account.
+
+It's free, open source (MIT) and rated 4.7. The carousel follows one recording from the first click to the ticket. Happy to connect and discuss.
+
+Testers, after a test run, how many minutes does writing it up take you?
+
+Try it on the Chrome Web Store:
 https://chromewebstore.google.com/detail/testsnapper/bmfadpkojaocmadfomifleaghfnipala
 
-A rating on the Web Store helps other testers find it, and bugs and ideas are welcome on GitHub. If you're building AI-assisted testing too, let's connect.
-
-What's the most tedious part of your test documentation?
-
-#SoftwareTesting #QA #SDET
+#SoftwareTesting #ManualTesting #QA #TestAutomation
 ```
+
+## First comment
+
+Post it yourself straight after publishing.
+
+```text
+Source code (MIT): github.com/Nataraaj-Shanmugam/TestSnapper
+If it's useful to you, a rating on the Web Store helps the next tester find it. Bugs and ideas are welcome as GitHub issues.
+```
+
+## Posting checklist
+
+- Visibility *Anyone*: only public posts can be indexed by search engines.
+- Your LinkedIn headline should mention software testing; reach partly depends on it matching the post.
+- Reply to early comments, ideally with a follow-up question.
+- Slide 10's question matches the post's last question; change both together.
 
 ## Notes
 
