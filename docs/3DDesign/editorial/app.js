@@ -114,6 +114,7 @@ async function maybeStart() {
       stage: document.querySelector('.stage'),
       dark: isDark(),
       links: [...document.querySelectorAll('.formats a')].map((a) => a.href),
+      initial: progress(),
     });
     root.classList.add('has-3d');
     scene.setProgress(progress());

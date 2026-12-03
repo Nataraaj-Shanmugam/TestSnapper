@@ -6,14 +6,14 @@ Status: IN PROGRESS
 - [x] 1 Read and plan
 - [x] 2 Vendor libs and fonts
 - [x] 3 Page shell and content
-- [ ] 4 Scene beat 1 (hero + record)
-- [ ] 5 Beat 2 (review and verdict)
-- [ ] 6 Beat 3 (export)
+- [x] 4 Scene beat 1 (hero + record) — written, not yet verified
+- [x] 5 Beat 2 (review and verdict) — written, not yet verified
+- [x] 6 Beat 3 (export) — written, not yet verified
 - [ ] 7 Fallback and accessibility
 - [ ] 8 Verify and fix
 - [ ] 9 Merge
 
-Next: Phase 4, write scene.js (createScene: paper shader, hero unfold, record strips + redaction bar).
+Next: Phase 7/8, serve docs/ and screenshot every beat with Playwright (scratch script outside repo), fix framing, a11y and fallback.
 
 ## Decisions
 - No CLAUDE.md in repo (checked); followed the task spec, onboard.md and .impeccable config.
