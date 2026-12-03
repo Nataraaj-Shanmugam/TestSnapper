@@ -162,8 +162,11 @@ kbd { padding: .05em .4em; border: 1px solid var(--rule); border-bottom-width: 2
 .has-3d #scene { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
 .has-3d .still { display: none; }
 .has-3d .beats { position: absolute; inset: 0; width: min(100% - 2 * var(--gutter), 80rem); margin-inline: auto; left: 0; right: 0; pointer-events: none; }
-.has-3d .beat { position: absolute; left: 0; top: 50%; width: min(31rem, 37%); display: block; padding: 0; border: 0; transform: translateY(calc(-50% + 14px)); opacity: 0; transition: opacity .45s ease, transform .55s cubic-bezier(.2, .7, .2, 1); }
+.has-3d .beat { position: absolute; left: 0; top: 47%; width: min(31rem, 40%); display: block; padding: 0; border: 0; transform: translateY(calc(-50% + 14px)); opacity: 0; transition: opacity .45s ease, transform .55s cubic-bezier(.2, .7, .2, 1); }
 .has-3d .beat.is-active { opacity: 1; transform: translateY(-50%); pointer-events: auto; }
+.has-3d .cap h1 { font-size: min(clamp(2.4rem, 1.4rem + 3.4vw, 4.2rem), 7.4vh); }
+.has-3d .cap .actions { margin-top: 1.6rem; }
+@media (max-height: 800px) { .has-3d .proof { margin-top: 1rem; } .has-3d .cap p { margin-top: .8rem; } }
 .has-3d .beat-nav { position: absolute; top: auto; bottom: clamp(1rem, 3.5vh, 2rem); left: max(var(--gutter), calc((100% - 80rem) / 2)); justify-content: flex-start; padding: 0; background: none; border: 0; }
 .has-3d .beat-nav a { position: relative; padding: .5rem .2rem 0; min-width: 4.8rem; border-radius: 0; background: none; font-size: .8rem; }
 .has-3d .beat-nav a::before { content: ""; position: absolute; left: .2rem; right: .6rem; top: 0; height: 3px; border-radius: 2px; background: var(--rule); }

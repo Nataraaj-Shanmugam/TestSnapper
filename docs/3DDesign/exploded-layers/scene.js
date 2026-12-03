@@ -773,11 +773,12 @@ export async function createScene({ canvas, host, progress = 0 }) {
       const qt = sQ.clone().slerp(fanQ, splitT);
       const sc = lerp(1.25, 1, splitT);
       const hov = hovered === e ? 0.06 : 0;
-      const far = 1 - smooth(clamp((Math.abs(d) - 1.3) / 0.5)); // panes beyond the neighbours fade out
+      // panes beyond the neighbours fade out; on narrower screens the left neighbour too, clear of the captions
+      const far = 1 - smooth(clamp((Math.abs(d) - (d < 0 && w < 1200 ? 0.35 : 1.3)) / 0.45));
       const op = splitT <= 0 ? 0 : lerp(0.22, 1, Math.max(focusK, hovered === e ? 1 : 0)) * smooth(clamp(splitT * 3)) * far;
       if (hov) pos.add(new THREE.Vector3(0, 0, hov));
       e.apply(pos, qt, sc, op, 1);
-      e.focusK = focusK;
+      e.focusK = focusK; e.d = d;
     });
     // draw back to front by depth, so a receding pane never washes over the one in focus
     [...exports].sort((a, b) => a.group.position.z - b.group.position.z).forEach((e, k) => e.setOrder(7 + k));
@@ -833,7 +834,7 @@ export async function createScene({ canvas, host, progress = 0 }) {
       { k: (1 - openT), panes: [page, popup] },
       ...recordShots(st).map((r) => ({ k: openT * (1 - frontT) * r.k, pts: r.pts })),
       { k: frontT * (1 - splitT), panes: [steps] },
-      { k: splitT, panes: exports.filter((e) => e.focusK > 0.3) },
+      { k: splitT, panes: exports.filter((e) => Math.abs(e.d) < (w < 1200 ? 0.6 : 1.25)) },
     ];
     const cam = new THREE.Vector3();
     let kSum = 0;
