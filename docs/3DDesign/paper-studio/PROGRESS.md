@@ -10,10 +10,10 @@ Status: IN PROGRESS
 - [x] 5 Beat 2 (masking + review)
 - [x] 6 Beat 3 (verdict + export)
 - [x] 7 Fallback and accessibility
-- [ ] 8 Verify and fix
+- [x] 8 Verify and fix
 - [ ] 9 Merge
 
-Next: Phase 8, finish the verify matrix (1024 dark, 375, reduced motion), then Phase 9 merge.
+Next: Phase 9, squash-merge into V1.1.10.
 
 ## Decisions
 - The repo has no CLAUDE.md (checked at root and recursively); followed the task's rules instead.
