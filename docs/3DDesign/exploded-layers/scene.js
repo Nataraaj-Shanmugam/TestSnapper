@@ -145,7 +145,7 @@ class Pane {
     this.group.add(this.shadow, this.plate, this.face);
     this.setOrder(order);
     this.face.userData.pane = this;
-    this.opacity = 1; this.shadowK = 1; this.plateK = 1;
+    this.opacity = 1; this.shadowK = 1; this.plateK = 1; this.reveal = 1;
     scene.add(this.group);
   }
   setOrder(o) { this.shadow.renderOrder = o * 10; this.plate.renderOrder = o * 10 + 1; this.face.renderOrder = o * 10 + 2; }
@@ -160,6 +160,13 @@ class Pane {
     return true;
   }
   setPlate(color) { this.plate.material.color.set(color); }
+  // show only the top fraction of the pane (the step list grows as steps print)
+  setReveal(f) {
+    if (f === this.reveal) return;
+    this.reveal = f;
+    this.plate.scale.y = f; this.plate.position.y = -0.018 + this.h * (1 - f) / 2;
+    this.shadow.scale.y = f; this.shadow.position.y = -0.16 + this.h * (1 - f) / 2;
+  }
   apply(pos, quat, scale, op, shadowOp) {
     this.group.position.copy(pos);
     this.group.quaternion.copy(quat);
@@ -170,8 +177,8 @@ class Pane {
     this.shadow.material.opacity = (this.shadowBase ?? 0.2) * shadowOp * op * this.shadowK;
   }
   corners(local = false) {
-    const w = this.w / 2, h = this.h / 2;
-    const pts = [new THREE.Vector3(-w, h, 0), new THREE.Vector3(w, h, 0), new THREE.Vector3(w, -h, 0), new THREE.Vector3(-w, -h, 0)];
+    const w = this.w / 2, h = this.h / 2, b = h - this.h * this.reveal;
+    const pts = [new THREE.Vector3(-w, h, 0), new THREE.Vector3(w, h, 0), new THREE.Vector3(w, b, 0), new THREE.Vector3(-w, b, 0)];
     if (!local) { this.group.updateMatrixWorld(); pts.forEach((p) => p.applyMatrix4(this.group.matrixWorld)); }
     return pts;
   }
@@ -248,7 +255,7 @@ function drawPage(ctx, P, st) {
   rr(ctx, 0.75, 0.75, w - 1.5, h - 1.5, 10); ctx.strokeStyle = P.rule; ctx.lineWidth = 1.5; ctx.stroke();
 }
 
-function sheetFrame(ctx, w, h, P, color, label, tint) {
+function sheetFrame(ctx, w, h, P, color, label, tint, right = false) {
   rr(ctx, 0.75, 0.75, w - 1.5, h - 1.5, 10);
   ctx.fillStyle = tint; ctx.fill();
   ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.setLineDash([6, 5]); ctx.stroke(); ctx.setLineDash([]);
@@ -257,12 +264,16 @@ function sheetFrame(ctx, w, h, P, color, label, tint) {
   [[0, 0, 1, 1], [w, 0, -1, 1], [w, h, -1, -1], [0, h, 1, -1]].forEach(([x, y, sx, sy]) => {
     ctx.beginPath(); ctx.moveTo(x + sx * 3, y + sy * 20); ctx.lineTo(x + sx * 3, y + sy * 3); ctx.lineTo(x + sx * 20, y + sy * 3); ctx.stroke();
   });
-  pill(ctx, 14, h - 34, label, P.surface, color, { stroke: color });
+  // set large: these layers are seen further back than the step pane
+  const font = `600 18px ${FONT}`;
+  ctx.font = font;
+  const lw = ctx.measureText(label).width + 24;
+  pill(ctx, right ? w - 14 - lw : 14, h - 44, label, P.surface, color, { stroke: color, font, h: 30, pad: 12 });
 }
 
 function drawCapture(ctx, P, st) {
   const { w, h } = PAGE;
-  sheetFrame(ctx, w, h, P, P.brand, 'Capture layer', P.dark ? 'rgba(20,32,70,0.10)' : 'rgba(255,255,255,0.10)');
+  sheetFrame(ctx, w, h, P, P.brand, 'Capture layer', P.dark ? 'rgba(20,32,70,0.05)' : 'rgba(255,255,255,0.04)');
   for (const k of Object.keys(FIELDS)) {
     const a = st[k];
     if (!a) continue;
@@ -271,28 +282,30 @@ function drawCapture(ctx, P, st) {
     ctx.globalAlpha = a;
     rr(ctx, x - 5, y - 5, fw + 10, fh + 10, 9);
     ctx.strokeStyle = P.brand; ctx.lineWidth = 2.5; ctx.stroke();
-    ctx.font = `600 13px ${FONT}`;
-    const tw = ctx.measureText(f.call).width + 18;
+    const font = `600 19px ${FONT}`;
+    ctx.font = font;
+    const tw = ctx.measureText(f.call).width + 24;
     const cx = x + fw + 5 - tw;
-    const cy = f.at === 'above' ? y - 33 : y + fh + 9;
-    pill(ctx, cx, cy, f.call, P.brand, P.onBrand, { h: 23 });
+    const cy = f.at === 'above' ? y - 42 : y + fh + 9;
+    pill(ctx, cx, cy, f.call, P.brand, P.onBrand, { h: 31, pad: 12, font });
     ctx.globalAlpha = 1;
   }
 }
 
 function drawMask(ctx, P, st) {
   const { w, h } = PAGE;
-  sheetFrame(ctx, w, h, P, P.mask, 'Mask layer', P.dark ? 'rgba(58,45,18,0.10)' : 'rgba(252,241,220,0.10)');
+  sheetFrame(ctx, w, h, P, P.mask, 'Mask layer', P.dark ? 'rgba(58,45,18,0.05)' : 'rgba(252,241,220,0.05)', true);
   if (st.box > 0) {
     const [x, y, fw, fh] = FIELDS.pass.r;
     ctx.globalAlpha = st.box;
     rr(ctx, x - 4, y - 4, fw + 8, fh + 8, 7);
     ctx.fillStyle = hatch(ctx, P); ctx.fill();
     ctx.strokeStyle = P.mask; ctx.lineWidth = 2; ctx.stroke();
-    ctx.font = `600 13px ${FONT}`;
+    const font = `600 19px ${FONT}`;
+    ctx.font = font;
     const t = 'Masked before saving';
-    const tw = ctx.measureText(t).width + 18;
-    pill(ctx, x + fw / 2 - tw / 2, y + fh / 2 - 11, t, P.maskWash, P.mask, { stroke: P.mask });
+    const tw = ctx.measureText(t).width + 24;
+    pill(ctx, x + fw / 2 - tw / 2, y + fh / 2 - 15, t, P.maskWash, P.mask, { stroke: P.mask, font, h: 30, pad: 12 });
     ctx.globalAlpha = 1;
   }
 }
@@ -351,7 +364,7 @@ function layoutCards(ctx, st) {
 }
 
 function drawSteps(ctx, P, st, thumb) {
-  const w = STEP_W, h = STEP_H;
+  const w = STEP_W, h = st.reveal;
   rr(ctx, 0.75, 0.75, w - 1.5, h - 1.5, 14); ctx.fillStyle = P.surface; ctx.fill();
   ctx.strokeStyle = P.rule; ctx.lineWidth = 1.5; ctx.stroke();
   // header
@@ -377,11 +390,13 @@ function drawSteps(ctx, P, st, thumb) {
   let y = HEAD_H + 6;
   order.forEach((i) => { ys[i] = y; y += L[i].h + 8; });
   // drag animation: interpolate the two moving cards between their slots
+  let liftX = 0;
   if (st.drag > 0 && st.drag < 1) {
     const a = HEAD_H + 6 + L[0].h + 8; // slot of card 2
-    const yUserEnd = a + L[2].h + 8;
-    ys[2] = lerp(a + L[1].h + 8, a, smooth(st.drag));
-    ys[1] = lerp(a, yUserEnd, smooth(clamp((st.drag - 0.25) / 0.75)));
+    const m = smooth(clamp((st.drag - 0.3) / 0.45));
+    ys[2] = lerp(a + L[1].h + 8, a, m);
+    ys[1] = lerp(a, a + L[2].h + 8, m);
+    liftX = 14 * smooth(clamp(st.drag / 0.25)) * (1 - smooth(clamp((st.drag - 0.8) / 0.2)));
   }
   const drawOrder = [0, 1, 3, 4, 5, 2];
   for (const i of drawOrder) {
@@ -391,6 +406,8 @@ function drawSteps(ctx, P, st, thumb) {
     const s = c.s;
     const cy = ys[i] + (1 - a) * 10;
     const lifted = i === 2 && st.drag > 0 && st.drag < 1;
+    ctx.save();
+    if (lifted) ctx.translate(liftX, -liftX * 0.3);
     ctx.globalAlpha = a;
     if (lifted) { ctx.save(); ctx.shadowColor = 'rgba(20,34,71,0.28)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 8; }
     rr(ctx, CARD_X, cy, CARD_W, c.h, 10); ctx.fillStyle = P.surface; ctx.fill();
@@ -462,6 +479,7 @@ function drawSteps(ctx, P, st, thumb) {
       ctx.fillText('no account menu on the page', tx + 86, by + 39);
     }
     ctx.globalAlpha = 1;
+    ctx.restore();
   }
   if (st.count === 0) {
     ctx.font = `400 14px ${FONT}`; ctx.fillStyle = P.soft; ctx.textAlign = 'center';
@@ -620,7 +638,7 @@ export async function createScene({ canvas, host, progress = 0 }) {
   const icon = loadImg('../../icon.png');
   function frame(name) { return loadImg(IMG + name + '.png'); }
   function prefetch() {
-    if (q > 0.02 || target > 0.02) [...USER_FRAMES, ...PASS_FRAMES, 'walk-05-dashboard'].forEach(frame);
+    if (q > 0.02 || target > 0.02) [...USER_FRAMES, ...PASS_FRAMES].forEach(frame);
     if (q > 0.3 || target > 0.3) frame('walk-05b-screenshot');
   }
   frame('walk-02-page');
@@ -633,7 +651,6 @@ export async function createScene({ canvas, host, progress = 0 }) {
     let img = 'walk-02-page', url = 'staging.example.com/sign-in', desat = false;
     if (q >= T.user[0]) img = USER_FRAMES[Math.min(6, Math.floor(seg(userT, [0.05, 0.6]) * 7))];
     if (q >= T.pass[0]) img = PASS_FRAMES[Math.min(6, Math.floor(seg(passT, [0.05, 0.5]) * 7))];
-    if (q >= T.after[0] + 0.006) { img = 'walk-05-dashboard'; url = 'staging.example.com/dashboard'; desat = true; }
     const arrive = (k, at = 0.82) => smooth(seg(q, [T[k][0] + (T[k][1] - T[k][0]) * at, T[k][1]]));
     const appear = [arrive('nav', 0.7), arrive('user'), arrive('pass'), arrive('click', 0.7), smooth(seg(q, [T.after[0], T.after[0] + 0.015])), smooth(seg(q, [T.after[0] + 0.022, T.after[1] - 0.01]))];
     return {
@@ -662,7 +679,16 @@ export async function createScene({ canvas, host, progress = 0 }) {
     const fail = verdict[4];
     const failOpen = smooth(seg(vt, [0.55, 0.85]));
     const count = R.appear.filter((v) => v > 0.5).length;
+    // record: the pane is only as tall as the steps printed so far
+    let reveal = STEP_H;
+    if (mode === 'record') {
+      const L = layoutCards(steps.ctx, { fieldName: 'Field 3', failOpen: 0 });
+      reveal = HEAD_H + 6 + 54;
+      R.appear.forEach((a, i) => { reveal += (L[i].h + 8) * smooth(a); });
+      reveal = Math.round(Math.min(STEP_H, Math.max(HEAD_H + 70, reveal - (count ? 54 : 0) + 10)));
+    }
     return {
+      reveal,
       mode, count, fieldName, editing, selectAll, caret,
       drag: drag > 0 && drag < 1 ? q2(drag, 24) : drag, dragged: drag >= 1,
       verdict: verdict.map((v) => q2(v, 8)), verdicts: vt > 0.02 ? 1 : 0, passN: verdict.slice(0, 4).filter((v) => v > 0.5).length, failN: fail > 0.5 ? 1 : 0, fail,
@@ -685,10 +711,10 @@ export async function createScene({ canvas, host, progress = 0 }) {
     const splitT = ease(seg(q, T.split));
 
     // the stack's frame: a three-quarter product view that turns a little more as it opens
-    const yaw = lerp(0.36, 0.5, openT) + pointer.x * 0.035;
-    const pitch = lerp(-0.1, -0.16, openT) + pointer.y * 0.025;
+    const yaw = lerp(0.34, 0.42, openT) + pointer.x * 0.035;
+    const pitch = lerp(-0.1, -0.14, openT) + pointer.y * 0.025;
     const stackQ = quatYX(yaw, pitch);
-    const U = new THREE.Vector3(0.62, 0.34, 0.95).multiplyScalar(spread);
+    const U = new THREE.Vector3(0.26, 0.15, 0.5).multiplyScalar(spread);
     const toWorld = (v) => v.clone().applyQuaternion(stackQ);
 
     // focus: at most three panes sharp; others dim and step back
@@ -699,24 +725,26 @@ export async function createScene({ canvas, host, progress = 0 }) {
     const stackPane = (pane, layer, f, extra = new THREE.Vector3()) => {
       const ff = lerp(lerp(0.32, 1, f), 0.18, back);
       const local = U.clone().multiplyScalar(layer).add(extra);
-      local.z -= (1 - f) * 0.3 * openT + back * 0.6;
+      local.z -= (1 - f) * 0.3 * openT;
       const op = lerp(dimOp, 1, ff);
-      return { pos: toWorld(local), quat: stackQ.clone(), op };
+      // in Review the stack steps back behind the step pane, clear of the captions
+      const pos = toWorld(local).add(new THREE.Vector3(2.6, 0.4, -3.2).multiplyScalar(back));
+      return { pos, quat: stackQ.clone(), op };
     };
     const capVis = lerp(0.55, 1, openT);
     const pg = stackPane(page, 0, recordFocus.page);
     const cp = stackPane(capture, 1, recordFocus.capture);
     const mk = stackPane(mask, 2, recordFocus.mask);
-    page.apply(pg.pos, pg.quat, 1, pg.op * (1 - splitT * 0.6), 1);
-    capture.apply(cp.pos, cp.quat, 1, cp.op * capVis * (1 - splitT * 0.6), 1);
-    mask.apply(mk.pos, mk.quat, 1, mk.op * capVis * (1 - splitT * 0.6), 1);
+    page.apply(pg.pos, pg.quat, 1, pg.op * (1 - splitT), 1);
+    capture.apply(cp.pos, cp.quat, 1, cp.op * capVis * (1 - splitT), 1);
+    mask.apply(mk.pos, mk.quat, 1, mk.op * capVis * (1 - splitT), 1);
 
     // the step pane: rides the stack while recording, then turns to face the camera
-    const stepsLocal = U.clone().multiplyScalar(3).add(new THREE.Vector3(1.85, 0.25, 0.35 * spread));
+    const stepsLocal = U.clone().multiplyScalar(3).add(new THREE.Vector3(-0.35, -0.3, 3.4).multiplyScalar(spread));
     const stepsStackPos = toWorld(stepsLocal);
-    const frontPos = stepsStackPos.clone().add(new THREE.Vector3(-0.6, -0.3, 1.2));
+    const frontPos = stepsStackPos.clone().add(new THREE.Vector3(-0.6, -0.3, 0.6));
     const sPos = stepsStackPos.clone().lerp(frontPos, frontT);
-    const sQ = stackQ.clone().slerp(new THREE.Quaternion(), frontT);
+    const sQ = stackQ.clone().slerp(new THREE.Quaternion(), lerp(0.4 * openT, 1, frontT));
     const stepsShow = smooth(seg(q, [T.open[0], T.open[0] + 0.05]));
     steps.apply(sPos, sQ, 1, stepsShow * (1 - splitT), 1);
 
@@ -727,24 +755,27 @@ export async function createScene({ canvas, host, progress = 0 }) {
 
     // export panes: split out of the step pane and fan along the same axis
     const fanQ = quatYX(0.3 + pointer.x * 0.03, -0.06 + pointer.y * 0.02);
-    const V = new THREE.Vector3(1.22, 0.16, 0.62);
+    const V = new THREE.Vector3(1.0, 0.12, 0.5);
     const f = lerp(1, 3, ease(seg(q, T.sweep)));
     const fanOrigin = frontPos.clone().add(new THREE.Vector3(0.2, 0.1, -0.4));
     exports.forEach((e, i) => {
+      // the pane in focus sits in front; its neighbours recede along the axis on either side
       const d = i - f;
       const focusK = 1 - smooth(clamp(Math.abs(d) - 0.9, 0, 1));
-      const local = V.clone().multiplyScalar(d);
+      const local = new THREE.Vector3(V.x * d, V.y * d, -V.z * Math.abs(d) * 1.4);
       local.z -= (1 - focusK) * 0.5;
       const fanPos = fanOrigin.clone().add(local.applyQuaternion(fanQ));
       const pos = sPos.clone().lerp(fanPos, splitT);
       const qt = sQ.clone().slerp(fanQ, splitT);
       const sc = lerp(1.25, 1, splitT);
       const hov = hovered === e ? 0.06 : 0;
-      const op = splitT <= 0 ? 0 : lerp(0.35, 1, Math.max(focusK, hovered === e ? 1 : 0)) * smooth(clamp(splitT * 3));
+      const op = splitT <= 0 ? 0 : lerp(0.22, 1, Math.max(focusK, hovered === e ? 1 : 0)) * smooth(clamp(splitT * 3));
       if (hov) pos.add(new THREE.Vector3(0, 0, hov));
       e.apply(pos, qt, sc, op, 1);
       e.focusK = focusK;
     });
+    // draw back to front by depth, so a receding pane never washes over the one in focus
+    [...exports].sort((a, b) => a.group.position.z - b.group.position.z).forEach((e, k) => e.setOrder(7 + k));
 
     // textures
     const pageImg = frame(R.img).img || frame('walk-02-page').img;
@@ -753,6 +784,7 @@ export async function createScene({ canvas, host, progress = 0 }) {
     capture.draw('c' + JSON.stringify(oc) + P.paper, (c) => drawCapture(c, P, oc));
     mask.draw('m' + q2(R.maskBox, 10) + P.paper, (c) => drawMask(c, P, { box: q2(R.maskBox, 10) }));
     const st = stepState(q, R);
+    steps.setReveal(st.reveal / STEP_H);
     const thumb = q > 0.4 ? frame('walk-05b-screenshot').img : null;
     steps.draw('s' + JSON.stringify(st) + !!thumb + P.paper, (c) => drawSteps(c, P, st, thumb));
     popup.draw('pop' + !!icon.img + P.paper, (c) => drawPopup(c, P, icon.img));
@@ -794,13 +826,13 @@ export async function createScene({ canvas, host, progress = 0 }) {
     // camera: fit the panes that matter in this beat into the right part of the viewport
     const sets = [
       { k: (1 - openT), panes: [page, popup] },
-      { k: openT * (1 - frontT), panes: [page, capture, mask, steps] },
+      ...recordShots(st).map((r) => ({ k: openT * (1 - frontT) * r.k, pts: r.pts })),
       { k: frontT * (1 - splitT), panes: [steps] },
-      { k: splitT, panes: exports.filter((e) => e.focusK > 0.5) },
+      { k: splitT, panes: exports.filter((e) => e.focusK > 0.3) },
     ];
     const cam = new THREE.Vector3();
     let kSum = 0;
-    sets.forEach((s) => { if (s.k > 0.0001) { cam.add(fit(s.panes).multiplyScalar(s.k)); kSum += s.k; } });
+    sets.forEach((s) => { if (s.k > 0.0001) { cam.add(fit(s.pts || s.panes.flatMap((p) => p.corners())).multiplyScalar(s.k)); kSum += s.k; } });
     cam.divideScalar(kSum || 1);
     camera.position.copy(cam);
     camera.quaternion.identity();
@@ -808,9 +840,28 @@ export async function createScene({ canvas, host, progress = 0 }) {
 
   // Smallest camera distance (looking down -z) that keeps every corner inside the right-hand region.
   const REGION = { x0: -0.16, x1: 0.95, y0: -0.8, y1: 0.86 };
-  function fit(list) {
-    const pts = [];
-    list.forEach((p) => pts.push(...p.corners()));
+  // Record: the camera follows each action, framing the field on the page and the card it becomes.
+  const ACT_RECT = { nav: [30, 0, 630, 80], user: [110, 215, 560, 310], pass: [110, 290, 560, 390], click: [110, 350, 560, 480] };
+  function cardBottom(st, idx) {
+    const L = layoutCards(steps.ctx, st);
+    let y = HEAD_H + 6;
+    for (let i = 0; i <= idx; i++) y += L[i].h + 8;
+    return Math.min(STEP_H, y + 6);
+  }
+  function recordShots(st) {
+    const acts = ['nav', 'user', 'pass', 'click'];
+    const on = (k) => smooth(seg(q, [T[k][0] - 0.02, T[k][0] + 0.006]));
+    const ends = [...acts.slice(1).map(on), smooth(seg(q, [T.after[0], T.after[0] + 0.025]))];
+    const shots = [{ k: 1 - on('nav'), pts: [...rectPts(page, 60, 0, 600, 480), ...rectPts(steps, 0, 0, STEP_W, 200)] }];
+    acts.forEach((a, i) => {
+      const k = on(a) * (1 - ends[i]);
+      if (k > 0.0001) shots.push({ k, pts: [...rectPts(page, ...ACT_RECT[a]), ...rectPts(steps, 0, 0, STEP_W, cardBottom(st, i))] });
+    });
+    shots.push({ k: ends[3], pts: [...rectPts(page, 60, 0, 600, 480), ...rectPts(steps, 0, 0, STEP_W, STEP_H)] });
+    return shots.filter((x) => x.k > 0.0001);
+  }
+  function rectPts(p, x0, y0, x1, y1) { return [p.point(x0, y0), p.point(x1, y0), p.point(x1, y1), p.point(x0, y1)]; }
+  function fit(pts) {
     if (!pts.length) return camera.position.clone();
     const ty = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     const tx = ty * camera.aspect;
@@ -903,6 +954,17 @@ export async function createScene({ canvas, host, progress = 0 }) {
     setProgress(p) { target = clamp(p); kick(); },
     setTheme() { applyColors(); kick(); },
     // for the verification script: jump without easing
+    // for the verification script: on-screen px per design px of each visible pane (text scale)
+    metrics() {
+      const out = {};
+      panes.forEach((p) => {
+        if (!p.group.visible || p.face.material.opacity < 0.6) return;
+        const c = p.corners().map((v) => v.clone().project(camera));
+        const len = (a, b) => Math.hypot((a.x - b.x) * w / 2, (a.y - b.y) * h / 2);
+        out[p.name] = +(Math.min(len(c[0], c[3]), len(c[1], c[2])) / (p.hPx * p.reveal)).toFixed(2);
+      });
+      return out;
+    },
     settle() { q = target; intro = 1; pointer.x = pointer.tx; pointer.y = pointer.ty; layout(); renderer.render(scene, camera); },
     dispose() {
       if (disposed) return;
