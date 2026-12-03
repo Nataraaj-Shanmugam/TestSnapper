@@ -209,13 +209,15 @@ export async function createScene({ canvas, stage, dark, links, initial = 0 }) {
   function loadImg(name) {
     if (!imgTex[name]) {
       imgTex[name] = new Promise((res) => {
-        loader.load(IMG + name, (t) => { t.anisotropy = maxAniso; keep(t); res(t); invalidate(); }, undefined, () => res(null));
+        loader.load(IMG + name, (t) => { t.anisotropy = maxAniso; keep(t); res(t); }, undefined, () => res(null));
       });
     }
     return imgTex[name];
   }
   const loaded = {};
-  const want = (name) => loadImg(name).then((t) => { loaded[name] = t; invalidate(); return t; });
+  const requested = {};
+  // Idempotent: called from the frame loop, so it must not re-subscribe (that would re-invalidate forever).
+  const want = (name) => requested[name] || (requested[name] = loadImg(name).then((t) => { loaded[name] = t; invalidate(); return t; }));
 
   /* ---------- Objects ---------- */
   // 00 / 01: the printed page
@@ -226,11 +228,11 @@ export async function createScene({ canvas, stage, dark, links, initial = 0 }) {
 
   // Redaction bar (the mask)
   const barGroup = new THREE.Group();
-  const barGeo = keep(new THREE.BoxGeometry(640, 28, 6));
+  const barGeo = keep(new THREE.BoxGeometry(600, 28, 6));
   const barMat = keep(new THREE.MeshBasicMaterial({ color: 0x0f0f0f }));
   const bar = new THREE.Mesh(barGeo, barMat);
-  bar.position.x = 320; // anchored at its left end, so it can be drawn out
-  const barLabel = canvasTex(640, 28, (ctx, w, h) => {
+  bar.position.x = 300; // anchored at its left end, so it can be drawn out
+  const barLabel = canvasTex(600, 28, (ctx, w, h) => {
     ctx.fillStyle = '#0f0f0f'; ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = '#f3f0e8'; ctx.font = `400 15px ${MONO}`; ctx.textBaseline = 'middle';
     ctx.letterSpacing = '2px';
@@ -240,8 +242,8 @@ export async function createScene({ canvas, stage, dark, links, initial = 0 }) {
   });
   barLabel.redraw();
   const labelMat = keep(new THREE.MeshBasicMaterial({ map: barLabel.tex }));
-  const label = new THREE.Mesh(keep(new THREE.PlaneGeometry(640, 28)), labelMat);
-  label.position.set(320, 0, 3.05);
+  const label = new THREE.Mesh(keep(new THREE.PlaneGeometry(600, 28)), labelMat);
+  label.position.set(300, 0, 3.05);
   barGroup.add(bar, label);
   scene.add(barGroup);
   const BAR_Y = 6;
@@ -524,9 +526,9 @@ export async function createScene({ canvas, stage, dark, links, initial = 0 }) {
   /* ---------- Camera framing ---------- */
   const FRAMES = [
     { x: 8, y: 64, w: 700, h: 560 },     // 00 hero
-    { x: 0, y: 36, w: 660, h: 740 },     // 01 record
-    { x: 0, y: -178, w: 700, h: 720 },   // 02 review
-    { x: 0, y: -190, w: 760, h: 580 },   // 03 export
+    { x: 0, y: 36, w: 610, h: 730 },     // 01 record
+    { x: 0, y: -178, w: 650, h: 716 },   // 02 review
+    { x: 28, y: -186, w: 700, h: 560 },  // 03 export
   ];
   let aspect = 1;
   const look = new THREE.Vector3();
@@ -590,7 +592,7 @@ export async function createScene({ canvas, stage, dark, links, initial = 0 }) {
     const barIn = eout(seg(t, 0.08, 0.24));
     const barOut = ease(seg(t, 1.0, 1.2));
     barGroup.visible = barIn > 0.001 && barOut < 1;
-    barGroup.position.set(-320 + barOut * 900, BAR_Y, 10);
+    barGroup.position.set(-300 + barOut * 900, BAR_Y, 10);
     barGroup.scale.set(Math.max(0.001, barIn), 1, 1);
 
     // --- strips: receipt push during Record, reorder during Review
@@ -649,12 +651,13 @@ export async function createScene({ canvas, stage, dark, links, initial = 0 }) {
       const target = i === active && t > 2.3 ? 1 : 0;
       if (Math.abs(target - s.lift) > 0.002) moving = true;
       const k = s.lift;
-      const fx = (i - 2) * 92, fy = EX_Y - Math.abs(i - 2) * 9, frz = -(i - 2) * 0.04;
+      const fx = (i - 2) * 82, fy = EX_Y - Math.abs(i - 2) * 9, frz = -(i - 2) * 0.04;
       place(s, {
         x: lerp(0, fx, f),
         y: lerp(DOC_Y, fy, f) + k * 34,
         z: lerp(-24 + i * 3, i * 3, f) + k * 70,
         rz: lerp(0, frz, f) * (1 - k),
+        s: 1 + k * 0.1,
         lift: 3 + f * 3 + k * 70,
         vis: t > 1.9,
       });
