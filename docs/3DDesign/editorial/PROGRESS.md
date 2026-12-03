@@ -5,7 +5,7 @@ Status: IN PROGRESS
 ## Phases
 - [x] 1 Read and plan
 - [x] 2 Vendor libs and fonts
-- [ ] 3 Page shell and content
+- [x] 3 Page shell and content
 - [ ] 4 Scene beat 1 (hero + record)
 - [ ] 5 Beat 2 (review and verdict)
 - [ ] 6 Beat 3 (export)
@@ -13,7 +13,7 @@ Status: IN PROGRESS
 - [ ] 8 Verify and fix
 - [ ] 9 Merge
 
-Next: Phase 3, write index.html + style.css (page shell, captions, below-scene content).
+Next: Phase 4, write scene.js (createScene: paper shader, hero unfold, record strips + redaction bar).
 
 ## Decisions
 - No CLAUDE.md in repo (checked); followed the task spec, onboard.md and .impeccable config.
@@ -24,5 +24,10 @@ Next: Phase 3, write index.html + style.css (page shell, captions, below-scene c
 - Screenshots are cropped via UV to the top 800x470 of each 1200x750 frame so the printed page isn't mostly empty.
 - Text in 3D is drawn into canvas textures at 2x DPR; captions are HTML.
 - Fallback = HTML/CSS composition of the real frames, same captions; scene only on >860px + WebGL2 + no reduced motion.
+
+- Layout: two-column scrollytelling; captions scroll in the left 5/12, the canvas is sticky in the right 7/12. Same caption markup in fallback, with HTML/CSS stills beside it.
+- Record order: receipt strips push older ones down (newest nearest the page); Review reorders them 1-4 top to bottom. "Field 3" is renamed to "Password".
+- Illustrative Fail is on step 4 (Click "Sign in"): expected dashboard, actual "Session expired" banner. Caption says the samples are the passing run.
+- Sheets stay off-white paper in dark theme (paper on an ink desk).
 
 ## Known gaps
