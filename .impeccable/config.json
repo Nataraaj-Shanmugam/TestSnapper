@@ -29,6 +29,11 @@
         ],
         "createdAt": "2026-11-28T08:33:41.650Z",
         "reason": "Claude: --shadow is a neutral elevation shadow (y-offset, negative spread, navy/black at low alpha), not a zero-offset coloured glow"
+      },
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-03T13:19:59.397Z"
       }
     ]
   }

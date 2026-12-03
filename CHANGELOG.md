@@ -60,6 +60,10 @@
 - No more false "Failed to load image" error in the console for each screenshot in a Word or PDF
   export (T-82).
 - End-to-end tests run headless with `npm run test:e2e:headless` (T-84).
+- New project site (`docs/`), replacing the 3D concepts (T-87, T-88, T-91). It shows how TestSnapper
+  works with an animated checkout recording, and the sample report now has a screenshot with the card
+  hidden. It also adds an FAQ on permissions and an About section. `npm run site:screens` now writes
+  only the samples, `og.png` and the version.
 
 ## 1.1.9 — 2026-11-28
 

@@ -62,9 +62,9 @@ two libraries and their `.LICENSE.txt` files.
 Everything the dashboard asks for is in `release/store-assets/`. If the UI or icon changed,
 regenerate the images first: `npm run icons`, then `npm run build && npm run store-assets`.
 
-The project site (GitHub Pages, `docs/`) has its own screenshots and sample exports. Refresh them
-with `npm run build && npm run site:screens`, which rewrites `docs/img/`, `docs/samples/` and
-`docs/site-data.js`.
+The project site (GitHub Pages, `docs/`) has its own sample exports. Refresh them with
+`npm run build && npm run site:screens`, which rewrites `docs/samples/`, `docs/img/og.png` and
+`docs/site-data.js` (the version the site shows).
 
 | Dashboard field | File |
 |---|---|
