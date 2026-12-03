@@ -66,18 +66,18 @@ function pill(ctx, x, y, text, bg, fg, font = `600 12px ${FONT}`) {
 }
 
 /* ---------- step cards ---------- */
-const CARD_W = 2.2;          // world units
-const CARD_DW = 360;          // design px across the card
-const CARD_SCALE = 5;         // texture px per design px
+const CARD_W = 2.3;          // world units
+const CARD_DW = 400;          // design px across the card
+const CARD_SCALE = 4.5;         // texture px per design px
 const W_PER_D = CARD_W / CARD_DW;
 
 function layoutCard(ctx, s) {
-  ctx.font = `400 15px ${FONT}`;
+  ctx.font = `400 14px ${FONT}`;
   const maxW = CARD_DW - 46 - 12 - (s.chip ? 58 : 0) - (s.thumb ? 70 : 0);
   const lines = wrap(ctx, s.title, maxW);
-  let h = 11 + lines.length * 20 + 3 + (s.sub ? 19 : 0) + 9;
-  if (s.thumb) h = Math.max(h, 58);
-  if (s.ea) h += 64 * s.ea;
+  let h = 9 + lines.length * 18 + 2 + (s.sub ? 17 : 0) + 7;
+  if (s.thumb) h = Math.max(h, 54);
+  if (s.ea) h += 54 * s.ea;
   return { lines, h: Math.round(h) };
 }
 
@@ -92,33 +92,33 @@ function drawCard(canvas, s, thumbImg) {
   ctx.fillStyle = C.card; ctx.strokeStyle = s.chip === 'Fail' ? '#e7b3ac' : s.editing ? C.blue : C.line; ctx.lineWidth = s.editing ? 1.5 : 1;
   ctx.beginPath(); ctx.roundRect(0.75, 0.75, CARD_DW - 1.5, H - 1.5, 9); ctx.fill(); ctx.stroke();
   // number
-  ctx.fillStyle = C.blueSoft; ctx.beginPath(); ctx.arc(23, 22, 11, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = C.blueSoft; ctx.beginPath(); ctx.arc(23, 20, 11, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = C.blue; ctx.font = `600 12px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(String(s.num), 23, 22.5);
+  ctx.fillText(String(s.num), 23, 20.5);
   ctx.textAlign = 'left';
   // title
-  ctx.font = `400 15px ${FONT}`; ctx.fillStyle = C.ink; ctx.textBaseline = 'alphabetic';
-  L.lines.forEach((ln, i) => ctx.fillText(ln, 46, 11 + 15 + i * 20));
-  let y = 11 + L.lines.length * 20 + 3;
+  ctx.font = `400 14px ${FONT}`; ctx.fillStyle = C.ink; ctx.textBaseline = 'alphabetic';
+  L.lines.forEach((ln, i) => ctx.fillText(ln, 46, 9 + 14 + i * 18));
+  let y = 9 + L.lines.length * 18 + 2;
   if (s.caret) {
     const last = L.lines[L.lines.length - 1];
     const x = 46 + ctx.measureText(last).width + 1.5;
-    ctx.fillStyle = C.blue; ctx.fillRect(x, y - 19, 1.5, 17);
+    ctx.fillStyle = C.blue; ctx.fillRect(x, y - 17, 1.5, 16);
   }
   // sub line: field name in sans, path in mono
   if (s.sub) {
     let x = 46;
     if (s.sub.field) {
-      ctx.font = `400 12.5px ${FONT}`; ctx.fillStyle = C.ink2; ctx.fillText(s.sub.field, x, y + 13);
+      ctx.font = `400 12.5px ${FONT}`; ctx.fillStyle = C.ink2; ctx.fillText(s.sub.field, x, y + 12);
       x += ctx.measureText(s.sub.field).width + 8;
     }
     if (s.sub.path) {
-      ctx.font = `400 12px ${MONO}`; ctx.fillStyle = C.ink2; ctx.fillText(s.sub.path, x, y + 13);
+      ctx.font = `400 12px ${MONO}`; ctx.fillStyle = C.ink2; ctx.fillText(s.sub.path, x, y + 12);
       x += ctx.measureText(s.sub.path).width + 8;
     }
-    if (s.redacted) pill(ctx, x, y - 1.5, 'Redacted', '#eceae4', '#3b3f47');
-    if (s.added) pill(ctx, x, y - 1.5, 'Added in review', '#eceae4', '#3b3f47');
-    y += 19;
+    if (s.redacted) pill(ctx, x, y - 2, 'Redacted', '#eceae4', '#3b3f47');
+    if (s.added) pill(ctx, x, y - 2, 'Added in review', '#eceae4', '#3b3f47');
+    y += 17;
   }
   // chip
   if (s.chip) {
@@ -126,13 +126,13 @@ function drawCard(canvas, s, thumbImg) {
     const w = ctx.measureText(s.chip).width + 18;
     const x = CARD_DW - 12 - w;
     ctx.fillStyle = s.chip === 'Fail' ? C.fail : C.blue;
-    ctx.beginPath(); ctx.roundRect(x, 11, w, 22, 11); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(s.chip, x + 9, 22.5);
+    ctx.beginPath(); ctx.roundRect(x, 9, w, 22, 11); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(s.chip, x + 9, 20.5);
     ctx.textBaseline = 'alphabetic';
   }
   // screenshot thumbnail
   if (s.thumb) {
-    const x = CARD_DW - 12 - 62, ty = 9;
+    const x = CARD_DW - 12 - 62, ty = 7;
     ctx.fillStyle = '#f3f4f8'; ctx.strokeStyle = C.line;
     ctx.beginPath(); ctx.roundRect(x, ty, 62, 40, 4); ctx.fill(); ctx.stroke();
     if (thumbImg) { ctx.save(); ctx.beginPath(); ctx.roundRect(x + 0.5, ty + 0.5, 61, 39, 4); ctx.clip(); ctx.drawImage(thumbImg, 200, 0, 800, 516, x, ty, 62, 40); ctx.restore(); }
@@ -140,13 +140,13 @@ function drawCard(canvas, s, thumbImg) {
   // expected vs actual
   if (s.ea) {
     ctx.globalAlpha = clamp(s.ea * 1.4 - 0.4);
-    const bw = (CARD_DW - 46 - 12 - 8) / 2;
-    const rows = [['EXPECTED', 'Dashboard shows the last', 'sign-in time'], ['ACTUAL', 'Only the welcome message', 'is shown']];
+    const rows = [['Expected', 'Dashboard shows the last sign-in time'], ['Actual', 'Only the welcome message is shown']];
+    const bw = CARD_DW - 46 - 12;
+    ctx.fillStyle = C.failSoft; ctx.beginPath(); ctx.roundRect(46, y + 2, bw, 46, 6); ctx.fill();
     rows.forEach((r, i) => {
-      const x = 46 + i * (bw + 8), by = y + 4;
-      ctx.fillStyle = C.failSoft; ctx.beginPath(); ctx.roundRect(x, by, bw, 54, 6); ctx.fill();
-      ctx.fillStyle = '#8c2a20'; ctx.font = `600 12px ${FONT}`; ctx.fillText(r[0], x + 8, by + 16);
-      ctx.fillStyle = '#3b3f47'; ctx.font = `400 12.5px ${FONT}`; ctx.fillText(r[1], x + 8, by + 32); ctx.fillText(r[2], x + 8, by + 47);
+      const by = y + 2 + 18 + i * 19;
+      ctx.fillStyle = '#8c2a20'; ctx.font = `600 12px ${FONT}`; ctx.fillText(r[0], 54, by);
+      ctx.fillStyle = '#3b3f47'; ctx.font = `400 12.5px ${FONT}`; ctx.fillText(r[1], 118, by);
     });
     ctx.globalAlpha = 1;
   }
@@ -294,8 +294,8 @@ export async function createScene({ canvas, stage, dark, progress }) {
   /* ----- the browser ----- */
   const SW = 3.6, SH = 2.25, BAR = 0.22, PX = SW / 720; // screen shows a 720x450 crop of each 1200x750 frame
   const browser = new THREE.Group();
-  browser.position.set(-1.7, 1.55, -0.7);
-  browser.rotation.y = 0.2;
+  browser.position.set(-1.35, 1.55, -1.1);
+  browser.rotation.y = 0.22;
   scene.add(browser);
   const bodyMat = keep(new THREE.MeshStandardMaterial({ color: 0xf4f2ed, roughness: 0.55, metalness: 0 }));
   const body = new THREE.Mesh(keep(new THREE.BoxGeometry(SW + 0.12, SH + BAR + 0.12, 0.08)), bodyMat);
@@ -356,8 +356,8 @@ export async function createScene({ canvas, stage, dark, progress }) {
   /* ----- the A4 sheet ----- */
   const PW = 2.5, PH = PW * Math.SQRT2;
   const sheet = new THREE.Group();
-  sheet.position.set(1.85, 2.08, 0.75);
-  sheet.rotation.set(-0.05, -0.22, 0);
+  sheet.position.set(1.6, 2.02, 0.35);
+  sheet.rotation.set(-0.05, -0.24, 0);
   scene.add(sheet);
   const sheetBack = new THREE.Mesh(keep(new THREE.BoxGeometry(PW, PH, 0.012)), keep(new THREE.MeshStandardMaterial({ color: 0xfbf8f1, roughness: 0.9 })));
   sheetBack.position.z = -0.007;
@@ -368,7 +368,7 @@ export async function createScene({ canvas, stage, dark, progress }) {
   const sheetFace = new THREE.Mesh(keep(new THREE.PlaneGeometry(PW, PH)), sheetMat);
   sheet.add(sheetFace);
   const sheetShadow = contactShadow(3.2, 1.3, 0.2);
-  const HEADER_H = 0.66;
+  const HEADER_H = 0.6;
 
   let sheetKey = '';
   function drawSheet(st) {
@@ -392,7 +392,7 @@ export async function createScene({ canvas, stage, dark, progress }) {
     if (st.rec) {
       g.fillStyle = C.rec; g.beginPath(); g.arc(25, 54, 4.5, 0, 7); g.fill();
       g.fillStyle = '#3b3f47'; g.font = `600 12.5px ${FONT}`; g.fillText('Recording', 36, 58.5);
-      g.fillStyle = C.ink2; g.font = `400 12.5px ${FONT}`; g.fillText(`· ${st.count} steps`, 104, 58.5);
+      g.fillStyle = C.ink2; g.font = `400 12.5px ${FONT}`; g.fillText(`· ${st.count} ${st.count === 1 ? 'step' : 'steps'}`, 104, 58.5);
     } else if (st.status) {
       g.fillStyle = C.ink2; g.font = `400 12.5px ${FONT}`; g.fillText(st.status, 20, 58.5);
     }
@@ -569,7 +569,9 @@ export async function createScene({ canvas, stage, dark, progress }) {
     const mid = bez(lifted, p1, p2, above, 0.5, V(0, 0, 0));
     const ahead = bez(lifted, p1, p2, above, 0.52, V(0, 0, 0));
     maskGroup.position.copy(mid);
-    maskGroup.lookAt(ahead);
+    // stand the plane across the path, turned toward the viewer so it reads as a plane
+    const along = ahead.sub(mid).setY(0).normalize();
+    maskGroup.lookAt(mid.clone().add(along.add(V(0, 0, 1.3)).normalize()));
   }
 
   /* ----- camera keys: target, view direction, distance ----- */
@@ -579,31 +581,33 @@ export async function createScene({ canvas, stage, dark, progress }) {
   const dirHero = V(0.02, 0.17, 1).normalize();
   const sheetAt = (y) => sheet.localToWorld(V(0, y, 0));
   const mid = fieldWorld('username').lerp(sheet.position, 0.5);
+  const HERO = V(0.05, 1.7, -0.3);
+  const FAN = V(0.1, 1.85, 0.3);
   const KEYS = [
-    { p: 0.0, t: V(0.05, 1.72, 0.05), d: dirHero, r: 10.6 },
-    { p: 0.05, t: V(0.05, 1.72, 0.05), d: dirHero, r: 10.6 },
-    { p: 0.085, t: fieldWorld('username').add(V(0, 0.05, 0)), d: dirB, r: 4.0 },
-    { p: 0.115, t: fieldWorld('username').add(V(0, 0.05, 0)), d: dirB, r: 3.7 },
+    { p: 0.0, t: HERO, d: dirHero, r: 12.4 },
+    { p: 0.05, t: HERO, d: dirHero, r: 12.4 },
+    { p: 0.085, t: fieldWorld('username').add(V(0, 0.05, 0)), d: dirB, r: 4.8 },
+    { p: 0.115, t: fieldWorld('username').add(V(0, 0.05, 0)), d: dirB, r: 4.5 },
     { p: 0.16, t: mid.clone().add(V(0, 0.25, 0)), d: dirHero, r: 8.6 },
     { p: 0.19, t: mid.clone().add(V(0, 0.2, 0)), d: dirHero, r: 8.6 },
-    { p: 0.225, t: fieldWorld('password').add(V(0, 0.15, 0)), d: dirB, r: 4.0 },
-    { p: 0.255, t: fieldWorld('password').add(V(0, 0.15, 0)), d: dirB, r: 3.7 },
+    { p: 0.225, t: fieldWorld('password').add(V(0, 0.15, 0)), d: dirB, r: 4.8 },
+    { p: 0.255, t: fieldWorld('password').add(V(0, 0.15, 0)), d: dirB, r: 4.5 },
     { p: 0.30, t: maskGroup.position.clone().add(V(-0.3, -0.2, 0)), d: dirHero, r: 7.4 },
     { p: 0.37, t: maskGroup.position.clone().add(V(-0.1, -0.3, 0)), d: dirHero, r: 8.2 },
     { p: 0.395, t: fieldWorld('button').add(V(0, 0.2, 0)), d: dirB, r: 4.2 },
     { p: 0.405, t: fieldWorld('button').add(V(0, 0.2, 0)), d: dirB, r: 4.2 },
-    { p: 0.45, t: V(0.05, 1.72, 0.05), d: dirHero, r: 9.6 },
-    { p: 0.50, t: V(0.25, 1.75, 0.1), d: dirHero, r: 9.2 },
-    { p: 0.53, t: sheetAt(0.55), d: dirS, r: 4.4 },
-    { p: 0.565, t: sheetAt(0.55), d: dirS, r: 4.4 },
-    { p: 0.60, t: sheetAt(-0.55), d: dirS, r: 4.8 },
-    { p: 0.655, t: sheetAt(-0.55), d: dirS, r: 4.8 },
-    { p: 0.70, t: sheetAt(0.05), d: dirS, r: 6.9 },
-    { p: 0.765, t: sheetAt(0.05), d: dirS, r: 6.9 },
-    { p: 0.80, t: sheetAt(-0.75), d: dirS, r: 4.6 },
-    { p: 0.835, t: sheetAt(-0.75), d: dirS, r: 4.8 },
-    { p: 0.92, t: V(0.55, 1.75, 0.6), d: dirHero, r: 10.2 },
-    { p: 1.0, t: V(0.55, 1.75, 0.6), d: dirHero, r: 10.2 },
+    { p: 0.45, t: HERO, d: dirHero, r: 11.4 },
+    { p: 0.50, t: HERO.clone().add(V(0.2, 0, 0)), d: dirHero, r: 10.8 },
+    { p: 0.53, t: sheetAt(0.45), d: dirS, r: 5.2 },
+    { p: 0.565, t: sheetAt(0.45), d: dirS, r: 5.2 },
+    { p: 0.60, t: sheetAt(-0.6), d: dirS, r: 5.4 },
+    { p: 0.655, t: sheetAt(-0.6), d: dirS, r: 5.4 },
+    { p: 0.70, t: sheetAt(-0.05), d: dirS, r: 7.6 },
+    { p: 0.765, t: sheetAt(-0.05), d: dirS, r: 7.6 },
+    { p: 0.80, t: sheetAt(-0.95), d: dirS, r: 5.2 },
+    { p: 0.835, t: sheetAt(-0.95), d: dirS, r: 5.2 },
+    { p: 0.92, t: FAN, d: dirHero, r: 11.6 },
+    { p: 1.0, t: FAN, d: dirHero, r: 11.6 },
   ];
   const camT = V(0, 0, 0), camD = V(0, 0, 0);
   function cameraAt(p) {
@@ -640,7 +644,8 @@ export async function createScene({ canvas, stage, dark, progress }) {
     // ---- browser + sheet placement (intro, export) ----
     const fan = ease(seg(p, T.fan));
     const away = ease(seg(p, [0.83, 0.9]));
-    browser.position.set(-1.7 - away * 6, 1.55 - (1 - appear) * 0.35, -0.7 - away * 1.5);
+    browser.visible = away < 0.99;
+    browser.position.set(-1.35 - away * 9, 1.55 - (1 - appear) * 0.35, -1.1 - away * 1.5);
     browser.scale.setScalar(lerp(0.96, 1, appear));
     browserShadow.position.set(browser.position.x + 0.1, 0.004, browser.position.z + 0.2);
     browserShadow.material.opacity = (isDark ? 0.4 : 0.22) * appear;
@@ -720,7 +725,7 @@ export async function createScene({ canvas, stage, dark, progress }) {
     });
     // then positions
     let y = PH / 2 - HEADER_H;
-    const gap = 0.055;
+    const gap = 0.04;
     const slots = new Map();
     order.forEach((id) => { const c = cards.get(id); slots.set(id, y - c.h / 2); y -= c.h + gap; });
     for (const id of order) {
@@ -803,9 +808,9 @@ export async function createScene({ canvas, stage, dark, progress }) {
       const h = m.userData.hover;
       const base = sheetHome.pos;
       m.position.set(
-        lerp(base.x, 0.55 + k * 1.72, spread),
-        lerp(base.y - 0.2, 1.95 - Math.abs(k) * 0.08, spread) + h * 0.18,
-        lerp(base.z - 0.02 * i, 0.55 - Math.abs(k) * 0.32, spread) + h * 0.35,
+        lerp(base.x, FAN.x + k * 1.18, spread),
+        lerp(base.y - 0.2, FAN.y + 0.1 - Math.abs(k) * 0.1, spread) + h * 0.18,
+        lerp(base.z - 0.02 * i, FAN.z + 0.3 - Math.abs(k) * 0.3, spread) + h * 0.35,
       );
       m.rotation.set(-0.04, lerp(sheetHome.rot.y, -k * 0.16, spread), lerp(0, -k * 0.035, spread));
       m.material.opacity = ease(seg(p, [0.84, 0.865]));
@@ -828,7 +833,7 @@ export async function createScene({ canvas, stage, dark, progress }) {
     if (!w || !h) return;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    camera.setViewOffset(w, h, -w * 0.16, 0, w, h);
+    camera.setViewOffset(w, h, -w * 0.19, -Math.min(40, h * 0.035), w, h);
     camera.updateProjectionMatrix();
     invalidate();
   }
