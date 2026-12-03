@@ -1,0 +1,26 @@
+{
+  "panel": {
+    "file": "shots/site-panel.png",
+    "w": 519,
+    "h": 444,
+    "radius": 14
+  },
+  "proof": {
+    "file": "shots/site-proof.png",
+    "w": 497,
+    "h": 384,
+    "radius": 0
+  },
+  "ticket": {
+    "file": "shots/site-ticket.png",
+    "w": 582,
+    "h": 380,
+    "radius": 14
+  },
+  "browser-cap": {
+    "file": "shots/site-browser-cap.png",
+    "w": 805,
+    "h": 444,
+    "radius": 14
+  }
+}
