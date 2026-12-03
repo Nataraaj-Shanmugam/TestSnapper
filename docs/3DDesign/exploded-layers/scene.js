@@ -213,7 +213,7 @@ const STEPS = [
   { id: 5, tag: 'Navigate', title: 'Navigate to https://staging.example.com/dashboard', sub: 'staging.example.com' },
   { id: 6, tag: 'Screenshot', title: 'Manual screenshot', sub: 'Saved right after step 5', thumb: true },
 ];
-const STEP_W = 460, STEP_H = 650;
+const STEP_W = 460, STEP_H = 712;
 const CARD_X = 16, CARD_W = STEP_W - 32, HEAD_H = 96;
 
 const EXPORTS = [
@@ -255,7 +255,7 @@ function drawPage(ctx, P, st) {
   rr(ctx, 0.75, 0.75, w - 1.5, h - 1.5, 10); ctx.strokeStyle = P.rule; ctx.lineWidth = 1.5; ctx.stroke();
 }
 
-function sheetFrame(ctx, w, h, P, color, label, tint, right = false) {
+function sheetFrame(ctx, w, h, P, color, label, tint, right = false, showLabel = true) {
   rr(ctx, 0.75, 0.75, w - 1.5, h - 1.5, 10);
   ctx.fillStyle = tint; ctx.fill();
   ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.setLineDash([6, 5]); ctx.stroke(); ctx.setLineDash([]);
@@ -265,6 +265,7 @@ function sheetFrame(ctx, w, h, P, color, label, tint, right = false) {
     ctx.beginPath(); ctx.moveTo(x + sx * 3, y + sy * 20); ctx.lineTo(x + sx * 3, y + sy * 3); ctx.lineTo(x + sx * 20, y + sy * 3); ctx.stroke();
   });
   // set large: these layers are seen further back than the step pane
+  if (!showLabel) return;
   const font = `600 18px ${FONT}`;
   ctx.font = font;
   const lw = ctx.measureText(label).width + 24;
@@ -273,7 +274,7 @@ function sheetFrame(ctx, w, h, P, color, label, tint, right = false) {
 
 function drawCapture(ctx, P, st) {
   const { w, h } = PAGE;
-  sheetFrame(ctx, w, h, P, P.brand, 'Capture layer', P.dark ? 'rgba(20,32,70,0.05)' : 'rgba(255,255,255,0.04)');
+  sheetFrame(ctx, w, h, P, P.brand, 'Capture layer', P.dark ? 'rgba(20,32,70,0.05)' : 'rgba(255,255,255,0.04)', false, st.labels);
   for (const k of Object.keys(FIELDS)) {
     const a = st[k];
     if (!a) continue;
@@ -294,7 +295,7 @@ function drawCapture(ctx, P, st) {
 
 function drawMask(ctx, P, st) {
   const { w, h } = PAGE;
-  sheetFrame(ctx, w, h, P, P.mask, 'Mask layer', P.dark ? 'rgba(58,45,18,0.05)' : 'rgba(252,241,220,0.05)', true);
+  sheetFrame(ctx, w, h, P, P.mask, 'Mask layer', P.dark ? 'rgba(58,45,18,0.05)' : 'rgba(252,241,220,0.05)', true, st.labels);
   if (st.box > 0) {
     const [x, y, fw, fh] = FIELDS.pass.r;
     ctx.globalAlpha = st.box;
@@ -352,11 +353,11 @@ function drawPopup(ctx, P, icon) {
 
 // Card layout for the step pane. Returns per-card heights and title lines.
 function layoutCards(ctx, st) {
-  ctx.font = `400 15px ${FONT}`;
+  ctx.font = `400 16px ${FONT}`;
   return STEPS.map((s) => {
     const title = s.field ? s.title + st.fieldName : s.title;
     const lines = wrap(ctx, title, CARD_W - 56 - 78);
-    let hh = 12 + lines.length * 20 + 8 + 22 + 12;
+    let hh = 12 + lines.length * 21 + 8 + 23 + 12;
     if (s.id === 5) hh += 58 * st.failOpen;
     if (s.thumb) hh = Math.max(hh, 72);
     return { s, title, lines, h: hh };
@@ -393,9 +394,9 @@ function drawSteps(ctx, P, st, thumb) {
   let liftX = 0;
   if (st.drag > 0 && st.drag < 1) {
     const a = HEAD_H + 6 + L[0].h + 8; // slot of card 2
-    const m = smooth(clamp((st.drag - 0.3) / 0.45));
-    ys[2] = lerp(a + L[1].h + 8, a, m);
-    ys[1] = lerp(a, a + L[2].h + 8, m);
+    // the dragged card travels up; Username makes way once it is half past
+    ys[2] = lerp(a + L[1].h + 8, a, smooth(clamp((st.drag - 0.25) / 0.55)));
+    ys[1] = lerp(a, a + L[2].h + 8, smooth(clamp((st.drag - 0.45) / 0.25)));
     liftX = 14 * smooth(clamp(st.drag / 0.25)) * (1 - smooth(clamp((st.drag - 0.8) / 0.2)));
   }
   const drawOrder = [0, 1, 3, 4, 5, 2];
@@ -425,27 +426,28 @@ function drawSteps(ctx, P, st, thumb) {
     }
     // title
     const tx = CARD_X + 46;
-    ctx.font = `400 15px ${FONT}`; ctx.fillStyle = P.ink;
-    c.lines.forEach((ln, k) => ctx.fillText(ln, tx, cy + 12 + 15 + k * 20));
+    ctx.font = `400 16px ${FONT}`; ctx.fillStyle = P.ink;
+    c.lines.forEach((ln, k) => ctx.fillText(ln, tx, cy + 12 + 16 + k * 21));
     if (s.field && st.editing) {
       // the field name is being edited in place
       const last = c.lines[c.lines.length - 1];
       const fw = ctx.measureText(st.fieldName).width;
       const fx = tx + ctx.measureText(last).width - fw;
-      const fy = cy + 12 + (c.lines.length - 1) * 20;
+      const fy = cy + 12 + (c.lines.length - 1) * 21;
       rr(ctx, fx - 4, fy - 1, fw + 8 + (st.caret ? 4 : 0), 22, 5); ctx.strokeStyle = P.brand; ctx.lineWidth = 1.5; ctx.stroke();
       if (st.selectAll) { ctx.fillStyle = P.wash; ctx.fillRect(fx - 1, fy + 2, fw + 2, 17); ctx.fillStyle = P.ink; ctx.fillText(st.fieldName, fx, fy + 15); }
       if (st.caret) { ctx.fillStyle = P.brand; ctx.fillRect(fx + fw + 2, fy + 2, 1.5, 17); }
     }
     // sub row: action tag, field name, redacted tag
-    let sy = cy + 12 + c.lines.length * 20 + 6;
+    let sy = cy + 12 + c.lines.length * 21 + 6;
     let sx = tx;
-    sx += pill(ctx, sx, sy, s.tag, s.tag === 'Navigate' ? P.brand : P.wash, s.tag === 'Navigate' ? P.onBrand : P.brandStrong, { h: 21, pad: 8 }) + 8;
+    const f14 = `600 14px ${FONT}`;
+    sx += pill(ctx, sx, sy, s.tag, s.tag === 'Navigate' ? P.brand : P.wash, s.tag === 'Navigate' ? P.onBrand : P.brandStrong, { h: 23, pad: 8, font: f14 }) + 8;
     const sub = s.field ? st.fieldName : s.sub;
-    ctx.font = `400 13px ${FONT}`; ctx.fillStyle = P.soft; ctx.textBaseline = 'middle';
-    ctx.fillText(clip(ctx, sub, CARD_W - (sx - CARD_X) - 90), sx, sy + 11.5); ctx.textBaseline = 'alphabetic';
+    ctx.font = `400 14px ${FONT}`; ctx.fillStyle = P.soft; ctx.textBaseline = 'middle';
+    ctx.fillText(clip(ctx, sub, CARD_W - (sx - CARD_X) - 90), sx, sy + 12.5); ctx.textBaseline = 'alphabetic';
     sx += ctx.measureText(sub).width + 8;
-    if (s.redacted) pill(ctx, sx, sy, 'Redacted', P.maskWash, P.mask, { h: 21, pad: 8 });
+    if (s.redacted) pill(ctx, sx, sy, 'Redacted', P.maskWash, P.mask, { h: 23, pad: 8, font: f14 });
     // screenshot thumb, grey so the page's own colours don't compete
     if (s.thumb && thumb) {
       const tw = 76, th = 48;
@@ -463,13 +465,13 @@ function drawSteps(ctx, P, st, thumb) {
       const label = isFail ? 'Fail' : 'Pass';
       ctx.font = `600 13px ${FONT}`;
       const pw = ctx.measureText(label).width + 22;
-      pill(ctx, CARD_X + CARD_W - pw - 12, cy + 12, label, isFail ? P.record : P.brand, isFail ? '#FFFFFF' : P.onBrand, { h: 24, pad: 11 });
+      pill(ctx, CARD_X + CARD_W - pw - 12, cy + 12, label, isFail ? P.record : P.brand, P.onBrand, { h: 24, pad: 11 });
       ctx.globalAlpha = a;
     }
     // expected vs actual
     if (s.id === 5 && st.failOpen > 0) {
       ctx.globalAlpha = a * st.failOpen;
-      const by = sy + 30;
+      const by = sy + 31;
       rr(ctx, tx, by, CARD_W - 46 - 12, 48, 6); ctx.fillStyle = P.paper; ctx.fill();
       ctx.fillStyle = P.record; ctx.fillRect(tx, by, 2.5, 48);
       ctx.font = `600 13px ${FONT}`; ctx.fillStyle = P.ink; ctx.fillText('Expected', tx + 12, by + 19);
@@ -598,7 +600,7 @@ export async function createScene({ canvas, host, progress = 0 }) {
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
     const mat = new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: dash, gapSize: gap, transparent: true, depthWrite: false });
     const l = new THREE.Line(geo, mat);
-    l.renderOrder = 100; l.userData.colorKey = colorKey; l.frustumCulled = false;
+    l.renderOrder = 45; l.userData.colorKey = colorKey; l.frustumCulled = false; // behind the step pane
     scene.add(l); lines.push(l);
     return l;
   }
@@ -740,7 +742,9 @@ export async function createScene({ canvas, host, progress = 0 }) {
     mask.apply(mk.pos, mk.quat, 1, mk.op * capVis * (1 - splitT), 1);
 
     // the step pane: rides the stack while recording, then turns to face the camera
-    const stepsLocal = U.clone().multiplyScalar(3).add(new THREE.Vector3(-0.35, -0.3, 3.4).multiplyScalar(spread));
+    // on narrower screens the step pane overlaps more of the stack, so its text stays large
+    const narrow = clamp((1440 - w) / 420);
+    const stepsLocal = U.clone().multiplyScalar(3).add(new THREE.Vector3(lerp(-0.35, -2.3, narrow), lerp(-0.3, 0.3, narrow), 3.4).multiplyScalar(spread));
     const stepsStackPos = toWorld(stepsLocal);
     const frontPos = stepsStackPos.clone().add(new THREE.Vector3(-0.6, -0.3, 0.6));
     const sPos = stepsStackPos.clone().lerp(frontPos, frontT);
@@ -769,7 +773,8 @@ export async function createScene({ canvas, host, progress = 0 }) {
       const qt = sQ.clone().slerp(fanQ, splitT);
       const sc = lerp(1.25, 1, splitT);
       const hov = hovered === e ? 0.06 : 0;
-      const op = splitT <= 0 ? 0 : lerp(0.22, 1, Math.max(focusK, hovered === e ? 1 : 0)) * smooth(clamp(splitT * 3));
+      const far = 1 - smooth(clamp((Math.abs(d) - 1.3) / 0.5)); // panes beyond the neighbours fade out
+      const op = splitT <= 0 ? 0 : lerp(0.22, 1, Math.max(focusK, hovered === e ? 1 : 0)) * smooth(clamp(splitT * 3)) * far;
       if (hov) pos.add(new THREE.Vector3(0, 0, hov));
       e.apply(pos, qt, sc, op, 1);
       e.focusK = focusK;
@@ -780,9 +785,9 @@ export async function createScene({ canvas, host, progress = 0 }) {
     // textures
     const pageImg = frame(R.img).img || frame('walk-02-page').img;
     page.draw(['p', R.img, !!pageImg, R.url, q2(R.cover, 10), P.paper].join('|'), (c) => drawPage(c, P, { img: pageImg, url: R.url, cover: q2(R.cover, 10), desat: R.desat }));
-    const oc = {}; for (const k in R.outline) oc[k] = q2(R.outline[k], 10);
+    const oc = { labels: openT > 0.4 }; for (const k in R.outline) oc[k] = q2(R.outline[k], 10);
     capture.draw('c' + JSON.stringify(oc) + P.paper, (c) => drawCapture(c, P, oc));
-    mask.draw('m' + q2(R.maskBox, 10) + P.paper, (c) => drawMask(c, P, { box: q2(R.maskBox, 10) }));
+    mask.draw('m' + q2(R.maskBox, 10) + (openT > 0.4) + P.paper, (c) => drawMask(c, P, { box: q2(R.maskBox, 10), labels: openT > 0.4 }));
     const st = stepState(q, R);
     steps.setReveal(st.reveal / STEP_H);
     const thumb = q > 0.4 ? frame('walk-05b-screenshot').img : null;
@@ -839,9 +844,10 @@ export async function createScene({ canvas, host, progress = 0 }) {
   }
 
   // Smallest camera distance (looking down -z) that keeps every corner inside the right-hand region.
-  const REGION = { x0: -0.16, x1: 0.95, y0: -0.8, y1: 0.86 };
+  const REGION = { x0: -0.16, x1: 0.95, y0: -0.88, y1: 0.9 };
   // Record: the camera follows each action, framing the field on the page and the card it becomes.
-  const ACT_RECT = { nav: [30, 0, 630, 80], user: [110, 215, 560, 310], pass: [110, 290, 560, 390], click: [110, 350, 560, 480] };
+  const ACT_RECT = { nav: [30, 0, 630, 504], user: [110, 200, 560, 504], pass: [110, 200, 560, 504], click: [110, 200, 560, 504] };
+  const actRect = (a) => { const r = [...ACT_RECT[a]]; r[3] = lerp(r[3], 440, clamp((1440 - w) / 420)); return r; };
   function cardBottom(st, idx) {
     const L = layoutCards(steps.ctx, st);
     let y = HEAD_H + 6;
@@ -855,7 +861,7 @@ export async function createScene({ canvas, host, progress = 0 }) {
     const shots = [{ k: 1 - on('nav'), pts: [...rectPts(page, 60, 0, 600, 480), ...rectPts(steps, 0, 0, STEP_W, 200)] }];
     acts.forEach((a, i) => {
       const k = on(a) * (1 - ends[i]);
-      if (k > 0.0001) shots.push({ k, pts: [...rectPts(page, ...ACT_RECT[a]), ...rectPts(steps, 0, 0, STEP_W, cardBottom(st, i))] });
+      if (k > 0.0001) shots.push({ k, pts: [...rectPts(page, ...actRect(a)), ...rectPts(steps, 0, 0, STEP_W, cardBottom(st, i))] });
     });
     shots.push({ k: ends[3], pts: [...rectPts(page, 60, 0, 600, 480), ...rectPts(steps, 0, 0, STEP_W, STEP_H)] });
     return shots.filter((x) => x.k > 0.0001);

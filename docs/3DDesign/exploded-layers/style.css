@@ -147,7 +147,7 @@ kbd { padding: .05em .4em; border: 1px solid var(--rule); border-bottom-width: 2
 .cards mark { background: var(--brand-wash); color: inherit; padding: 0 .2rem; border-radius: 3px; }
 .cards em { flex: none; padding: .2rem .7rem; border-radius: 999px; font: 600 .8rem var(--sans); font-style: normal; }
 .cards .pass { background: var(--brand); color: var(--on-brand); }
-.cards .fail { background: var(--record); color: #fff; }
+.cards .fail { background: var(--record); color: var(--on-brand); }
 .cards .failed { border-color: color-mix(in srgb, var(--record) 45%, var(--rule)); }
 .fan { display: grid; grid-template-columns: repeat(5, 1fr); gap: .5rem; }
 .fan .sheet { display: grid; align-content: start; gap: .4rem; padding: .7rem; min-height: 11rem; font-size: .78rem; color: var(--ink-soft); overflow-wrap: anywhere; }
