@@ -1,15 +1,17 @@
 #!/usr/bin/env node
 
 /**
- * Capture the real extension UI for the GitHub Pages walkthrough.
+ * Build the project site's sample exports and share card from the real extension.
  *
  * Loads the built extension (dist/) in Playwright's Chromium, records a short
- * session on a sample sign-in page, and writes:
- *   docs/img/walk-*.png        screenshots of the popup, page and review UI
+ * checkout session on a sample shop (TC-208, the one the site's demo shows),
+ * and writes:
  *   docs/samples/*             the real Word, PDF, CSV, JSON and Markdown exports
- *   docs/site-data.js          frame list (image, caption, click target) and the
- *                              CSV/JSON/Markdown sample text that
- *                              docs/index.html plays as a GIF-style walkthrough
+ *   docs/img/og.png            the social share card (built from the review screen)
+ *   docs/site-data.js          the version docs/index.html shows as the latest release
+ *
+ * The screenshots taken along the way (popup, page, review UI) go to a temp
+ * folder; only og.png uses one of them.
  *
  * Re-run after any UI change so the site always shows the current screens:
  *   npm run build && npm run site:screens
@@ -25,9 +27,11 @@ const { chromium } = require('@playwright/test');
 const ROOT = path.join(__dirname, '..');
 const DIST = path.join(ROOT, 'dist');
 const IMG_DIR = path.join(ROOT, 'docs', 'img');
+const FRAME_DIR = path.join(require('os').tmpdir(), 'testsnapper-site-frames');
 const SAMPLE_DIR = path.join(ROOT, 'docs', 'samples');
-const ORIGIN = 'https://staging.example.com';
-const SESSION_NAME = 'Sign-in smoke test';
+const ORIGIN = 'https://shop.example.com';
+const SESSION_NAME = 'Checkout with a new card';
+const SAMPLE_BASE = 'checkout-with-a-new-card';
 // Keep "HeadlessChrome" out of the sample exports' environment field
 // (the flag also covers the extension's service worker).
 const USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36';
@@ -36,50 +40,43 @@ const PAGE_CSS = `
   body { margin: 0; font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; background: #f4f6fb; color: #1d2433; }
   header { display: flex; align-items: center; gap: 10px; padding: 14px 32px; background: #fff; border-bottom: 1px solid #e3e8f2; font-weight: 700; }
   header i { width: 22px; height: 22px; border-radius: 6px; background: #5b6cff; }
-  main { max-width: 360px; margin: 72px auto; background: #fff; border: 1px solid #e3e8f2; border-radius: 12px; padding: 28px; }
+  main { max-width: 380px; margin: 56px auto; background: #fff; border: 1px solid #e3e8f2; border-radius: 12px; padding: 28px; }
   h1 { font-size: 20px; margin: 0 0 18px; }
   label { display: block; font-size: 13px; color: #5b6478; margin: 14px 0 6px; }
-  input { width: 100%; box-sizing: border-box; height: 38px; padding: 0 10px; border: 1px solid #cfd6e4; border-radius: 8px; font: inherit; }
-  button { margin-top: 20px; width: 100%; height: 40px; border: 0; border-radius: 8px; background: #5b6cff; color: #fff; font: 600 15px system-ui; }
-  .banner { padding: 14px 16px; border-radius: 8px; background: #e8f6ee; color: #1e6b43; font-weight: 600; }
+  input, select { width: 100%; box-sizing: border-box; height: 38px; padding: 0 10px; border: 1px solid #cfd6e4; border-radius: 8px; font: inherit; background: #fff; }
+  button, .btn { display: block; text-align: center; text-decoration: none; line-height: 40px; margin-top: 20px; width: 100%; height: 40px; border: 0; border-radius: 8px; background: #5b6cff; color: #fff; font: 600 15px/40px system-ui; }
+  .row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #eef1f7; }
+  .row.total { font-weight: 700; border: 0; }
+  .banner { padding: 14px 16px; border-radius: 8px; background: #eef2fb; color: #2b3a67; font-weight: 600; }
 `;
-const SIGN_IN = `<!doctype html><html><head><title>Acme: Sign in</title><style>${PAGE_CSS}</style></head><body>
-  <header><i></i>Acme Portal</header>
-  <main><h1>Sign in</h1>
-    <form action="/dashboard" method="post">
-      <label for="username">Username</label><input id="username" name="username" autocomplete="off">
-      <label for="password">Password</label><input id="password" name="password" type="password">
-      <button type="submit" data-testid="sign-in-submit">Sign in</button>
-    </form>
-  </main></body></html>`;
-const DASHBOARD = `<!doctype html><html><head><title>Acme: Dashboard</title><style>${PAGE_CSS}</style></head><body>
-  <header><i></i>Acme Portal</header>
-  <main><h1>Dashboard</h1><p class="banner">Welcome back, qa_lead</p></main></body></html>`;
-
-const frames = [];
+const page = (title, body) => `<!doctype html><html><head><meta charset="utf-8"><title>Shop: ${title}</title><style>${PAGE_CSS}</style></head><body>
+  <header><i></i>Example Shop</header><main>${body}</main></body></html>`;
+const CART = page('Cart', `<h1>Your order</h1>
+  <div class="row"><span>Trail running shoes</span><span>CA$74.20</span></div>
+  <div class="row"><span>Shipping</span><span>CA$10.00</span></div>
+  <div class="row total"><span>Total</span><span>CA$84.20</span></div>
+  <a class="btn" href="/checkout/payment" id="continue">Continue to Payment</a>`);
+const PAYMENT = page('Payment', `<h1>Payment</h1>
+  <form action="/checkout/confirmation" method="post">
+    <label for="fullName">Full name</label><input id="fullName" name="fullName" autocomplete="off">
+    <label for="cardNumber">Card number</label><input id="cardNumber" name="cardNumber" autocomplete="cc-number" inputmode="numeric">
+    <label for="country">Country</label><select id="country" name="country"><option value="">Select a country</option><option>United States</option><option>Canada</option><option>United Kingdom</option></select>
+    <button type="submit" id="placeOrder">Place order · CA$84.20</button>
+  </form>`);
+// The bug the sample session catches: the confirmation shows $0.00
+const CONFIRMATION = page('Order placed', `<h1>Order placed</h1>
+  <p class="banner">Thanks, Jane. Your order is confirmed.</p>
+  <div class="row"><span>Order</span><span>#100482</span></div>
+  <div class="row total"><span>Total charged</span><span>$0.00</span></div>`);
 
 /**
- * Screenshot a page and remember a click target (as % of the image).
- * A `quick` frame is one keystroke of typing: the site flips through those
- * fast, with no fade, so the walkthrough shows text being typed.
+ * Screenshot a page into the temp frame folder. The captions and targets the
+ * callers pass describe each moment of the session; only the image is kept.
+ * A `quick` frame is one keystroke of typing.
  */
-async function frame(page, file, { chapter, caption, target, url, quick = false }) {
+async function frame(page, file, { quick = false } = {}) {
   await page.waitForTimeout(quick ? 60 : 250);
-  const vp = page.viewportSize() || await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
-  await page.screenshot({ path: path.join(IMG_DIR, file) });
-  let click = null;
-  if (target) {
-    const box = await page.locator(target).first().boundingBox().catch(() => null);
-    if (box) {
-      click = {
-        x: +(((box.x + box.width / 2) / vp.width) * 100).toFixed(2),
-        y: +(((box.y + box.height / 2) / vp.height) * 100).toFixed(2)
-      };
-    }
-  }
-  frames.push({ img: `img/${file}`, width: vp.width, height: vp.height, chapter, caption, url, click,
-    ...(quick ? { quick: true } : {}) });
-  console.log(`  ${file}`);
+  await page.screenshot({ path: path.join(FRAME_DIR, file) });
 }
 
 /**
@@ -105,6 +102,7 @@ async function main() {
     throw new Error('dist/ not found. Run "npm run build" first.');
   }
   fs.mkdirSync(IMG_DIR, { recursive: true });
+  fs.mkdirSync(FRAME_DIR, { recursive: true });
   fs.mkdirSync(SAMPLE_DIR, { recursive: true });
 
   const context = await chromium.launchPersistentContext('', {
@@ -125,8 +123,9 @@ async function main() {
   try {
     await context.route(`${ORIGIN}/**`, (route) => {
       const url = new URL(route.request().url());
-      const body = url.pathname.startsWith('/dashboard') ? DASHBOARD : SIGN_IN;
-      return route.fulfill({ status: 200, contentType: 'text/html', body });
+      const body = url.pathname.endsWith('/confirmation') ? CONFIRMATION
+        : url.pathname.endsWith('/payment') ? PAYMENT : CART;
+      return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body });
     });
 
     let sw = context.serviceWorkers()[0];
@@ -136,7 +135,7 @@ async function main() {
 
     // The page under test
     const site = await context.newPage();
-    await site.goto(`${ORIGIN}/sign-in`);
+    await site.goto(`${ORIGIN}/checkout/cart`);
     await site.waitForTimeout(500);
 
     // 1. Popup, ready to record
@@ -154,7 +153,7 @@ async function main() {
     }, ORIGIN);
     const started = await send(popup, {
       action: 'startRecording', tabId,
-      tabInfo: { url: `${ORIGIN}/sign-in`, title: SESSION_NAME, width: 1200, height: 750, tabId }
+      tabInfo: { url: `${ORIGIN}/checkout/cart`, title: SESSION_NAME, width: 1200, height: 750, tabId }
     });
     if (!started || !started.success) throw new Error('startRecording failed: ' + JSON.stringify(started));
     await popup.close();
@@ -162,30 +161,44 @@ async function main() {
     // 2. Use the site
     await site.bringToFront();
     await site.waitForTimeout(600);
+    const PAY = `${ORIGIN}/checkout/payment`;
     await frame(site, 'walk-02-page.png', {
-      chapter: 1, caption: 'Use the site as normal', target: '#username', url: `${ORIGIN}/sign-in`
+      chapter: 1, caption: 'Use the site as normal', target: '#continue', url: `${ORIGIN}/checkout/cart`
     });
-    await site.locator('#username').focus();
-    await typeFrames(site, 'qa_lead', 'walk-02-type-',
-      { chapter: 1, caption: 'Use the site as normal', url: `${ORIGIN}/sign-in` });
-    await site.locator('#password').focus();
+    await site.locator('#continue').click();
+    await site.waitForURL('**/checkout/payment');
+    await site.waitForTimeout(1200);
+    await site.locator('#fullName').focus();
+    await typeFrames(site, 'Jane Doe', 'walk-02-type-',
+      { chapter: 1, caption: 'Use the site as normal', url: PAY });
+    await site.locator('#cardNumber').focus();
     await frame(site, 'walk-03-typed.png', {
-      chapter: 1, caption: 'Each action is recorded as a step', target: '#password', url: `${ORIGIN}/sign-in`
+      chapter: 1, caption: 'Each action is recorded as a step', target: '#cardNumber', url: PAY
     });
-    await typeFrames(site, 'correct-horse', 'walk-03-type-',
-      { chapter: 1, caption: 'Each action is recorded as a step', url: `${ORIGIN}/sign-in` }, 2);
+    // Stripe's public test card number, not a real card
+    await typeFrames(site, '4242424242424242', 'walk-03-type-',
+      { chapter: 1, caption: 'Each action is recorded as a step', url: PAY }, 2);
     await site.waitForTimeout(300);
-    await frame(site, 'walk-04-password.png', {
-      chapter: 1, caption: 'Passwords are masked as they are recorded', target: '[data-testid="sign-in-submit"]', url: `${ORIGIN}/sign-in`
+    // Typed, not selectOption(): the recorder ignores untrusted (script) events
+    await site.locator('#country').focus();
+    await site.keyboard.type('Can');
+    await site.keyboard.press('Tab');
+    await site.waitForTimeout(900);
+    await frame(site, 'walk-04-card.png', {
+      chapter: 1, caption: 'Card numbers are masked as they are recorded', target: '#placeOrder', url: PAY
     });
-    await site.locator('[data-testid="sign-in-submit"]').click();
-    await site.waitForURL('**/dashboard**');
+    // A screenshot of the filled form, so the sample shows the card blacked out
+    await site.locator('#country').blur();
+    await site.locator('#btn-screenshot').click();
+    await site.waitForTimeout(1500);
+    await site.locator('#placeOrder').click();
+    await site.waitForURL('**/checkout/confirmation');
     await site.waitForTimeout(1200);
     await frame(site, 'walk-05-dashboard.png', {
-      chapter: 1, caption: 'Page changes are captured too', url: `${ORIGIN}/dashboard`
+      chapter: 1, caption: 'Page changes are captured too', url: `${ORIGIN}/checkout/confirmation`
     });
     await frame(site, 'walk-05b-screenshot.png', {
-      chapter: 1, caption: 'Take a screenshot any time from the toolbar', target: '#btn-screenshot', url: `${ORIGIN}/dashboard`
+      chapter: 1, caption: 'Take a screenshot any time from the toolbar', target: '#btn-screenshot', url: `${ORIGIN}/checkout/confirmation`
     });
     await site.locator('#btn-screenshot').click();
     await site.waitForTimeout(1500);
@@ -209,8 +222,8 @@ async function main() {
     // 4. Review page: report details (they head every export), then Pass/Fail
     const details = [
       ['#sessionName', SESSION_NAME], ['#sessionAuthor', 'QA team'],
-      ['#sessionTestCaseId', 'TC-142'], ['#sessionBuild', '2.4.1 (build 318)'],
-      ['#sessionTestEnvironment', 'Staging'], ['#sessionTicket', 'QA-2281']
+      ['#sessionTestCaseId', 'TC-208'], ['#sessionBuild', '4.12'],
+      ['#sessionTestEnvironment', 'Staging'], ['#sessionTicket', 'QA-1412']
     ];
     for (const [sel, value] of details) {
       await review.locator(sel).fill(value);
@@ -225,6 +238,18 @@ async function main() {
       await passes.nth(i).click();
       await review.waitForTimeout(150);
     }
+    // The check that fails: a manual step at the end, marked Fail with what happened
+    await review.locator('#addStepAtEndBtn').click();
+    await review.locator('#newStepDescription').fill('Confirmation shows the order total');
+    await review.locator('#newStepAction').selectOption('check');
+    await review.locator('#confirmAddStep').click();
+    await review.waitForTimeout(1200);
+    await review.locator('.verdict-btn[data-verdict="fail"]').last().click();
+    await review.waitForTimeout(400);
+    const actual = review.locator('.step-actual').last();
+    await actual.fill('Shows "$0.00" instead of "CA$84.20"');
+    await actual.press('Enter');
+    await review.waitForTimeout(400);
     // Scroll down to the later steps, including the screenshot step
     await review.evaluate(() => {
       const shots = document.querySelectorAll('#stepsContainer img');
@@ -238,7 +263,7 @@ async function main() {
     // Hide an area: draw one box on the screenshot, show it, then cancel (nothing saved)
     await review.locator('#stepsContainer img').last().click();
     await review.locator('#redactStartBtn').click();
-    // Over the dashboard's "Welcome back, qa_lead" banner
+    // Over the confirmation's order banner
     await review.waitForTimeout(400);
     const stage = await review.locator('#screenshotViewerImg').boundingBox();
     await review.mouse.move(stage.x + stage.width * 0.34, stage.y + stage.height * 0.255);
@@ -281,8 +306,8 @@ async function main() {
       const dl = review.waitForEvent('download', { timeout: 30000 });
       await review.locator('#saveExportBtn').click();
       const file = await dl;
-      await file.saveAs(path.join(SAMPLE_DIR, `sign-in-smoke-test.${ext}`));
-      console.log(`  samples/sign-in-smoke-test.${ext}`);
+      await file.saveAs(path.join(SAMPLE_DIR, `${SAMPLE_BASE}.${ext}`));
+      console.log(`  samples/${SAMPLE_BASE}.${ext}`);
       await review.waitForTimeout(500);
     }
 
@@ -295,22 +320,19 @@ async function main() {
       <div style="position:absolute;left:72px;top:72px;display:flex;align-items:center;gap:18px;font-size:34px;font-weight:700">
         <img src="data:image/png;base64,${b64(path.join(ROOT, 'docs', 'icon.png'))}" style="width:64px;height:64px;border-radius:14px;box-shadow:0 0 0 3px rgba(255,255,255,.45)">TestSnapper</div>
       <div style="position:absolute;left:72px;top:190px;width:470px;font-size:54px;line-height:1.1;font-weight:800">
-        Click through your test once. Get the test case.</div>
+        Stop writing test steps by hand.</div>
       <div style="position:absolute;left:72px;bottom:72px;font-size:24px;opacity:.9">Free Chrome extension</div>
-      <img src="data:image/png;base64,${b64(path.join(IMG_DIR, 'walk-07-review.png'))}"
+      <img src="data:image/png;base64,${b64(path.join(FRAME_DIR, 'walk-07-review.png'))}"
         style="position:absolute;left:600px;top:90px;width:760px;border-radius:14px;box-shadow:0 30px 60px rgba(0,0,0,.35)">
       </body></html>`);
     await card.screenshot({ path: path.join(IMG_DIR, 'og.png') });
     console.log('  og.png');
 
-    // Everything the page needs, as a plain script, so it also works when
-    // index.html is opened straight from disk (file:// blocks fetch()).
-    const sample = (ext) => fs.readFileSync(path.join(SAMPLE_DIR, `sign-in-smoke-test.${ext}`), 'utf8');
+    // A plain script, not JSON, so it also works when index.html is opened
+    // straight from disk (file:// blocks fetch()).
     const siteData = {
       generated: new Date().toISOString().slice(0, 10),
-      version: require(path.join(ROOT, 'package.json')).version,
-      walkthrough: { chapters: ['Start recording', 'Use the site', 'Review', 'Export'], frames },
-      samples: { csv: sample('csv'), json: sample('json'), md: sample('md') }
+      version: require(path.join(ROOT, 'package.json')).version
     };
     fs.writeFileSync(
       path.join(ROOT, 'docs', 'site-data.js'),
