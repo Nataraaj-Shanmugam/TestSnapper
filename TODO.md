@@ -74,6 +74,7 @@ _Nothing open._ T-76 and T-77 were fixed on 2026-12-02.
 
 - T-87: Review 3D concept Paper studio at docs/3DDesign/paper-studio/; pick the concept that replaces docs/index.html
 - T-88: Review 3D concept Editorial paper at docs/3DDesign/editorial/; pick the concept that replaces docs/index.html
+- T-91: Review 3D concept Exploded layers at docs/3DDesign/exploded-layers/; pick the concept that replaces docs/index.html
 
 ---
 
