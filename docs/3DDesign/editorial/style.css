@@ -37,7 +37,7 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { scroll-padding-top: calc(var(--head) + 12px); -webkit-text-size-adjust: 100%; }
+html { scroll-padding-top: calc(var(--head) - 1px); -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 body {
   margin: 0; background: var(--paper); color: var(--ink);
@@ -184,7 +184,7 @@ pre { max-width: 100%; background: var(--sheet); border: 1px solid var(--rule); 
 .touch .no-touch { display: none; }
 @media (hover: none) and (pointer: coarse) { .no-touch { display: none; } }
 .closing { padding: 140px var(--gut); border-top: 1px solid var(--rule-strong); text-align: left; }
-.closing h2 { font-size: clamp(48px, 7vw, 112px); max-width: 12ch; margin-bottom: 40px; }
+.closing h2 { font-size: clamp(48px, 7vw, 112px); max-width: 16ch; margin-bottom: 40px; }
 .foot { border-top: 1px solid var(--rule-strong); padding: 40px var(--gut) 56px; font-size: 15px; color: var(--ink-2); display: grid; grid-template-columns: 1fr auto; gap: 10px 40px; }
 .foot ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 20px; }
 .foot .small { grid-column: 1 / -1; font-size: 14px; margin: 0; }

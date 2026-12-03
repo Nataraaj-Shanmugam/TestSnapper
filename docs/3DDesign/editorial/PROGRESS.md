@@ -6,14 +6,14 @@ Status: IN PROGRESS
 - [x] 1 Read and plan
 - [x] 2 Vendor libs and fonts
 - [x] 3 Page shell and content
-- [x] 4 Scene beat 1 (hero + record) — written, not yet verified
-- [x] 5 Beat 2 (review and verdict) — written, not yet verified
-- [x] 6 Beat 3 (export) — written, not yet verified
-- [ ] 7 Fallback and accessibility
-- [ ] 8 Verify and fix
+- [x] 4 Scene beat 1 (hero + record)
+- [x] 5 Beat 2 (review and verdict)
+- [x] 6 Beat 3 (export)
+- [x] 7 Fallback and accessibility
+- [x] 8 Verify and fix
 - [ ] 9 Merge
 
-Next: Phase 7/8, serve docs/ and screenshot every beat with Playwright (scratch script outside repo), fix framing, a11y and fallback.
+Next: Phase 9, squash-merge claude/3d-editorial into V1.1.10 (drop PROGRESS.md), add T-88 line to TODO.md, push.
 
 ## Decisions
 - No CLAUDE.md in repo (checked); followed the task spec, onboard.md and .impeccable config.
@@ -30,4 +30,10 @@ Next: Phase 7/8, serve docs/ and screenshot every beat with Playwright (scratch 
 - Illustrative Fail is on step 4 (Click "Sign in"): expected dashboard, actual "Session expired" banner. Caption says the samples are the passing run.
 - Sheets stay off-white paper in dark theme (paper on an ink desk).
 
+- Verified (Playwright + SwiftShader): 1440x900 and 1024x768 light/dark (3D), 375x812 (fallback, touch), reduced motion (fallback). No console errors (only SwiftShader "GPU stall due to ReadPixels" driver warnings from screenshot readback). No third-party requests. Render loop idles (0 rAF over 2 s when settled). npm test: 589 passed.
+- Page weight: ~820 KB own files (three.module.min.js 691 KB raw / ~175 KB gzip, fonts 85 KB, page code ~50 KB) plus ~52 KB of shared ../../img frames.
+
 ## Known gaps
+- Verified only in headless Chromium with SwiftShader, not on real GPUs, Safari or Firefox.
+- Export sheets in the fan overlap; only the featured (scroll-cycled, hovered or focused) sheet is fully readable.
+- Sheet hover/click picking uses the flat plane, not the bent surface (bend is at most 1 unit there).

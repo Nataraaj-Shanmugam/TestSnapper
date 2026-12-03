@@ -471,7 +471,9 @@ export async function createScene({ canvas, stage, dark, links, initial = 0 }) {
       ctx.font = `600 15px ${SANS}`; ctx.fillText('6. Manual screenshot', L, y); y += 10;
       if (shot) {
         const iw = R - L, ih = iw * 470 / 800;
+        ctx.filter = 'grayscale(1)'; // printed in ink; green stays reserved for the live Recording dot
         ctx.drawImage(shot, 200, 0, 800, 470, L, y, iw, ih);
+        ctx.filter = 'none';
         ctx.strokeStyle = '#d9d5cc'; ctx.lineWidth = 1; ctx.strokeRect(L + 0.5, y + 0.5, iw - 1, ih - 1);
       }
     } else if (i === 1) {
@@ -511,7 +513,7 @@ export async function createScene({ canvas, stage, dark, links, initial = 0 }) {
         const m = ln.match(/^(\s*)("[^"]+")(:\s*)?(.*)$/);
         if (m && m[3]) {
           let x = L + ctx.measureText(m[1]).width;
-          ctx.fillStyle = INK; ctx.fillText(m[2], x, y); x += ctx.measureText(m[2] + m[3]).width;
+          ctx.fillStyle = INK; ctx.fillText(m[2] + ':', x, y); x += ctx.measureText(m[2] + m[3]).width;
           ctx.fillStyle = GREY; ctx.fillText(m[4], x, y);
         } else { ctx.fillStyle = INK; ctx.fillText(ln, L, y); }
         y += 20;
@@ -782,6 +784,8 @@ export async function createScene({ canvas, stage, dark, links, initial = 0 }) {
       disposables.forEach((o) => o.dispose && o.dispose());
       renderer.dispose();
       renderer.forceContextLoss();
+      // A lost context can't be reused; give a later start a fresh canvas.
+      canvas.replaceWith(canvas.cloneNode(false));
     },
   };
 }
