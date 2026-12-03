@@ -1,6 +1,6 @@
 # Exploded layers (T-91)
 
-Status: IN PROGRESS
+Status: DONE (V1.1.10 commit 70c36a8)
 
 ## Phases
 - [x] 1 Read and plan
@@ -11,9 +11,9 @@ Status: IN PROGRESS
 - [x] 6 Beat 3
 - [x] 7 Fallback and accessibility
 - [x] 8 Verify and fix
-- [ ] 9 Merge
+- [x] 9 Merge
 
-Next: Phase 9, squash-merge into V1.1.10 (drop PROGRESS.md), add T-91 line to TODO.md, push.
+Next: nothing; merged to V1.1.10 as 70c36a8.
 
 ## Decisions
 - Files: index.html, style.css, app.js (theme, nav, gate), scene.js (three, lazy import). No addons needed; three.module.min.js only.
