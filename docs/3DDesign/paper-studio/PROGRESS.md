@@ -5,7 +5,7 @@ Status: IN PROGRESS
 ## Phases
 - [x] 1 Read and plan
 - [x] 2 Vendor libs and fonts
-- [ ] 3 Page shell and content
+- [x] 3 Page shell and content
 - [ ] 4 Scene beat 1 (hero intro + record)
 - [ ] 5 Beat 2 (masking + review)
 - [ ] 6 Beat 3 (verdict + export)
@@ -13,7 +13,7 @@ Status: IN PROGRESS
 - [ ] 8 Verify and fix
 - [ ] 9 Merge
 
-Next: Phase 3, write index.html + style.css (page shell, captions, fallback figures, sections below).
+Next: Phase 4, write scene.js (createScene: studio sweep, browser, sheet, intro, record beat). app.js and timeline.js exist.
 
 ## Decisions
 - The repo has no CLAUDE.md (checked at root and recursively); followed the task's rules instead.
@@ -30,6 +30,9 @@ Next: Phase 3, write index.html + style.css (page shell, captions, fallback figu
   are labelled as the passing run.
 - Export sheets are drawn into canvases from the real sample text. Pass marks are drawn in ink/blue,
   not the green the real PDF uses (site rule: green only for Recording).
+
+- Fail step (illustrative): "Check the last sign-in time is shown"; expected "Dashboard shows the last
+  sign-in time", actual "Only the welcome message is shown" (consistent with walk-05-dashboard).
 
 ## Known gaps
 - (none yet)

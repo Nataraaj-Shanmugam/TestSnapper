@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TestSnapper: clicks become a test case</title>
+<meta name="description" content="A free Chrome extension that writes your test steps while you test: steps named from field labels, screenshots, Pass or Fail, exported to Word, PDF, CSV, JSON or Markdown. Nothing leaves your browser.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="../../icon.png">
+<link rel="preload" href="vendor/fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="vendor/fonts/inter-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+  // Theme and 3D eligibility before first paint, so the layout never jumps.
+  (function () {
+    var d = document.documentElement;
+    try { var t = localStorage.getItem('ps-theme'); if (t === 'light' || t === 'dark') d.setAttribute('data-theme', t); } catch (e) {}
+    try {
+      var wide = matchMedia('(min-width: 861px)').matches;
+      var calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var gl = false;
+      if (wide && !calm) { var c = document.createElement('canvas'); gl = !!(window.WebGL2RenderingContext && c.getContext('webgl2')); }
+      if (wide && !calm && gl) d.classList.add('has-3d');
+    } catch (e) {}
+  })();
+</script>
+<script type="importmap">
+  { "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#samples">Skip to sample files</a>
+
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="#top" aria-label="TestSnapper, back to top">
+      <img src="../../icon.png" alt="" width="28" height="28">
+      <span>TestSnapper</span>
+    </a>
+    <nav class="top-nav" aria-label="Sections">
+      <a href="#privacy">Privacy</a>
+      <a href="#samples">Sample files</a>
+      <a href="#install">Install</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <button class="theme" type="button" id="theme" aria-label="Theme: system">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg>
+      <span class="theme-label">System</span>
+    </button>
+    <a class="btn btn-primary btn-sm" href="https://chromewebstore.google.com/detail/testsnapper/bmfadpkojaocmadfomifleaghfnipala">Add to Chrome</a>
+  </div>
+</header>
+
+<main id="top">
+  <section class="story" id="story" aria-label="How a test case assembles itself">
+    <div class="stage" id="stage">
+      <canvas id="scene" aria-hidden="true"></canvas>
+      <div class="loading" aria-hidden="true"></div>
+
+      <nav class="beat-nav" aria-label="Story beats">
+        <a href="#b-record" data-go="record">Record</a>
+        <a href="#b-mask" data-go="mask">Mask</a>
+        <a href="#b-evidence" data-go="evidence">Evidence</a>
+        <a href="#b-review" data-go="review">Review</a>
+        <a href="#b-verdict" data-go="verdict">Verdict</a>
+        <a href="#b-export" data-go="export">Export</a>
+      </nav>
+
+      <div class="beats">
+        <!-- Hero -->
+        <article class="beat beat-hero is-active" id="b-hero" data-beat="hero">
+          <div class="cap">
+            <h1>Click through your test once. Get the test case.</h1>
+            <p class="lede">A free Chrome extension that writes the steps while you test: named from field labels, with screenshots and Pass or Fail, ready to hand over.</p>
+            <div class="cta-row">
+              <a class="btn btn-primary btn-lg" href="https://chromewebstore.google.com/detail/testsnapper/bmfadpkojaocmadfomifleaghfnipala">Add to Chrome, it's free</a>
+              <a class="btn btn-quiet btn-lg" href="#samples">See the sample files</a>
+            </div>
+            <p class="fine">Open source, MIT · Nothing leaves your browser</p>
+            <p class="scroll-hint" aria-hidden="true">Scroll to watch the test case assemble</p>
+          </div>
+          <figure class="fig fig-hero" aria-label="A recorded sign-in page next to the test case it produced">
+            <div class="mb">
+              <div class="mb-bar"><i></i><i></i><i></i><span>staging.example.com/sign-in</span></div>
+              <div class="mb-shot"><img src="../../img/walk-04-password.png" alt="Sign-in form with the username and password filled in, TestSnapper's recording toolbar at the top" width="1200" height="750"></div>
+            </div>
+            <div class="ms">
+              <div class="ms-head"><b>Untitled session</b><span class="rec"><i></i>Recording</span></div>
+              <ol class="mc-list">
+                <li class="mc"><span class="n">1</span><span class="t">Navigate to https://staging.example.com/sign-in</span></li>
+                <li class="mc"><span class="n">2</span><span class="t">Type "qa_lead" in Username</span></li>
+                <li class="mc"><span class="n">3</span><span class="t">Type "••••••••" in Field 3 <em class="tag">Redacted</em></span></li>
+              </ol>
+            </div>
+          </figure>
+        </article>
+
+        <!-- Record -->
+        <article class="beat" id="b-record" data-beat="record">
+          <div class="cap">
+            <p class="kicker">Record</p>
+            <h2>Every action becomes a step.</h2>
+            <p>Press Start and test the way you already do. Clicks, typing, selects and page changes become steps named from the field's label, the way a person would write them. It records inside iframes too.</p>
+          </div>
+          <figure class="fig fig-record" aria-label="Typing in the Username field produces a step">
+            <div class="mb">
+              <div class="mb-bar"><i></i><i></i><i></i><span>staging.example.com/sign-in</span></div>
+              <div class="mb-shot"><img src="../../img/walk-02-type-06.png" alt="Typing qa_lead into the Username field" width="1200" height="750" loading="lazy"></div>
+            </div>
+            <div class="mc mc-float"><span class="n">2</span><span class="tg">Type</span><span class="t">Type "qa_lead" in Username</span><span class="s">Username <code>/sign-in</code></span></div>
+          </figure>
+        </article>
+
+        <!-- Mask -->
+        <article class="beat" id="b-mask" data-beat="mask">
+          <div class="cap">
+            <p class="kicker">Mask</p>
+            <h2>Secrets are masked before they're saved.</h2>
+            <p>Passwords, card numbers, one-time codes and tokens become •••••••• before the step is stored, and the field is blacked out in the screenshot. Screenshots only detect sensitive form fields; <em>Hide an area</em> covers anything else.</p>
+          </div>
+          <figure class="fig fig-mask" aria-label="The password step before and after masking, and the screenshot with the password field covered">
+            <div class="mb">
+              <div class="mb-bar"><i></i><i></i><i></i><span>staging.example.com/sign-in</span></div>
+              <div class="mb-shot"><img src="../../img/walk-04-password.png" alt="Screenshot of the sign-in form" width="1200" height="750" loading="lazy"><span class="blackbox"></span></div>
+            </div>
+            <div class="mask-pair">
+              <div class="mc mc-raw"><span class="t">Type "correct-horse" in Field 3</span><span class="s">as typed, never stored</span></div>
+              <div class="mask-plane" aria-hidden="true"></div>
+              <div class="mc"><span class="n">3</span><span class="t">Type "••••••••" in Field 3</span><span class="s"><em class="tag">Redacted</em></span></div>
+            </div>
+          </figure>
+        </article>
+
+        <!-- Evidence -->
+        <article class="beat" id="b-evidence" data-beat="evidence">
+          <div class="cap">
+            <p class="kicker">Evidence</p>
+            <h2>Each screenshot follows the action it proves.</h2>
+            <p>Click Sign in and the page change is logged. Screenshots are saved in order, right after the action, and you can take one any time<span class="kbd-only"> with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></span>.</p>
+          </div>
+          <figure class="fig fig-evidence" aria-label="The dashboard after signing in, and the steps it added">
+            <div class="mb">
+              <div class="mb-bar"><i></i><i></i><i></i><span>staging.example.com/dashboard</span></div>
+              <div class="mb-shot"><img src="../../img/walk-05-dashboard.png" alt="The dashboard says Welcome back, qa_lead" width="1200" height="750" loading="lazy"></div>
+            </div>
+            <ol class="mc-list mc-side" start="4">
+              <li class="mc"><span class="n">4</span><span class="t">Click "Sign in"</span></li>
+              <li class="mc"><span class="n">5</span><span class="t">Navigate to https://staging.example.com/dashboard</span></li>
+              <li class="mc"><span class="n">6</span><span class="t">Manual screenshot</span><span class="s">screenshot attached</span></li>
+            </ol>
+          </figure>
+        </article>
+
+        <!-- Review -->
+        <article class="beat" id="b-review" data-beat="review">
+          <div class="cap">
+            <p class="kicker">Review</p>
+            <h2>Rename, reorder, add a check.</h2>
+            <p>When you stop, the review page opens. Name a step better, drag one where it belongs, or add a check you made by eye. Every edit can be undone.</p>
+          </div>
+          <figure class="fig fig-review" aria-label="The review page with a renamed step">
+            <div class="mb">
+              <div class="mb-bar"><i></i><i></i><i></i><span>TestSnapper · Review &amp; Refine</span></div>
+              <div class="mb-shot mb-full"><img src="../../img/walk-07b-steps.png" alt="TestSnapper's review page listing the recorded steps with Pass and Fail buttons" width="1200" height="750" loading="lazy"></div>
+            </div>
+            <div class="mc mc-float"><span class="n">3</span><span class="t">Type "••••••••" in <s>Field 3</s> <b class="rename">Password</b></span><span class="s"><em class="tag">Redacted</em></span></div>
+          </figure>
+        </article>
+
+        <!-- Verdict -->
+        <article class="beat" id="b-verdict" data-beat="verdict">
+          <div class="cap">
+            <p class="kicker">Verdict</p>
+            <h2>Pass or Fail, with what actually happened.</h2>
+            <p>Add the test case ID, build and environment once; they head every export. A Fail keeps expected and actual side by side. This Fail is illustrative: the sample files below are the passing run.</p>
+          </div>
+          <figure class="fig fig-verdict" aria-label="The finished test case sheet with Pass and Fail marks">
+            <div class="ms ms-full">
+              <div class="ms-head"><b>Sign-in smoke test</b><span class="meta">TC-142 · Staging · 2.4.1 (build 318)</span></div>
+              <ol class="mc-list">
+                <li class="mc"><span class="n">1</span><span class="t">Navigate to https://staging.example.com/sign-in</span><span class="chip pass">Pass</span></li>
+                <li class="mc"><span class="n">2</span><span class="t">Type "qa_lead" in Username</span><span class="chip pass">Pass</span></li>
+                <li class="mc"><span class="n">3</span><span class="t">Type "••••••••" in Password</span><span class="chip pass">Pass</span></li>
+                <li class="mc"><span class="n">4</span><span class="t">Click "Sign in"</span><span class="chip pass">Pass</span></li>
+                <li class="mc"><span class="n">5</span><span class="t">Navigate to https://staging.example.com/dashboard</span><span class="chip pass">Pass</span></li>
+                <li class="mc mc-fail"><span class="n">6</span><span class="t">Check the last sign-in time is shown</span><span class="chip fail">Fail</span>
+                  <span class="ea"><span><b>Expected</b> Dashboard shows the last sign-in time</span><span><b>Actual</b> Only the welcome message is shown</span></span></li>
+                <li class="mc"><span class="n">7</span><span class="t">Manual screenshot</span></li>
+              </ol>
+            </div>
+          </figure>
+        </article>
+
+        <!-- Export -->
+        <article class="beat" id="b-export" data-beat="export">
+          <div class="cap">
+            <p class="kicker">Export</p>
+            <h2>One review, five formats.</h2>
+            <p>Export the passing run as:</p>
+            <ul class="fmt-links">
+              <li><a href="../../samples/sign-in-smoke-test.docx" download>Word</a></li>
+              <li><a href="../../samples/sign-in-smoke-test.pdf">PDF</a></li>
+              <li><a href="../../samples/sign-in-smoke-test.csv">CSV</a></li>
+              <li><a href="../../samples/sign-in-smoke-test.json">JSON</a></li>
+              <li><a href="../../samples/sign-in-smoke-test.md">Markdown</a></li>
+            </ul>
+          </div>
+          <figure class="fig fig-export" aria-label="Five exported files fanned out">
+            <div class="fan">
+              <a class="fs" href="../../samples/sign-in-smoke-test.docx" download><b>Word</b><span>.docx</span></a>
+              <a class="fs" href="../../samples/sign-in-smoke-test.pdf"><b>PDF</b><span>.pdf</span></a>
+              <a class="fs" href="../../samples/sign-in-smoke-test.csv"><b>CSV</b><span>.csv</span></a>
+              <a class="fs" href="../../samples/sign-in-smoke-test.json"><b>JSON</b><span>.json</span></a>
+              <a class="fs" href="../../samples/sign-in-smoke-test.md"><b>Markdown</b><span>.md</span></a>
+            </div>
+          </figure>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="privacy">
+    <div class="wrap two">
+      <div>
+        <p class="kicker">Privacy</p>
+        <h2>Your recordings never leave your machine.</h2>
+        <p>Test environments hold real accounts and real data. TestSnapper has no servers, no account and no analytics, and makes no network requests. <a href="https://github.com/Nataraaj-Shanmugam/TestSnapper/blob/master/PRIVACY_POLICY.md">Read the privacy policy</a></p>
+      </div>
+      <dl class="facts">
+        <div><dt>Stored on your computer</dt><dd>Sessions and screenshots live in Chrome's extension storage, or in a folder you choose.</dd></div>
+        <div><dt>Audited</dt><dd>The review page's Privacy Audit lists every masked step that has a screenshot.</dd></div>
+        <div><dt>No remote code</dt><dd>The Word and PDF libraries ship inside the extension.</dd></div>
+        <div><dt>Removal</dt><dd>Removing the extension deletes its storage. Exports you saved and files in your sync folder stay until you delete them.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="band" id="samples" tabindex="-1">
+    <div class="wrap">
+      <p class="kicker">Sample files</p>
+      <h2>Open the files from the passing run.</h2>
+      <p class="sub">Real exports of the sign-in test above, unedited: five steps passed, and the manual screenshot has no verdict.</p>
+      <ul class="samples">
+        <li><a href="../../samples/sign-in-smoke-test.docx" download><b>Word</b><span>Test case details and steps, with screenshots</span><code>.docx</code></a></li>
+        <li><a href="../../samples/sign-in-smoke-test.pdf"><b>PDF</b><span>The same layout on A4, for sign-off</span><code>.pdf</code></a></li>
+        <li><a href="../../samples/sign-in-smoke-test.csv"><b>CSV</b><span>One row per step, for spreadsheets and test tools</span><code>.csv</code></a></li>
+        <li><a href="../../samples/sign-in-smoke-test.json"><b>JSON</b><span>The full session for scripts, text only</span><code>.json</code></a></li>
+        <li><a href="../../samples/sign-in-smoke-test.md"><b>Markdown</b><span>A step list for tickets and wikis, text only</span><code>.md</code></a></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="band" id="install">
+    <div class="wrap two">
+      <div>
+        <p class="kicker">Install</p>
+        <h2>Install in a minute.</h2>
+        <ol class="steps">
+          <li>Open TestSnapper in the <a href="https://chromewebstore.google.com/detail/testsnapper/bmfadpkojaocmadfomifleaghfnipala">Chrome Web Store</a>.</li>
+          <li>Click <b>Add to Chrome</b>, then <b>Add extension</b>.</li>
+          <li>Pin the icon to your toolbar.</li>
+        </ol>
+        <p class="sub">Updates install automatically. It should also work in other Chromium browsers.</p>
+      </div>
+      <div>
+        <h3>From source</h3>
+        <p class="sub">Needs Node.js 18 or later.</p>
+<pre class="cmd"><code>git clone https://github.com/Nataraaj-Shanmugam/TestSnapper.git
+cd TestSnapper
+npm install
+npm run build</code></pre>
+        <p class="sub">Open chrome://extensions, turn on Developer mode, click <b>Load unpacked</b> and choose the <code>dist</code> folder.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="faq">
+    <div class="wrap narrow">
+      <p class="kicker">FAQ</p>
+      <h2>Questions</h2>
+      <details><summary>Why does it ask to read and change data on all websites?</summary>
+        <p>To record, TestSnapper has to run on the page you're testing, and that can be any site. It only captures while you're recording.</p></details>
+      <details><summary>What is the network permission (webRequest) for?</summary>
+        <p>The API call log, which is off by default. When you turn it on in Settings, TestSnapper notes the method, URL and status of requests the recorded tab makes while you record. It never reads request or response bodies.</p></details>
+      <details><summary>How do I delete my data?</summary>
+        <p>Delete single sessions or everything from the popup's Export tab.</p></details>
+      <details><summary>Does it work on local files, iframes and single-page apps?</summary>
+        <p>Yes. It records inside iframes too, and picks up in-app navigation as well as full page loads. For file:// pages, open the extension's details in chrome://extensions and turn on <b>Allow access to file URLs</b>.</p></details>
+      <details class="kbd-only"><summary>What are the keyboard shortcuts?</summary>
+        <p>Screenshot <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>, pause or resume <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd>, stop <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>. Use ⌘ instead of Ctrl on a Mac.</p></details>
+      <details><summary>What doesn't it do?</summary>
+        <p>It doesn't generate or replay automation scripts, and it doesn't record video. Screenshots show the visible part of the tab. It runs in desktop Chrome only. There's no Jira or TestRail integration; CSV and Markdown are the bridge.</p></details>
+      <details><summary>Is it free?</summary>
+        <p>Yes, and open source under the MIT License. No account, no paid tier, no tracking.</p></details>
+    </div>
+  </section>
+
+  <section class="closing">
+    <div class="wrap">
+      <h2>Your next test case writes itself.</h2>
+      <a class="btn btn-primary btn-lg" href="https://chromewebstore.google.com/detail/testsnapper/bmfadpkojaocmadfomifleaghfnipala">Add to Chrome, it's free</a>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <p>Built by Nataraaj Shanmugam. © 2025–2026, MIT License.</p>
+    <ul>
+      <li><a href="https://github.com/Nataraaj-Shanmugam/TestSnapper#readme">README</a></li>
+      <li><a href="https://github.com/Nataraaj-Shanmugam/TestSnapper/blob/master/QUICK_START.md">Quick start</a></li>
+      <li><a href="https://github.com/Nataraaj-Shanmugam/TestSnapper/blob/master/PRIVACY_POLICY.md">Privacy policy</a></li>
+      <li><a href="https://github.com/Nataraaj-Shanmugam/TestSnapper/issues">Report an issue</a></li>
+    </ul>
+  </div>
+</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
