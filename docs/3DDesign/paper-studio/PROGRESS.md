@@ -1,6 +1,6 @@
 # Paper studio (T-87) — build progress
 
-Status: IN PROGRESS
+Status: DONE (merged to V1.1.10 as 1b059ef)
 
 ## Phases
 - [x] 1 Read and plan
@@ -11,9 +11,9 @@ Status: IN PROGRESS
 - [x] 6 Beat 3 (verdict + export)
 - [x] 7 Fallback and accessibility
 - [x] 8 Verify and fix
-- [ ] 9 Merge
+- [x] 9 Merge
 
-Next: Phase 9, squash-merge into V1.1.10.
+Next: nothing; review on V1.1.10.
 
 ## Decisions
 - The repo has no CLAUDE.md (checked at root and recursively); followed the task's rules instead.
