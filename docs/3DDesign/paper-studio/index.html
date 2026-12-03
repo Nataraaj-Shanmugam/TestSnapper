@@ -13,6 +13,7 @@
   // Theme and 3D eligibility before first paint, so the layout never jumps.
   (function () {
     var d = document.documentElement;
+    try { if (navigator.maxTouchPoints > 0 && !matchMedia('(any-pointer: fine)').matches) d.classList.add('touch'); } catch (e) {}
     try { var t = localStorage.getItem('ps-theme'); if (t === 'light' || t === 'dark') d.setAttribute('data-theme', t); } catch (e) {}
     try {
       var wide = matchMedia('(min-width: 861px)').matches;

@@ -259,7 +259,7 @@ export async function createScene({ canvas, stage, dark, progress }) {
       else { y = r + (s - floorLen - arcLen); z = 12 - floorLen - r; }
       pos.setXYZ(i, x, y, z);
       const d = Math.hypot(x * 0.55, (y - 2.6) * 0.8, (z + 2) * 0.35);
-      const b = 1 - 0.16 * smooth(clamp(d / 9));
+      const b = 1.04 - 0.12 * smooth(clamp(d / 9));
       cols[i * 3] = cols[i * 3 + 1] = cols[i * 3 + 2] = b;
     }
     sweepGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
@@ -495,7 +495,7 @@ export async function createScene({ canvas, stage, dark, progress }) {
   /* ----- theme ----- */
   let isDark = dark;
   function applyTheme() {
-    const bg = new THREE.Color(isDark ? 0x2a2b2f : 0xf3f0e9);
+    const bg = new THREE.Color(isDark ? 0x2a2b30 : 0xf3f0e9);
     sweepMat.color.copy(bg);
     renderer.setClearColor(bg);
     hemi.intensity = isDark ? 0.9 : 1.6; key.intensity = isDark ? 1.0 : 1.7;
@@ -582,7 +582,7 @@ export async function createScene({ canvas, stage, dark, progress }) {
   const sheetAt = (y) => sheet.localToWorld(V(0, y, 0));
   const mid = fieldWorld('username').lerp(sheet.position, 0.5);
   const HERO = V(0.05, 1.7, -0.3);
-  const FAN = V(0.1, 1.85, 0.3);
+  const FAN = V(0.15, 2.05, 0.3);
   const KEYS = [
     { p: 0.0, t: HERO, d: dirHero, r: 12.4 },
     { p: 0.05, t: HERO, d: dirHero, r: 12.4 },
@@ -606,8 +606,8 @@ export async function createScene({ canvas, stage, dark, progress }) {
     { p: 0.765, t: sheetAt(-0.05), d: dirS, r: 7.6 },
     { p: 0.80, t: sheetAt(-0.95), d: dirS, r: 5.2 },
     { p: 0.835, t: sheetAt(-0.95), d: dirS, r: 5.2 },
-    { p: 0.92, t: FAN, d: dirHero, r: 11.6 },
-    { p: 1.0, t: FAN, d: dirHero, r: 11.6 },
+    { p: 0.92, t: FAN, d: dirHero, r: 12.2 },
+    { p: 1.0, t: FAN, d: dirHero, r: 12.2 },
   ];
   const camT = V(0, 0, 0), camD = V(0, 0, 0);
   function cameraAt(p) {
@@ -808,17 +808,17 @@ export async function createScene({ canvas, stage, dark, progress }) {
       const h = m.userData.hover;
       const base = sheetHome.pos;
       m.position.set(
-        lerp(base.x, FAN.x + k * 1.18, spread),
-        lerp(base.y - 0.2, FAN.y + 0.1 - Math.abs(k) * 0.1, spread) + h * 0.18,
-        lerp(base.z - 0.02 * i, FAN.z + 0.3 - Math.abs(k) * 0.3, spread) + h * 0.35,
+        lerp(base.x, FAN.x + k * 0.95, spread),
+        lerp(base.y - 0.2, FAN.y - 0.15 - k * k * 0.06, spread) + h * 0.22,
+        lerp(base.z - 0.02 * i, FAN.z + 0.3 - Math.abs(k) * 0.12 + k * 0.05, spread) + h * 0.4,
       );
-      m.rotation.set(-0.04, lerp(sheetHome.rot.y, -k * 0.16, spread), lerp(0, -k * 0.035, spread));
+      m.rotation.set(-0.04, lerp(sheetHome.rot.y, -k * 0.1, spread), lerp(0, -k * 0.07, spread));
       m.material.opacity = ease(seg(p, [0.84, 0.865]));
       m.renderOrder = 3 + (h > 0.01 ? 10 : 0) + (2 - Math.abs(k));
     });
 
     // ---- camera ----
-    const r = cameraAt(p) * (1 + (1 - ease(clamp(ti / 6))) * 0.06);
+    const r = cameraAt(p) * (1 + (1 - ease(clamp(ti / 6))) * 0.06) * Math.max(1, 1.6 / camera.aspect);
     camera.position.copy(camT).addScaledVector(camD, r);
     camera.position.x += pointer.x * 0.18 * (r / 8);
     camera.position.y += pointer.y * 0.1 * (r / 8);
