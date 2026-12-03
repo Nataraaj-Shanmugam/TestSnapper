@@ -96,6 +96,7 @@ async function start() {
       progress: storyProgress(),
     });
     root.classList.add('scene-ready');
+    window.__paperStudio = scene; // lets the verification script jump between beats
     onScroll();
   } catch (err) {
     console.warn('3D scene unavailable, showing the stills instead.', err);

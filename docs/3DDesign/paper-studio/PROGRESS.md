@@ -13,7 +13,7 @@ Status: IN PROGRESS
 - [ ] 8 Verify and fix
 - [ ] 9 Merge
 
-Next: Phase 4, write scene.js (createScene: studio sweep, browser, sheet, intro, record beat). app.js and timeline.js exist.
+Next: Phase 4-6 tuning. scene.js draft has all beats; serve docs/ and screenshot each beat with Playwright, then fix framing.
 
 ## Decisions
 - The repo has no CLAUDE.md (checked at root and recursively); followed the task's rules instead.
