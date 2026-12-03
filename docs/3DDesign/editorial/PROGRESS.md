@@ -1,6 +1,6 @@
 # Editorial paper (T-88) — build progress
 
-Status: IN PROGRESS
+Status: DONE (merged to V1.1.10 as f4137ea)
 
 ## Phases
 - [x] 1 Read and plan
@@ -11,9 +11,9 @@ Status: IN PROGRESS
 - [x] 6 Beat 3 (export)
 - [x] 7 Fallback and accessibility
 - [x] 8 Verify and fix
-- [ ] 9 Merge
+- [x] 9 Merge
 
-Next: Phase 9, squash-merge claude/3d-editorial into V1.1.10 (drop PROGRESS.md), add T-88 line to TODO.md, push.
+Next: nothing; review on V1.1.10 (TODO T-88).
 
 ## Decisions
 - No CLAUDE.md in repo (checked); followed the task spec, onboard.md and .impeccable config.
