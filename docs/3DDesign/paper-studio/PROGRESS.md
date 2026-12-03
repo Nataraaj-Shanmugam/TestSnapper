@@ -6,14 +6,14 @@ Status: IN PROGRESS
 - [x] 1 Read and plan
 - [x] 2 Vendor libs and fonts
 - [x] 3 Page shell and content
-- [ ] 4 Scene beat 1 (hero intro + record)
-- [ ] 5 Beat 2 (masking + review)
-- [ ] 6 Beat 3 (verdict + export)
-- [ ] 7 Fallback and accessibility
+- [x] 4 Scene beat 1 (hero intro + record)
+- [x] 5 Beat 2 (masking + review)
+- [x] 6 Beat 3 (verdict + export)
+- [x] 7 Fallback and accessibility
 - [ ] 8 Verify and fix
 - [ ] 9 Merge
 
-Next: Phase 4-6 tuning. scene.js draft has all beats; serve docs/ and screenshot each beat with Playwright, then fix framing.
+Next: Phase 8, finish the verify matrix (1024 dark, 375, reduced motion), then Phase 9 merge.
 
 ## Decisions
 - The repo has no CLAUDE.md (checked at root and recursively); followed the task's rules instead.
@@ -35,4 +35,7 @@ Next: Phase 4-6 tuning. scene.js draft has all beats; serve docs/ and screenshot
   sign-in time", actual "Only the welcome message is shown" (consistent with walk-05-dashboard).
 
 ## Known gaps
-- (none yet)
+- Body text on the five export sheets is a thumbnail of the real file (below 12px on screen); the
+  format names on them are large, and the HTML links in the Export caption carry the meaning.
+- In the hero wide shot the single step card on the sheet renders at about 11px; close-ups are 13-18px.
+- Verified only in headless Chromium with SwiftShader, not on a real GPU.

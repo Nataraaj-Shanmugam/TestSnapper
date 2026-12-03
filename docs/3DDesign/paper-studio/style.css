@@ -151,7 +151,7 @@ img { max-width: 100%; height: auto; display: block; }
 .fig-hero .ms { width: 52%; margin: -30% 0 0 auto; position: relative; transform: rotate(1.2deg); }
 .fig-record .mc-float, .fig-review .mc-float { position: absolute; right: -2%; bottom: -8%; width: 62%; transform: rotate(-2deg); box-shadow: 0 16px 34px rgba(40, 34, 20, .18); }
 .fig-mask .mb { width: 78%; }
-.mask-pair { width: 64%; margin: -16% 0 0 auto; position: relative; display: grid; gap: 10px; }
+.mask-pair { width: 64%; margin: -4% 0 0 auto; position: relative; display: grid; gap: 10px; }
 .mask-pair .mc { box-shadow: var(--shadow); }
 .mc-raw { opacity: .75; border-style: dashed; }
 .mc-raw .t { text-decoration: line-through; text-decoration-color: #c0392b; }
