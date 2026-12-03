@@ -8,7 +8,7 @@ const IMG = '../../img/';
 // The recorded frames are 1200x750 with empty space below; print only the top 800x470.
 const CROP = new THREE.Vector4(200 / 1200, 1 - 470 / 750, 800 / 1200, 470 / 750);
 // Password field inside that crop, in sheet UV (origin bottom-left).
-const REDACT = new THREE.Vector4(0.265, 0.262, 0.735, 0.363);
+const REDACT = new THREE.Vector4(0.258, 0.252, 0.742, 0.372);
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const seg = (t, a, b) => clamp((t - a) / (b - a));
@@ -77,7 +77,7 @@ void main() {
   vec3 ink = vec3(1.0);
   if (gl_FrontFacing && uHasMap > 0.5) {
     vec2 uv = uRect.xy + vUv * uRect.zw;
-    vec4 t = (uUseSplit > 0.5 && vW.y < uSplitY) ? texture2D(uMap2, uv) : texture2D(uMap, uv);
+    vec4 t = (uUseSplit > 0.5 && vW.y > uSplitY) ? texture2D(uMap2, uv) : texture2D(uMap, uv);
     ink = mix(vec3(1.0), t.rgb, t.a);
   }
   if (gl_FrontFacing && uRedactAmt > 0.0) {
@@ -88,7 +88,7 @@ void main() {
   float g = vnoise(px * 0.9) - 0.5;
   float fib = vnoise(px * vec2(0.05, 0.011)) - 0.5;
   vec3 col = uPaper * ink * shade;
-  col *= 1.0 + uGrain * (0.045 * g + 0.05 * fib);
+  col *= 1.0 + uGrain * (0.035 * g + 0.022 * fib);
   gl_FragColor = vec4(col * uLight, 1.0);
 }`;
 
@@ -195,11 +195,11 @@ export async function createScene({ canvas, stage, dark, links, initial = 0 }) {
     m.scale.setScalar(p.s ?? 1);
     const lift = p.lift || 0;
     const sh = s.shadow;
-    const k = (p.shadow ?? 1) * (1 - Math.min(lift, 140) / 260);
+    const k = (p.shadow ?? 1) * (1 - Math.min(lift, 140) / 200);
     sh.visible = vis && k > 0.01;
     sh.position.set((p.x || 0) + 3 + lift * 0.14, (p.y || 0) - 6 - lift * 0.24, (p.z || 0) - 0.8 - (p.shadowDrop || 0));
     sh.rotation.set(0, 0, p.rz || 0);
-    sh.scale.setScalar((p.s ?? 1) * (1 + lift * 0.003));
+    sh.scale.setScalar((p.s ?? 1) * (1 + lift * 0.0012));
     sh.material.opacity = shadowBase * k;
   }
 
@@ -325,7 +325,7 @@ export async function createScene({ canvas, stage, dark, links, initial = 0 }) {
       const plain = canvasTex(STRIP_W, STRIP_H, (ctx, w, h) => drawStrip(ctx, w, h, d, { plain: true }));
       plain.redraw();
       // Above the bar the strip still carries what was typed; below it, what is saved.
-      s.u.uMap.value = plain.tex; s.u.uMap2.value = tex.tex;
+      s.u.uMap2.value = plain.tex;
       s.u.uUseSplit.value = 1; s.u.uSplitY.value = BAR_Y;
     }
     s.u.uBend.value = 2;
@@ -523,7 +523,7 @@ export async function createScene({ canvas, stage, dark, links, initial = 0 }) {
 
   /* ---------- Camera framing ---------- */
   const FRAMES = [
-    { x: 0, y: 64, w: 610, h: 560 },     // 00 hero
+    { x: 8, y: 64, w: 700, h: 560 },     // 00 hero
     { x: 0, y: 36, w: 660, h: 740 },     // 01 record
     { x: 0, y: -178, w: 700, h: 720 },   // 02 review
     { x: 0, y: -190, w: 760, h: 580 },   // 03 export
@@ -573,7 +573,8 @@ export async function createScene({ canvas, stage, dark, links, initial = 0 }) {
       rz: lerp(-0.022, 0, toRec) + settle * 0.04 - away * 0.05,
       ry: settle * 0.18,
       lift: lerp(26, 6, toRec) + away * 40,
-      shadowDrop: 2 + settle * 60,
+      shadowDrop: 2,
+      shadow: Math.max(0, 1 - settle * 1.6),
       vis: away < 1,
     });
     // which frame is printed
@@ -635,8 +636,8 @@ export async function createScene({ canvas, stage, dark, links, initial = 0 }) {
     stampMat.opacity = failK > 0 && exitDoc < 1 ? clamp(failK * 3) : 0;
     stamp.visible = stampMat.opacity > 0;
     const sk = eout(failK);
-    stamp.position.set(186, SLOT0 - PITCH * 3 + exitDoc * 900, 6 + (1 - sk) * 70 + exitDoc * 30);
-    stamp.rotation.set(0, 0, -0.14 + exitDoc * 0.06);
+    stamp.position.set(150, SLOT0 - PITCH * 3 + exitDoc * 900, 6 + (1 - sk) * 70 + exitDoc * 30);
+    stamp.rotation.set(0, 0, -0.1 + exitDoc * 0.06);
     stamp.scale.setScalar(lerp(1.5, 1, sk));
 
     // --- export sheets: stack under the document, then fan
@@ -652,7 +653,7 @@ export async function createScene({ canvas, stage, dark, links, initial = 0 }) {
       place(s, {
         x: lerp(0, fx, f),
         y: lerp(DOC_Y, fy, f) + k * 34,
-        z: -6 + i * 3 + f * 2 + k * 70,
+        z: lerp(-24 + i * 3, i * 3, f) + k * 70,
         rz: lerp(0, frz, f) * (1 - k),
         lift: 3 + f * 3 + k * 70,
         vis: t > 1.9,

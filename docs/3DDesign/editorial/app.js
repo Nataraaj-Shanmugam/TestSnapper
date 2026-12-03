@@ -25,15 +25,16 @@ const beats = [...document.querySelectorAll('.beat')];
 const navLinks = [...document.querySelectorAll('.index a[data-beat]')];
 
 // Progress t runs 0..3. Beat i (1..3) plays while its caption scrolls from the
-// bottom of the viewport up to its reading position.
+// lower fifth of the viewport up to its reading position; beats are 54vh apart,
+// so the windows follow each other without overlap.
 function progress() {
   const vh = innerHeight;
   const y = scrollY;
   let t = 0;
   for (let i = 1; i <= 3; i++) {
     const top = beats[i].getBoundingClientRect().top + y;
-    const a = top - vh * 0.92;
-    const b = i === 3 ? top - parseFloat(getComputedStyle(root).getPropertyValue('--head')) - 8 : top - vh * 0.3;
+    const a = top - vh * 0.8;
+    const b = i === 3 ? top - parseFloat(getComputedStyle(root).getPropertyValue('--head')) - 8 : top - vh * 0.26;
     t += Math.min(1, Math.max(0, (y - a) / (b - a)));
   }
   return t;
