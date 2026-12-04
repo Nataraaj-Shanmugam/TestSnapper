@@ -1,6 +1,6 @@
 # LinkedIn carousel: TestSnapper
 
-Upload `TestSnapper-carousel.pdf` as a document post (10 slides, 1080×1350). Suggested document
+Upload `TestSnapper.pdf` as a document post (10 slides, 1080×1350). Suggested document
 title: *Stop writing test steps by hand*. The `slide-*.png` files are the same slides as images.
 
 The slides follow the project site (`docs/index.html`): its order, headlines, Inter type and

@@ -311,7 +311,7 @@ function exactPageSize(pdfPath, width, height) {
   console.table(report);
   const els = await p.locator('.slide').all();
   for (let i = 0; i < els.length; i++) await els[i].screenshot({ path: path.join(OUT, `slide-${i + 1}.png`) });
-  const pdfPath = path.join(OUT, 'TestSnapper-carousel.pdf');
+  const pdfPath = path.join(OUT, 'TestSnapper.pdf');
   await p.pdf({ path: pdfPath, width: '1080px', height: '1350px', printBackground: true, margin: { top: '0', right: '0', bottom: '0', left: '0' } });
   console.log(`PDF: ${exactPageSize(pdfPath, 810, 1012.5)} pages set to exactly 810x1012.5pt`);
   // Overview sheet, 5 per row
