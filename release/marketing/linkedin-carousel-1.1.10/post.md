@@ -4,49 +4,52 @@ Upload `TestSnapper-carousel.pdf` as a document post (10 slides, 1080×1350). Su
 title: *Stop writing test steps by hand*. The `slide-*.png` files are the same slides as images.
 
 The slides follow the project site (`docs/index.html`): its order, headlines, Inter type and
-components. **Post it once 1.1.10 is live on the Web Store**; the site's panel shows the 1.1.10 look.
-Best timing is around 9 December, the one-year mark the post opens with.
+components. 1.1.10 is live on the Web Store, matching the site's panel.
+Best slot: Wednesday 9 December 2026, 7:00 PM IST (the one-year mark of the first user; Europe's
+afternoon and US East's morning). If most followers are in India, 4:00 PM IST instead.
 
-## Post text (1,626 characters)
+## Post text (1,791 characters)
 
 ```text
-One year ago I released a free Chrome extension that writes your test steps while you do manual testing. It's used globally now.
+I 𝗱𝗶𝗱𝗻'𝘁 𝘁𝘆𝗽𝗲 a single one of these test steps:
 
-If you've written test documentation, you know the routine. You run the test, then do it all again in a document: retype every click, take a screenshot, crop it, paste it under the right step. Then a colleague words the same step differently and the test cases stop matching.
+1. Click "Continue to Payment"
+2. Type "Jane Doe" in Full name
+3. Type "••••••••" in Card number
+4. Select "Canada" from Country
 
-I've been writing test automation since 2015, and that part of QA never got faster. So I built TestSnapper for my own testing.
+TestSnapper wrote them from a recorded checkout. It masked the card number, and the screenshot has the card field blacked out.
 
-Press Start and test the way you always do. Every click and entry becomes a numbered step named after the field you used, like Type "Jane Doe" in Full name. Take screenshots with Ctrl+Shift+S, press Stop, and mark each step Pass or Fail, with the actual result when it fails.
+I built it for my own manual testing. I've been writing test automation since 2015, and test documentation was the part that 𝘯𝘦𝘷𝘦𝘳 𝘨𝘰𝘵 𝘧𝘢𝘴𝘵𝘦𝘳: retype every click, take a screenshot, crop it, paste it under the right step. Then a colleague words the same step differently and the test cases stop matching.
 
-PDF and Word exports keep the screenshots, so each regression run has its test evidence in one file. CSV, JSON and Markdown export the steps alone, and Copy steps pastes a numbered list into a bug report in any tracker.
+Now I press Start and test the way I always do. Each click and entry becomes a numbered step named after the field I used. I take screenshots with Ctrl+Shift+S, press Stop, and mark each step Pass or Fail, with the actual result when it fails.
 
-Testers record real logins and checkouts, so passwords and card numbers are masked before anything is saved and blacked out in screenshots. The extension makes no network requests and needs no account.
+PDF and Word exports keep the screenshots, so a regression run has its test evidence in one file. CSV, JSON and Markdown take the steps alone, and Copy steps pastes a numbered list into a bug report in any tracker.
 
-It's free, open source (MIT) and rated 4.7. The carousel follows one recording from the first click to the ticket. Happy to connect and discuss.
+Passwords, card numbers and tokens are 𝗺𝗮𝘀𝗸𝗲𝗱 𝗯𝗲𝗳𝗼𝗿𝗲 𝗮𝗻𝘆𝘁𝗵𝗶𝗻𝗴 𝗶𝘀 𝘀𝗮𝘃𝗲𝗱. There's no account, and the extension makes no network requests.
 
-Testers, after a test run, how many minutes does writing it up take you?
+It's a 𝗳𝗿𝗲𝗲 Chrome extension, open source (MIT), rated 4.7 and used globally a year after launch. The carousel shows the same checkout, from recording to export. Happy to connect and discuss.
 
-Try it on the Chrome Web Store:
+After a test run, 𝗵𝗼𝘄 𝗺𝗮𝗻𝘆 𝗺𝗶𝗻𝘂𝘁𝗲𝘀 does writing it up take you?
+
+#SoftwareTesting #ManualTesting #QualityAssurance #TestAutomation #OpenSource
+
+Try TestSnapper, and if it helps, rate it on the Chrome Web Store:
 https://chromewebstore.google.com/detail/testsnapper/bmfadpkojaocmadfomifleaghfnipala
 
-#SoftwareTesting #ManualTesting #QA #TestAutomation
-```
-
-## First comment
-
-Post it yourself straight after publishing.
-
-```text
-Source code (MIT): github.com/Nataraaj-Shanmugam/TestSnapper
-If it's useful to you, a rating on the Web Store helps the next tester find it. Bugs and ideas are welcome as GitHub issues.
+Source code, bugs and ideas on GitHub:
+https://github.com/Nataraaj-Shanmugam/TestSnapper
 ```
 
 ## Posting checklist
 
 - Visibility *Anyone*: only public posts can be indexed by search engines.
 - Your LinkedIn headline should mention software testing; reach partly depends on it matching the post.
+- Both links are in the post; no first comment is needed.
 - Reply to early comments, ideally with a follow-up question.
 - Slide 10's question matches the post's last question; change both together.
+- The four steps in the hook are copied from the real export in `docs/samples/checkout-with-a-new-card.md`;
+  keep them in step if that sample is re-recorded.
 
 ## Notes
 
