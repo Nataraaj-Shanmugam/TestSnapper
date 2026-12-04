@@ -1,6 +1,6 @@
 # LinkedIn post — TestSnapper 1.1.10 launch
 
-Post once 1.1.10 is live on the Chrome Web Store. Attach `linkedin-carousel-1.1.10/TestSnapper-carousel.pdf`
+Post once 1.1.10 is live on the Chrome Web Store. Attach `linkedin-carousel-1.1.10/TestSnapper.pdf`
 as a document (its slides show the 1.1.10 UI). If the carousel post already went out, attach
 `slide-4.png` or `slide-6.png` instead. Put the links in the first comment; LinkedIn shows posts with
 outside links to fewer people.
