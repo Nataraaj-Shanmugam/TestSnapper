@@ -1,0 +1,64 @@
+1
+00:00:00,700 --> 00:00:03,068
+Writing test steps by hand is slow.
+
+2
+00:00:03,168 --> 00:00:05,030
+TestSnapper writes them for you.
+
+3
+00:00:06,530 --> 00:00:09,382
+Open the page you want to test, and press Start.
+
+4
+00:00:09,482 --> 00:00:11,385
+Then test the way you always do.
+
+5
+00:00:11,485 --> 00:00:16,842
+Every click, entry and page change becomes a numbered step, with a readable field name.
+
+6
+00:00:18,042 --> 00:00:20,083
+Steps arrive live, as you go.
+
+7
+00:00:20,183 --> 00:00:25,188
+Card numbers, passwords and other sensitive values are masked before they're saved.
+
+8
+00:00:25,288 --> 00:00:28,082
+Need a screenshot? Press Ctrl+Shift+S.
+
+9
+00:00:29,282 --> 00:00:31,793
+Press Stop, and the review page opens.
+
+10
+00:00:31,893 --> 00:00:35,762
+Rename and reorder steps, and mark each one Pass or Fail.
+
+11
+00:00:36,962 --> 00:00:39,838
+The privacy audit shows exactly what was masked.
+
+12
+00:00:41,038 --> 00:00:45,291
+Then export to Word, PDF, CSV, JSON or Markdown.
+
+13
+00:00:46,491 --> 00:00:50,962
+You get every step and every screenshot, with sensitive fields blacked out.
+
+14
+00:00:51,062 --> 00:00:55,236
+And the failed check, with what actually happened, ready for your bug ticket.
+
+15
+00:00:56,436 --> 00:01:00,600
+TestSnapper is free and open source, and nothing leaves your machine.
+
+16
+00:01:00,700 --> 00:01:02,607
+Get it on the Chrome Web Store.
+
