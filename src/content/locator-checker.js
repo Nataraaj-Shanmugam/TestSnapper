@@ -37,6 +37,7 @@ var KIND_SCORES = {
   placeholder: 78,
   text: 75,
   attr: 70,
+  scoped: 72,
   'class': 62,
   anchored: 58,
   positional: 25
@@ -134,7 +135,7 @@ class LocatorChecker {
         this._testIdCandidates, this._idCandidates, this._nameCandidates,
         this._ariaCandidates, this._placeholderCandidates, this._linkTextCandidates,
         this._textCandidates, this._attrCandidates, this._classCandidates,
-        this._anchoredCandidates, this._positionalCandidates
+        this._scopedCandidates, this._anchoredCandidates, this._positionalCandidates
       ];
 
     var checked = [];
@@ -148,6 +149,7 @@ class LocatorChecker {
       try { cands = builders[b].call(this, ctx) || []; } catch (e) { cands = []; }
       for (var c = 0; c < cands.length; c++) {
         var cand = cands[c];
+        if (!last && nowMs() - started > budget) { budgetHit = true; break; }
         var key = cand.type + '\u0000' + cand.value;
         if (seen[key] || !cand.value || cand.value.length > LOCATOR_MAX_VALUE) continue;
         seen[key] = true;
@@ -311,6 +313,39 @@ class LocatorChecker {
     return out;
   }
 
+  /**
+   * Text that repeats (two "Add to cart" buttons) scoped by the nearest
+   * container with a heading: //div[h3[normalize-space(.)="Boots"]]//button[...].
+   */
+  _scopedCandidates(ctx) {
+    var el = ctx.element;
+    if (ctx.sensitive || ctx.inShadow) return [];
+    var tag = tagOf(el);
+    var text = normalizeText(el.textContent);
+    // Only needed when the text alone matches more than this element.
+    if (ctx.textUnique || TEXT_TAGS.indexOf(tag) === -1 || !text || text.length > 60) return [];
+    var container = el.parentElement;
+    for (var depth = 0; container && depth < 5; depth++, container = container.parentElement) {
+      if (container === ctx.doc.body) break;
+      // The container must have exactly one heading, or the heading says
+      // nothing about this element (a <main> full of product cards).
+      var headings = container.querySelectorAll('h1, h2, h3, h4, h5, h6, legend, [role="heading"]');
+      if (headings.length > 1) break;
+      var heading = headings[0];
+      if (!heading || heading === el || heading.contains(el)) continue;
+      var htext = normalizeText(heading.textContent);
+      if (!htext || htext.length > 60) continue;
+      var htag = tagOf(heading);
+      var hpred = htag + '[normalize-space(.)=' + xpathLiteral(htext) + ']';
+      var direct = heading.parentElement === container;
+      var xp = '//' + tagOf(container) + '[' + (direct ? '' : './/') + hpred + ']//' + tag +
+        '[normalize-space(.)=' + xpathLiteral(text) + ']';
+      var flags = this._textFlags(htext + ' ' + text);
+      return [{ kind: 'scoped', type: 'XPath', value: xp, check: { xpath: xp }, flags: flags, text: htext + ' ' + text }];
+    }
+    return [];
+  }
+
   _anchoredCandidates(ctx) {
     var el = ctx.element;
     var anchor = el.parentElement;
@@ -361,6 +396,13 @@ class LocatorChecker {
   _check(ctx, cand) {
     var matches = 0;
     var same = false;
+    // A positional path is built from the element up to the root, so it
+    // matches exactly that element; evaluating it again only costs time.
+    if (cand.kind === 'positional') {
+      cand.matches = 1;
+      cand.same = true;
+      return;
+    }
     try {
       if (cand.check.css) {
         var found = ctx.root.querySelectorAll(cand.check.css);
@@ -384,6 +426,7 @@ class LocatorChecker {
     }
     cand.matches = matches;
     cand.same = same;
+    if (cand.kind === 'text' && same) ctx.textUnique = true;
   }
 
   _strongCount(list) {

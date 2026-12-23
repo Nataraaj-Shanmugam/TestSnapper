@@ -139,7 +139,9 @@ export function anyStepHasLocators(steps) {
  */
 export function describeLocator(item) {
   if (!item) return '';
-  return `${item.type}: ${item.value} (${item.confidence}%, ${statusLabel(item.status)})`;
+  // The label follows the confidence, so it can never disagree with it.
+  const confidence = clampConfidence(item.confidence);
+  return `${item.type}: ${item.value} (${confidence}%, ${statusLabel(confidenceStatus(confidence))})`;
 }
 
 /**
@@ -161,8 +163,8 @@ export function describeLocatorContext(locators) {
 }
 
 /**
- * Lines for document exports (Word, PDF, Markdown): a summary line, the
- * context line when there is one, then one line per locator.
+ * Lines for document exports (Word, PDF, Markdown): the best locator, the
+ * frame or shadow context when there is one, then the alternatives.
  * @param {Object} locators
  * @returns {string[]}
  */
