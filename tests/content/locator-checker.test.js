@@ -249,6 +249,40 @@ describe('LocatorChecker — shadow DOM and frames', () => {
     expectAllResolveTo(r, el, inner);
   });
 
+  it('Playwright pierces shadow roots: a main-page CSS that also matches inside a shadow root is not offered', () => {
+    document.body.innerHTML = '<button class="cta">Buy</button><fancy-card id="fc"></fancy-card>';
+    document.getElementById('fc').attachShadow({ mode: 'open' }).innerHTML = '<button class="cta">Inner</button>';
+    const el = document.querySelector('button.cta');
+    const r = checker.collect(el, { budgetMs: 1000 });
+    expect(r.items.some((i) => i.value === 'button.cta')).toBe(false);
+    for (const item of r.items) expect(item.matches).toBe(1);
+    expectAllResolveTo(r, el);
+  });
+
+  it('inside a shadow root, a value repeated in a nested shadow root is not offered (Polymer-style)', () => {
+    document.body.innerHTML = '<shop-app></shop-app>';
+    const app = document.querySelector('shop-app').attachShadow({ mode: 'open' });
+    app.innerHTML = '<nav><a href="/list/hats">Hats</a></nav><app-drawer></app-drawer>';
+    app.querySelector('app-drawer').attachShadow({ mode: 'open' }).innerHTML = '<a href="/list/hats">Hats</a>';
+    const el = app.querySelector('nav a');
+    const r = checker.collect(el, { budgetMs: 1000 });
+    expect(r.shadow).toEqual(['shop-app']);
+    expect(r.items.some((i) => i.value === 'a[href="/list/hats"]')).toBe(false);
+    for (const item of r.items) expect(item.type).toBe('CSS');
+    expectAllResolveTo(r, el, app);
+  });
+
+  it('a shadow host found only by position is flagged and scored down', () => {
+    document.body.innerHTML = '<x-item></x-item><x-item></x-item>';
+    const hosts = document.querySelectorAll('x-item');
+    hosts.forEach((h, i) => { h.attachShadow({ mode: 'open' }).innerHTML = `<button id="go">Go ${i}</button>`; });
+    const el = hosts[1].shadowRoot.getElementById('go');
+    const r = checker.collect(el, { budgetMs: 1000 });
+    expect(r.shadow[0]).toContain('nth-of-type(2)');
+    expect(r.items[0].flags).toContain('host-chain-positional');
+    expect(r.items[0].status).toBe('weak');
+  });
+
   it('a step inside a frame carries the frame locator into both snippets', () => {
     document.body.innerHTML = '<button id="ok">OK</button>';
     const el = document.getElementById('ok');

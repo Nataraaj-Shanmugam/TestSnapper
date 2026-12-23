@@ -907,9 +907,35 @@ function collectLocators(element, checkedAt) {
   });
 }
 
+/**
+ * The element a locator should point at. The recorder's target stays as it
+ * is (so steps read the same with the setting off), but closest() stops at a
+ * shadow boundary: a click on an image inside a web component inside a link
+ * resolved to the image. Climb out through shadow hosts to the nearest
+ * interactive ancestor, as a test would click it.
+ */
+function locatorTarget(element) {
+  var el = element;
+  if (!el || typeof el.matches !== 'function') return element;
+  try {
+    if (el.matches(INTERACTIVE_ANCESTOR_SELECTOR)) return el;
+    var node = el;
+    for (var hops = 0; hops < 10; hops++) {
+      var root = node.getRootNode ? node.getRootNode() : null;
+      if (!root || !root.host) return element;
+      var host = root.host;
+      var found = host.matches(INTERACTIVE_ANCESTOR_SELECTOR) ? host : host.closest(INTERACTIVE_ANCESTOR_SELECTOR);
+      if (found) return found;
+      node = host;
+    }
+  } catch (e) { /* keep the recorder's element */ }
+  return element;
+}
+
 /** Adds `locators` to a step when the setting is on. Never throws. */
 function attachLocators(stepData, element, checkedAt) {
   if (!stepData || !locatorCaptureOn() || !element || element.nodeType !== 1) return;
+  element = locatorTarget(element);
   try {
     var result = null;
     if (checkedAt === 'click') {
@@ -937,6 +963,7 @@ function handleLocatorPress(event) {
     if (!element || element.nodeType !== 1) return;
     if (element.id && element.id.indexOf('testsnapper-') === 0) return;
     if (element === document.documentElement || element === document.body) return;
+    element = locatorTarget(element);
     locatorPress = { element: element, at: Date.now(), result: collectLocators(element, 'press') };
   } catch (e) {
     locatorPress = null;

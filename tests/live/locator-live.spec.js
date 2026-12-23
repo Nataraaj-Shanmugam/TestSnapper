@@ -155,15 +155,51 @@ async function steps(rec) {
   return res?.steps || [];
 }
 
-/** Keep the page in place: abort main-frame navigations while recording. */
+/**
+ * Keep the page in place while recording. A link's or form's default action
+ * is cancelled in the page after every listener has run (so the recorder and
+ * the page's own handlers see the click as usual), and any navigation that
+ * still starts is cancelled ('aborted', which leaves the page as it was; a
+ * failed navigation would replace it with an error page).
+ */
 async function holdNavigation(page) {
   const state = { on: true };
+  await page.evaluate(() => {
+    if (window.__tsHold) return;
+    window.__tsHold = true;
+    window.addEventListener('click', (e) => {
+      const path = typeof e.composedPath === 'function' ? e.composedPath() : [e.target];
+      if (path.some((n) => n && n.localName === 'a' && n.hasAttribute && n.hasAttribute('href'))) e.preventDefault();
+    }, false);
+    window.addEventListener('submit', (e) => e.preventDefault(), false);
+  }).catch(() => {});
   await page.route('**/*', (route) => {
     const req = route.request();
-    if (state.on && req.isNavigationRequest() && req.frame() === page.mainFrame()) return route.abort();
+    if (state.on && req.isNavigationRequest() && req.frame() === page.mainFrame()) return route.abort('aborted');
     return route.fallback();
   });
   return state;
+}
+
+/** Choose the most private option on a cookie or consent banner, if one is in the way. */
+async function dismissConsent(page) {
+  const RE = /^\s*(reject all|reject|reject additional cookies|necessary only|only necessary|use necessary cookies only|decline|decline all|deny|refuse|continue without accepting|i do not agree)\s*$/i;
+  for (const frame of page.frames()) {
+    try {
+      const buttons = frame.locator('button, [role=button], a[role=button], input[type=button]');
+      const n = Math.min(await buttons.count(), 200);
+      for (let i = 0; i < n; i++) {
+        const b = buttons.nth(i);
+        const text = ((await b.innerText({ timeout: 500 }).catch(() => '')) || (await b.getAttribute('value').catch(() => '')) || '').trim();
+        if (RE.test(text) && await b.isVisible().catch(() => false)) {
+          await b.click({ timeout: 2000 }).catch(() => {});
+          await page.waitForTimeout(800);
+          return text;
+        }
+      }
+    } catch { /* next frame */ }
+  }
+  return null;
 }
 
 // ───────────────────────────── page helpers ─────────────────────────────
@@ -212,6 +248,8 @@ async function pickTargets(page, max) {
     const ok = found.filter((el) => {
       const r = el.getBoundingClientRect();
       if (r.width < 6 || r.height < 6 || r.bottom < 0 || r.top > window.innerHeight * 2.5) return false;
+      if (r.right < 0 || r.left > window.innerWidth) return false;
+      if (/skip/i.test(el.className && el.className.baseVal === undefined ? el.className : '') || /^skip to|^jump to/i.test((el.innerText || '').trim())) return false;
       const st = getComputedStyle(el);
       if (st.visibility === 'hidden' || st.display === 'none' || st.pointerEvents === 'none') return false;
       if (el.disabled) return false;
@@ -249,9 +287,14 @@ async function act(page, handle, spec) {
   const tag = await handle.evaluate((el) => el.localName).catch(() => '');
   const type = await handle.evaluate((el) => (el.getAttribute('type') || '').toLowerCase()).catch(() => '');
   await handle.scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {});
-  if (spec && spec.select != null || tag === 'select') {
+  if ((spec && spec.select != null) || tag === 'select') {
+    // selectOption() fires script events, which the recorder ignores as
+    // untrusted; a key press changes the choice the way a user does.
     const n = await handle.evaluate((el) => el.options.length).catch(() => 0);
-    if (n > 1) await handle.selectOption({ index: spec && spec.select != null ? spec.select : 1 }, { timeout: 3000 });
+    if (n > 1) {
+      await handle.focus();
+      await page.keyboard.press('ArrowDown');
+    }
     return { action: 'select', wait: 900 };
   }
   const textual = (tag === 'input' && !['checkbox', 'radio', 'submit', 'button', 'image', 'reset', 'range', 'color'].includes(type)) || tag === 'textarea';
@@ -390,8 +433,10 @@ async function runPage({ name, url, fixture = false, targets = null, captureLoca
   try {
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45_000 });
     await page.waitForTimeout(fixture ? 800 : 3500);
+    site.title = (await page.title().catch(() => '')).slice(0, 120);
     const wall = await detectBotWall(page);
     if (wall) { site.blocked = `bot or access check ("${wall}")`; return site; }
+    if (!fixture) site.consent = await dismissConsent(page);
 
     const nav = await holdNavigation(page);
     rec = await startRecording(page, url, captureLocators);
@@ -410,6 +455,7 @@ async function runPage({ name, url, fixture = false, targets = null, captureLoca
     } else {
       for (const h of await pickTargets(page, TARGETS_PER_SITE)) plan.push({ spec: null, handle: h, label: null });
     }
+    site.targetsFound = plan.filter((p) => p.handle).length;
 
     let seen = (await steps(rec)).length;
     for (const p of plan) {
@@ -524,6 +570,10 @@ function summarize() {
   lines.push(`**Totals (capture on):** ${totals.steps} steps, ${totals.items} locators; ${totals.exactBoth} (${pct(totals.exactBoth, totals.items)}) resolve to the acted-on element in both Playwright and Selenium form; ${totals.wrong} point at a different element; best locator OK on ${totals.bestOk}/${totals.steps} steps. After reload: Verified hold ${pct(totals.verifiedHolds, totals.verified)} (${totals.verifiedHolds}/${totals.verified}), Weak hold ${pct(totals.weakHolds, totals.weak)} (${totals.weakHolds}/${totals.weak}).`);
   if (results.offMode) lines.push('', `**Capture off:** ${results.offMode}`);
   if (results.timing) lines.push('', `**Timing on the fixture (median click, window capture to target):** ${results.timing}`);
+  lines.push('', '## Pages', '');
+  for (const s of results.sites) {
+    lines.push(`- ${s.name} (${s.run}): title "${s.title || ''}", ${s.targetsFound ?? 0} targets${s.consent ? `, consent banner answered "${s.consent}"` : ''}${s.reloadError ? `, reload error: ${s.reloadError}` : ''}`);
+  }
   lines.push('', '## Problems', '');
   let any = false;
   for (const s of results.sites) {

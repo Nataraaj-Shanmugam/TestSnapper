@@ -132,6 +132,16 @@ describe('locator capture — setting on', () => {
     expect(step.locators.items[0]).toMatchObject({ type: 'ID', value: 'login' });
   });
 
+  it('a click inside a web component inside a link points the locators at the link', async () => {
+    document.body.innerHTML = '<a id="product" href="/p/1"><shop-image></shop-image></a>';
+    document.querySelector('shop-image').attachShadow({ mode: 'open' }).innerHTML = '<img id="img" alt="">';
+    const img = document.querySelector('shop-image').shadowRoot.getElementById('img');
+    const step = {};
+    cs.attachLocators(step, img, 'click');
+    expect(step.locators.shadow).toEqual([]);
+    expect(step.locators.items[0]).toMatchObject({ type: 'ID', value: 'product' });
+  });
+
   it('a broken checker never breaks recording', async () => {
     const real = cs.state.locatorChecker;
     cs.state.locatorChecker = { collect() { throw new Error('boom'); } };

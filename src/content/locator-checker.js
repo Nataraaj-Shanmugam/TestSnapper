@@ -87,6 +87,21 @@ function normalizeText(text) {
   return String(text || '').replace(/\s+/g, ' ').trim();
 }
 
+/** XPath's normalize-space() collapses only space, tab, CR and LF (not a no-break space). */
+function xpathSpace(text) {
+  return String(text || '').replace(/[ \t\r\n]+/g, ' ').trim();
+}
+
+/**
+ * WebDriver's link text is the link's rendered text (innerText: CSS
+ * text-transform and hidden children applied), trimmed. jsdom has no
+ * innerText, so tests fall back to textContent.
+ */
+function renderedText(el) {
+  var t = typeof el.innerText === 'string' ? el.innerText : el.textContent;
+  return String(t || '').trim();
+}
+
 function tagOf(el) {
   return (el.localName || el.tagName || '').toLowerCase();
 }
@@ -131,8 +146,18 @@ class LocatorChecker {
       inShadow: inShadow,
       doc: element.ownerDocument || document,
       sensitive: !!opts.sensitive,
-      mask: typeof opts.mask === 'function' ? opts.mask : null
+      mask: typeof opts.mask === 'function' ? opts.mask : null,
+      hostCache: typeof Map !== 'undefined' ? new Map() : null
     };
+    // Shadow hosts first: Playwright's form of each locator is checked
+    // inside the last host, so the chain must be known before the checks.
+    var shadowHosts = [];
+    if (inShadow) {
+      var chain = this._shadowHostChain(ctx, element);
+      shadowHosts = chain.selectors;
+      ctx.lastHost = chain.lastHost;
+      ctx.chainOk = chain.ok;
+    }
 
     // A field that holds a secret keeps only attribute locators (test id, ID,
     // name): none that is built from page text or position.
@@ -168,7 +193,6 @@ class LocatorChecker {
       if (this._strongCount(checked) >= 3 && b >= 2) break;
     }
 
-    var shadowHosts = inShadow ? this._shadowHostChain(element) : [];
     var frame = opts.frame || null;
     var items = this._rank(ctx, checked, shadowHosts, frame);
     var best = items[0];
@@ -267,8 +291,13 @@ class LocatorChecker {
   _linkTextCandidates(ctx) {
     var el = ctx.element;
     if (ctx.sensitive || ctx.inShadow || tagOf(el) !== 'a' || !el.hasAttribute('href')) return [];
-    var text = normalizeText(el.textContent);
-    if (!text || text.length > 60) return [];
+    var text = renderedText(el);
+    if (!text || text.length > 60 || /[\r\n]/.test(text)) return [];
+    // Playwright's form is getByRole('link', { name }), which matches the
+    // accessible name. Offer Link text only where that name is this same
+    // text: no aria-label(ledby), no image alt, no CSS text-transform.
+    if (el.hasAttribute('aria-label') || el.hasAttribute('aria-labelledby') || el.querySelector('img[alt], [aria-label]')) return [];
+    if (text !== normalizeText(text) || normalizeText(el.textContent) !== text) return [];
     return [{ kind: 'linktext', type: 'Link text', value: text, check: { linkText: text },
       flags: this._textFlags(text), text: text }];
   }
@@ -277,7 +306,7 @@ class LocatorChecker {
     var el = ctx.element;
     var tag = tagOf(el);
     if (ctx.sensitive || ctx.inShadow || TEXT_TAGS.indexOf(tag) === -1) return [];
-    var text = normalizeText(el.textContent);
+    var text = xpathSpace(el.textContent);
     if (!text || text.length > 60) return [];
     var xp = '//' + tag + '[normalize-space(.)=' + xpathLiteral(text) + ']';
     return [{ kind: 'text', type: 'XPath', value: xp, check: { xpath: xp }, flags: this._textFlags(text), text: text }];
@@ -328,7 +357,7 @@ class LocatorChecker {
     var el = ctx.element;
     if (ctx.sensitive || ctx.inShadow) return [];
     var tag = tagOf(el);
-    var text = normalizeText(el.textContent);
+    var text = xpathSpace(el.textContent);
     // Only needed when the text alone matches more than this element.
     if (ctx.textUnique || TEXT_TAGS.indexOf(tag) === -1 || !text || text.length > 60) return [];
     var container = el.parentElement;
@@ -340,7 +369,7 @@ class LocatorChecker {
       if (headings.length > 1) break;
       var heading = headings[0];
       if (!heading || heading === el || heading.contains(el)) continue;
-      var htext = normalizeText(heading.textContent);
+      var htext = xpathSpace(heading.textContent);
       if (!htext || htext.length > 60) continue;
       var htag = tagOf(heading);
       var hpred = htag + '[normalize-space(.)=' + xpathLiteral(htext) + ']';
@@ -400,12 +429,52 @@ class LocatorChecker {
     return true;
   }
 
+  /** Elements with an open shadow root in node's own tree (not crossing into shadows). */
+  _hostsUnder(ctx, node) {
+    if (ctx.hostCache && ctx.hostCache.has(node)) return ctx.hostCache.get(node);
+    var out = [];
+    var all = node.querySelectorAll('*');
+    for (var i = 0; i < all.length; i++) if (all[i].shadowRoot) out.push(all[i]);
+    if (ctx.hostCache) ctx.hostCache.set(node, out);
+    return out;
+  }
+
+  /** querySelectorAll that also searches every open shadow root below node. */
+  _deepAll(ctx, node, css, out) {
+    var found = node.querySelectorAll(css);
+    for (var i = 0; i < found.length; i++) out.push(found[i]);
+    var hosts = this._hostsUnder(ctx, node);
+    for (var j = 0; j < hosts.length; j++) this._deepAll(ctx, hosts[j].shadowRoot, css, out);
+    return out;
+  }
+
+  /**
+   * Playwright's CSS engine pierces open shadow roots: page.locator(css)
+   * searches the whole page, and host.locator(css) searches the host's
+   * children and its shadow tree. Matches in that scope, for the strict
+   * one-element rule Playwright applies.
+   */
+  _playwrightMatches(ctx, css, scopeHost) {
+    var out = [];
+    if (scopeHost) {
+      this._deepAll(ctx, scopeHost, css, out);
+      if (scopeHost.shadowRoot) this._deepAll(ctx, scopeHost.shadowRoot, css, out);
+      return out;
+    }
+    return this._deepAll(ctx, ctx.doc, css, out);
+  }
+
+  _pageHasShadow(ctx) {
+    if (ctx.pageHasShadow === undefined) ctx.pageHasShadow = this._hostsUnder(ctx, ctx.doc).length > 0;
+    return ctx.pageHasShadow;
+  }
+
   _check(ctx, cand) {
     var matches = 0;
     var same = false;
     // A positional path is built from the element up to the root, so it
     // matches exactly that element; evaluating it again only costs time.
-    if (cand.kind === 'positional') {
+    if (cand.kind === 'positional' && !ctx.inShadow) {
       cand.matches = 1;
       cand.same = true;
       return;
@@ -420,16 +489,37 @@ class LocatorChecker {
         matches = res.snapshotLength;
         same = matches === 1 && res.snapshotItem(0) === ctx.element;
       } else if (cand.check.linkText) {
-        var links = ctx.root.querySelectorAll('a[href]');
+        // WebDriver matches every <a>, with or without href.
+        var links = ctx.root.querySelectorAll('a');
         var hit = null;
         for (var i = 0; i < links.length; i++) {
-          if (normalizeText(links[i].textContent) === cand.check.linkText) { matches++; hit = links[i]; }
+          if (renderedText(links[i]) === cand.check.linkText) { matches++; hit = links[i]; }
         }
         same = matches === 1 && hit === ctx.element;
       }
     } catch (e) {
       matches = 0;
       same = false;
+    }
+    // Selenium's lookup is checked above; Playwright's can see more.
+    if (same && (ctx.inShadow || this._pageHasShadow(ctx))) {
+      try {
+        var pw = null;
+        if (cand.check.css) {
+          pw = this._playwrightMatches(ctx, cand.check.css, ctx.inShadow ? ctx.lastHost : null);
+        } else if (cand.check.linkText) {
+          var self = this;
+          pw = this._playwrightMatches(ctx, 'a[href]', null).filter(function (a) { return renderedText(a) === cand.check.linkText; });
+        }
+        if (pw && !(pw.length === 1 && pw[0] === ctx.element)) {
+          same = false;
+          matches = Math.max(matches, pw.length);
+          cand.flags.push('playwright-not-unique');
+        }
+      } catch (e) { /* keep the Selenium result */ }
+    }
+    if (same && ctx.inShadow && ctx.chainOk === false && cand.flags.indexOf('host-chain-positional') === -1) {
+      cand.flags.push('host-chain-positional');
     }
     cand.matches = matches;
     cand.same = same;
@@ -453,6 +543,7 @@ class LocatorChecker {
       else if (f === 'positional') score -= (cand.kind === 'positional' ? 0 : 20);
       else if (f === 'has-digits' || f === 'dynamic-value') score -= 20;
       else if (f === 'long') score -= 10;
+      else if (f === 'host-chain-positional') score -= 30;
     }
     if (cand.value.length > 100 && flags.indexOf('long') === -1) {
       flags.push('long');
@@ -685,8 +776,13 @@ class LocatorChecker {
     return '/' + parts.join('/');
   }
 
-  /** CSS locators of each shadow host from the outermost in. */
-  _shadowHostChain(el) {
+  /**
+   * CSS locators of each shadow host from the outermost in. Each one must be
+   * unique in its own root (Selenium: findElement then getShadowRoot) and in
+   * Playwright's pierced scope (page, then the previous host). ok is false
+   * when a host could only be located by position.
+   */
+  _shadowHostChain(ctx, el) {
     var hosts = [];
     var root = el.getRootNode();
     while (isShadowRoot(root)) {
@@ -694,23 +790,33 @@ class LocatorChecker {
       root = root.host.getRootNode();
     }
     var self = this;
-    return hosts.map(function (host) {
+    var ok = true;
+    var selectors = hosts.map(function (host, idx) {
       var r = host.getRootNode();
+      var scope = idx === 0 ? null : hosts[idx - 1];
       var tag = tagOf(host);
       var tries = [];
       var tid = self._anchorSelector(host);
-      if (tid) tries.push(tid.charAt(0) === '#' ? tag + tid : tid);
-      var nm = host.getAttribute('name');
-      if (nm) tries.push(tag + '[name=' + cssAttrValue(nm) + ']');
+      if (tid) tries.push(tid.charAt(0) === '#' ? tag + tid : tag + tid);
+      ['name', 'role', 'aria-label', 'title', 'type'].forEach(function (a) {
+        var v = host.getAttribute(a);
+        if (v && v.length < 80) tries.push(tag + '[' + a + '=' + cssAttrValue(v) + ']');
+      });
+      var classes = self._stableClasses(host);
+      for (var c = 0; c < classes.length && c < 3; c++) tries.push(tag + '.' + cssEscape(classes[c]));
       tries.push(tag);
       for (var i = 0; i < tries.length; i++) {
         try {
           var m = r.querySelectorAll(tries[i]);
-          if (m.length === 1 && m[0] === host) return tries[i];
+          if (m.length !== 1 || m[0] !== host) continue;
+          var pw = self._playwrightMatches(ctx, tries[i], scope);
+          if (pw.length === 1 && pw[0] === host) return tries[i];
         } catch (e) { /* next */ }
       }
+      ok = false;
       return self._cssPath(host, r);
     });
+    return { selectors: selectors, lastHost: hosts[hosts.length - 1] || null, ok: ok };
   }
 }
 
