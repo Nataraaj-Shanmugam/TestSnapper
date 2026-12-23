@@ -78,6 +78,7 @@ const backupAllBtn = document.getElementById("backupAllBtn"); // STR-MED-003
 const restoreAllBtn = document.getElementById("restoreAllBtn"); // STR-MED-003
 const restoreFileInput = document.getElementById("restoreFileInput"); // STR-MED-003
 const captureApiCalls = document.getElementById("captureApiCalls");
+const captureLocators = document.getElementById("captureLocators"); // 1.1.11
 const apiCallsOptions = document.getElementById("apiCallsOptions");
 const captureFailedCalls = document.getElementById("captureFailedCalls");
 const captureAllCalls = document.getElementById("captureAllCalls");
@@ -298,6 +299,7 @@ const SETTINGS_SCHEMA = {
   captureApiCalls: 'boolean',
   captureFailedCalls: 'boolean',
   captureAllCalls: 'boolean',
+  captureLocators: 'boolean',
   includeTimestamp: 'boolean',
   askFieldNames: 'boolean',
   hideSensitiveInScreenshots: 'boolean',
@@ -319,6 +321,7 @@ function readSettingsForm() {
     captureApiCalls: captureApiCalls?.checked || false,
     captureFailedCalls: captureFailedCalls?.checked || false,
     captureAllCalls: captureAllCalls?.checked || false,
+    captureLocators: captureLocators?.checked === true,
     includeTimestamp: includeTimestamp?.checked !== false,
     askFieldNames: val('askFieldNames')?.checked !== false,
     hideSensitiveInScreenshots: val('hideSensitiveInScreenshots')?.checked !== false,
@@ -331,6 +334,7 @@ function applySettingsToForm(s) {
   if (captureApiCalls) captureApiCalls.checked = s.captureApiCalls || false;
   if (captureFailedCalls) captureFailedCalls.checked = s.captureFailedCalls || false;
   if (captureAllCalls) captureAllCalls.checked = s.captureAllCalls || false;
+  if (captureLocators) captureLocators.checked = s.captureLocators === true;
   if (includeTimestamp) includeTimestamp.checked = s.includeTimestamp !== false;
   if (autoScreenshot) autoScreenshot.checked = s.autoScreenshot || false;
   if (screenshotSeconds) screenshotSeconds.value = s.screenshotSeconds || 5;

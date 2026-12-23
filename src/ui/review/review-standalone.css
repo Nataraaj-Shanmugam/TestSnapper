@@ -491,3 +491,23 @@ button:disabled { cursor: default; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* 1.1.11 Capture locators: badge in the step meta line + collapsed list. */
+.step-locator-badge {
+  height: 22px; padding: 0 9px; display: inline-flex; align-items: center; gap: 4px;
+  border-radius: 999px; font-size: 11.5px; font-weight: 650; white-space: nowrap;
+  background: var(--k-neutral-bg); color: var(--k-neutral-ink);
+}
+.step-locator-badge[data-status="verified"] { background: var(--k-soft-bg); color: var(--k-soft-ink); }
+.step-locator-badge[data-status="weak"] { background: var(--amber-soft); color: var(--amber-ink); }
+.step-locators { margin-top: 6px; font-size: 12.5px; color: var(--ink-2); }
+.step-locators > summary { cursor: pointer; color: var(--muted); font-weight: 600; width: max-content; border-radius: 6px; }
+.step-locators > summary:focus-visible { outline: none; box-shadow: var(--focus); }
+.locator-context, .locator-none { margin: 6px 0 0; color: var(--muted); }
+.locator-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; }
+.locator-item { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); min-width: 0; }
+.locator-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.locator-type { font-weight: 650; color: var(--ink); }
+.step-locators code { font-family: var(--mono); font-size: 12px; color: var(--ink); overflow-wrap: anywhere; word-break: break-word; }
+.locator-snippet { display: flex; gap: 8px; margin-top: 4px; min-width: 0; }
+.locator-snippet-label { flex: none; min-width: 72px; color: var(--muted); }

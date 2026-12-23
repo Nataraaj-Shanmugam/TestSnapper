@@ -268,6 +268,10 @@ var FieldNameResolver = (function () {
       if (response && response.label) {
         this._cachedFrameLabel = response.label;
       }
+      // 1.1.11: the frame's locator in the top page (or why there is none).
+      if (response && (response.locator || response.note)) {
+        this._cachedFrameLocator = { locator: response.locator || null, note: response.note || null };
+      }
     } catch (e) {
       window.Logger?.debug('Frame context initialization note:', e);
     }

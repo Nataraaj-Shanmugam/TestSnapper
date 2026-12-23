@@ -13,6 +13,7 @@ import { addPendingFlush, removePendingFlush, getPendingFlush } from '../core/fl
 import { Logger } from '../core/logger.js';
 import { _isConsecutiveDuplicate, shouldRecordRequest, validateSettings } from '../core/recorder-utils.js';
 import { sanitizeUrl, maskGenericPII, maskUrlPath } from '../core/privacy-utils.js';
+import { sanitizeLocators } from '../core/locator-utils.js';
 
 /**
  * SEC-1/SEC-2: server-side privacy pass applied to every step before it is
@@ -36,6 +37,13 @@ function sanitizeStepForStorage(step) {
   // field name). It reaches every export verbatim, routing around redaction
   // rather than failing it.
   if (typeof step.fieldName === 'string') step.fieldName = maskGenericPII(step.fieldName);
+  // 1.1.11: locators are checked for shape and size, and any whose text the
+  // PII backstop would change is dropped (a masked locator can't work).
+  if ('locators' in step) {
+    const locators = sanitizeLocators(step.locators, maskGenericPII);
+    if (locators) step.locators = locators;
+    else delete step.locators;
+  }
   return step;
 }
 
@@ -175,6 +183,7 @@ class SettingsManager {
       captureApiCalls: false,
       captureFailedCalls: false,
       captureAllCalls: false,
+      captureLocators: false,            // 1.1.11
       autoScreenshot: false,
       captureOnNavigation: true,
       smartDedup: true,
@@ -230,6 +239,7 @@ const settingsManager = new SettingsManager();
 const CONTENT_SCRIPT_FILES = [
   'src/content/logger.js',
   'src/content/selector.js',
+  'src/content/locator-checker.js',
   'src/content/field-name-resolver.js',
   'src/content/redactor.js',
   'src/content/content.js'
@@ -1282,6 +1292,9 @@ async function addStep(stepData, senderTabId) {
     if (settings.includeTimestamp !== false) {
       step.timestamp = new Date().toISOString();
     }
+
+    // 1.1.11: locators are kept only while Capture locators is on.
+    if (settings.captureLocators !== true) delete step.locators;
 
     // SEC-1/SEC-2: sanitize URLs + PII backstop before the step touches storage.
     sanitizeStepForStorage(step);

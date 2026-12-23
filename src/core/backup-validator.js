@@ -133,12 +133,13 @@ export function validateBackup(data) {
 /**
  * T-78 / T-84: a step as written to a backup — no element selector. The
  * selector carries element text and attribute values that the privacy
- * backstop never sees, and nothing restored needs it.
+ * backstop never sees, and nothing restored needs it. 1.1.11: captured
+ * locators are left out of backups too.
  * @param {Object} step
  * @returns {Object}
  */
 export function stripStepForBackup(step) {
   if (!step || typeof step !== 'object') return step;
-  const { selector, xpath, selectors, ...rest } = step;
+  const { selector, xpath, selectors, locators, ...rest } = step;
   return rest;
 }

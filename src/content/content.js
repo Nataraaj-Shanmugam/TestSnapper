@@ -54,6 +54,9 @@ var recordedValues;
 // the click Chrome synthesises and the submit event belong to that step.
 var enterSubmit;
 var submitTrigger;
+// 1.1.11: live locator capture (only with the Capture locators setting on).
+var locatorChecker;
+var locatorPress;
 
 if (!window.__testSnapperInitialized) {
   window.__testSnapperInitialized = true;
@@ -87,6 +90,7 @@ if (!window.__testSnapperInitialized) {
   recordedValues = new WeakMap();
   enterSubmit = null;
   submitTrigger = null;
+  locatorPress = null;
 }
 
 // Initialize modules
@@ -109,6 +113,8 @@ function initModules() {
 
   selectorEngine = new window.SelectorEngine();
   redactor = new window.Redactor();
+  // 1.1.11: optional, like FieldNameResolver; without it steps simply carry no locators.
+  locatorChecker = window.LocatorChecker ? new window.LocatorChecker(selectorEngine) : null;
   // Wire the superior FieldNameResolver when present. Cache a single instance
   // (it holds a WeakMap cache) instead of constructing one per resolve() call.
   if (window.FieldNameResolver) {
@@ -865,6 +871,78 @@ function resolveInteractiveTarget(node) {
   return node.closest(INTERACTIVE_ANCESTOR_SELECTOR) || node;
 }
 
+// ==================== Locator capture (1.1.11) ====================
+//
+// With the Capture locators setting on, each step gets `locators`: locator
+// candidates checked on the live page (see locator-checker.js). The check
+// runs synchronously inside the capture-phase listeners, so it sees the
+// element before the page's own handlers run and before a click navigates.
+// With the setting off none of this runs and steps are exactly as before.
+
+function locatorCaptureOn() {
+  return !!(locatorChecker && sessionSettings && sessionSettings.captureLocators === true);
+}
+
+/** Where this frame sits in the top page, for locators of steps inside it. */
+function frameContextForLocators() {
+  if (window === window.top) return null;
+  var info = fieldNameResolver && fieldNameResolver._cachedFrameLocator;
+  if (info && info.locator) return { locator: info.locator };
+  var nested = false;
+  try { nested = window.parent !== window.top; } catch (e) { nested = true; }
+  return { locator: null, note: nested ? 'nested' : ((info && info.note) || 'unmatched') };
+}
+
+function collectLocators(element, checkedAt) {
+  var sensitive = false;
+  try {
+    sensitive = !!(redactor && /^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName) && redactor.shouldIgnoreField(element));
+  } catch (e) { sensitive = true; }
+  return locatorChecker.collect(element, {
+    checkedAt: checkedAt,
+    sensitive: sensitive,
+    // Text that the privacy masks would change is page data: not used as a locator.
+    mask: function (text) { return redactor ? redactor.maskValue(text, null, false) : text; },
+    frame: frameContextForLocators()
+  });
+}
+
+/** Adds `locators` to a step when the setting is on. Never throws. */
+function attachLocators(stepData, element, checkedAt) {
+  if (!stepData || !locatorCaptureOn() || !element || element.nodeType !== 1) return;
+  try {
+    var result = null;
+    if (checkedAt === 'click') {
+      var pressed = locatorPress;
+      locatorPress = null;
+      // The page replaced the pressed element before the click landed (an SPA
+      // re-rendering on mousedown): only the press-time check saw it.
+      if (pressed && pressed.result && Date.now() - pressed.at < 2000 &&
+          pressed.element !== element && !pressed.element.isConnected) {
+        result = pressed.result;
+      }
+    }
+    if (!result) result = collectLocators(element, checkedAt);
+    if (result) stepData.locators = result;
+  } catch (e) {
+    window.Logger?.debug('Locator capture skipped:', e);
+  }
+}
+
+/** Press-time check, for pages that change the element before the click. */
+function handleLocatorPress(event) {
+  if (!isRecording || isModalOpen || !event.isTrusted || event.button !== 0 || !locatorCaptureOn()) return;
+  try {
+    var element = resolveInteractiveTarget(deepTarget(event));
+    if (!element || element.nodeType !== 1) return;
+    if (element.id && element.id.indexOf('testsnapper-') === 0) return;
+    if (element === document.documentElement || element === document.body) return;
+    locatorPress = { element: element, at: Date.now(), result: collectLocators(element, 'press') };
+  } catch (e) {
+    locatorPress = null;
+  }
+}
+
 /** T-50: a control that submits its form when clicked. */
 function isSubmitControl(element) {
   if (!element || !element.tagName) return false;
@@ -935,6 +1013,8 @@ async function handleClick(event) {
       value: value,
       isSensitive: false
     };
+    // Before the first await: the page hasn't reacted to the click yet.
+    attachLocators(stepData, element, 'click');
 
     // A click on plain content (no interactive ancestor) with nothing to name
     // it by is empty space, not a step, and must not open the naming prompt.
@@ -1102,6 +1182,7 @@ async function commitInput(element, opts) {
         value: value,
         isSensitive: isSensitive
       };
+      attachLocators(stepData, element, immediate ? 'key' : 'change');
 
       if (immediate) {
         if (!stepData.fieldName) { stepData.fieldName = 'Unnamed field'; stepData.needsName = true; }
@@ -1194,6 +1275,7 @@ function recordEscape(target) {
       value: 'Escape',
       isSensitive: false
     };
+    if (!onPage) attachLocators(stepData, element, 'key');
     updateLastInteraction(element, 'keypress', 'Escape');
     sendStepToBackground(stepData);
   } catch (error) {
@@ -1218,6 +1300,7 @@ async function handleContextMenu(event) {
       value: null,
       isSensitive: false
     };
+    attachLocators(stepData, element, 'rightclick');
     updateLastInteraction(element, 'rightclick', null);
     sendStepToBackground(stepData);
   } catch (error) {
@@ -1266,6 +1349,7 @@ function handleDrop(event) {
       value: targetName,
       isSensitive: false
     };
+    attachLocators(stepData, source, 'drag');
     updateLastInteraction(source, 'drag', targetName);
     sendStepToBackground(stepData);
   } catch (error) {
@@ -1365,6 +1449,7 @@ async function handleKeydown(event) {
       value: 'Enter',
       isSensitive: false
     };
+    attachLocators(stepData, element, 'key');
     // No naming prompt: the preceding 'type' step already asked, and a modal
     // here would interrupt the very navigation Enter is triggering.
     if (!stepData.fieldName) { stepData.fieldName = 'Unnamed field'; stepData.needsName = true; }
@@ -1460,6 +1545,7 @@ async function handleChange(event) {
       value: value,
       isSensitive: isSensitive
     };
+    attachLocators(stepData, element, 'change');
 
     if (action === 'type') {
       recordedValues.set(element, element.value);
@@ -1527,6 +1613,7 @@ function handleSubmit(event) {
       value: null,
       isSensitive: false
     };
+    attachLocators(stepData, form, 'submit');
 
     updateLastInteraction(form, 'submit');
     sendStepToBackground(stepData);
@@ -1739,6 +1826,8 @@ function _finishStartRecording(sessionId, isRestoring, startTime) {
   var signal = eventListenerController.signal;
 
   document.addEventListener('click', handleClick, { capture: true, signal: signal });
+  // 1.1.11: press-time locator check (a no-op unless Capture locators is on).
+  document.addEventListener('pointerdown', handleLocatorPress, { capture: true, signal: signal });
   document.addEventListener('input', handleInput, { capture: true, signal: signal });
   document.addEventListener('change', handleChange, { capture: true, signal: signal });
   document.addEventListener('submit', handleSubmit, { capture: true, signal: signal });
@@ -2426,17 +2515,23 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     // whole cross-frame label feature was dead (MED-010).
     case 'getIframeLabel': {
       var frameLabel = null;
+      var frameLocator = null;
+      var frameNote = null;
       try {
         var frames = document.querySelectorAll('iframe');
+        var matched = [];
         for (var fi = 0; fi < frames.length; fi++) {
-          if (frames[fi].src && frames[fi].src === message.frameUrl) {
-            var f = frames[fi];
-            frameLabel = f.title || f.getAttribute('aria-label') || f.name || null;
-            break;
-          }
+          if (frames[fi].src && frames[fi].src === message.frameUrl) matched.push(frames[fi]);
         }
+        if (matched.length) {
+          var f = matched[0];
+          frameLabel = f.title || f.getAttribute('aria-label') || f.name || null;
+        }
+        // 1.1.11: the frame's own locator, for steps recorded inside it.
+        if (matched.length === 1 && locatorChecker) frameLocator = locatorChecker.frameLocator(matched[0]);
+        else frameNote = matched.length > 1 ? 'ambiguous' : 'unmatched';
       } catch (e) { /* label stays null */ }
-      sendResponse({ label: frameLabel });
+      sendResponse({ label: frameLabel, locator: frameLocator, note: frameNote });
       break;
     }
 
@@ -2510,6 +2605,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     commitInput, flushPendingInputs, handleClick, handleKeydown, handleChange, handleSubmit, handleInput, testSnapperFocusState,
     handleContextMenu, handleDragStart, handleDrop, coverSensitiveFields,
+    attachLocators, handleLocatorPress,
     placePanel, processStepWithManualEntry, getEnhancedFieldName,
     state: {
       get isRecording() { return isRecording; }, set isRecording(v) { isRecording = v; },
@@ -2520,6 +2616,8 @@ if (typeof module !== 'undefined' && module.exports) {
       get isPaused() { return isPaused; }, set isPaused(v) { isPaused = v; },
       get recordedValues() { return recordedValues; }, set recordedValues(v) { recordedValues = v; },
       set enterSubmit(v) { enterSubmit = v; }, set submitTrigger(v) { submitTrigger = v; },
+      get locatorPress() { return locatorPress; }, set locatorPress(v) { locatorPress = v; },
+      get locatorChecker() { return locatorChecker; }, set locatorChecker(v) { locatorChecker = v; },
       get sessionSettings() { return sessionSettings; }, set sessionSettings(v) { sessionSettings = v; }
     }
   };
