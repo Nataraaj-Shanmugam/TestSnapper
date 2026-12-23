@@ -816,6 +816,14 @@ test.afterAll(async () => {
   await context?.close();
 });
 
+test('Chromium: a control named "children" hides the form\'s own children', async () => {
+  const page = await context.newPage();
+  await page.goto(`${FIXTURE_ORIGIN}/shop`);
+  // Why the checker reads DOM properties through the prototype getters.
+  expect(await page.evaluate(() => document.getElementById('booking').children.localName)).toBe('input');
+  await page.close();
+});
+
 test('complex fixture, capture on', async () => {
   test.setTimeout(240_000);
   const site = await runPage({ name: 'Own complex fixture', url: `${FIXTURE_ORIGIN}/shop`, fixture: true, targets: FIXTURE_TARGETS });

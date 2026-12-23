@@ -19,7 +19,7 @@ const OUT = path.join(__dirname, '../../locator-screens');
 const doc = (body) => `<!doctype html><html><head><meta charset="utf-8"><title>Locator screens</title></head><body style="padding-top:140px">${body}</body></html>`;
 const PAGES = {
   '/shop': doc(`<button id="save-order" type="button">Save order</button>
-    ${'<div><section>'.repeat(14)}<div role="button" tabindex="0" title="Deep item" style="width:30px;height:30px;background:#ccc"></div>${'</section></div>'.repeat(14)}
+    ${'<div><section>'.repeat(14)}<button type="button" title="Deep item" style="width:30px;height:30px"></button>${'</section></div>'.repeat(14)}
     <p><input type="password" title="Passcode"></p>
     <div id="card" draggable="true" style="width:120px;height:30px;background:#ddd">Task A</div>
     <div id="lane" aria-label="Done column" style="width:200px;height:80px;background:#eef" ondragover="event.preventDefault()" ondrop="event.preventDefault()"></div>
