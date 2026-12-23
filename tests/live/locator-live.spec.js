@@ -370,7 +370,9 @@ const SELENIUM_FN = `([type, value, hosts, target]) => {
   return {
     count: list.length,
     same: !!target && list.length === 1 && first === target,
-    related: !!target && list.length === 1 && first !== target && (first.contains(target) || target.contains(first)),
+    related: !!target && list.length === 1 && first !== target && (first.contains(target) || target.contains(first) ||
+      target.control === first || (first.labels && [...first.labels].includes(target)) ||
+      (target.closest && target.closest('label') && target.closest('label').control === first)),
     fp: fp(first)
   };
 }`;
@@ -403,7 +405,12 @@ async function playwrightCheck(page, item, target) {
     let same = false;
     let related = false;
     if (target) {
-      const rel = await locator.first().evaluate((el, t) => ({ same: el === t, related: el !== t && !!t && (el.contains(t) || t.contains(el)) }), target, { timeout: 3000 }).catch(() => null);
+      const rel = await locator.first().evaluate((el, t) => ({
+        same: el === t,
+        // A click on a label (or a label styled as a button) records its control.
+        related: el !== t && !!t && (el.contains(t) || t.contains(el) || t.control === el ||
+          (el.labels && [...el.labels].includes(t)) || (t.closest && t.closest('label') && t.closest('label').control === el))
+      }), target, { timeout: 3000 }).catch(() => null);
       same = !!(rel && rel.same);
       related = !!(rel && rel.related);
     }
@@ -555,11 +562,24 @@ async function runPage({ name, url, fixture = false, targets = null, captureLoca
       }
       // Blur typing so its step is committed.
       if (entry.action === 'type') { await page.keyboard.press('Tab').catch(() => {}); await page.waitForTimeout(500); }
-      const all = await steps(rec);
-      const fresh = all.slice(seen);
-      seen = all.length;
-      const step = [...fresh].reverse().find((s) => ['click', 'type', 'select', 'check', 'select_radio', 'keypress', 'submit'].includes(s.action));
-      if (!step) { entry.result = 'no step recorded'; site.steps.push(entry); continue; }
+      // The worker stores steps one at a time; give a slow page a moment.
+      const RELEVANT = ['click', 'type', 'select', 'check', 'select_radio', 'keypress', 'submit', 'rightclick'];
+      let fresh = [];
+      for (let tries = 0; tries < 6; tries++) {
+        const all = await steps(rec);
+        fresh = all.slice(seen);
+        if (fresh.some((x) => RELEVANT.includes(x.action))) { seen = all.length; break; }
+        if (tries === 5) seen = all.length;
+        await page.waitForTimeout(400);
+      }
+      entry.freshActions = fresh.map((x) => x.action);
+      const step = [...fresh].reverse().find((x) => RELEVANT.includes(x.action));
+      if (!step) {
+        const st = await send(rec.ctl, { action: 'getState' }).catch(() => null);
+        entry.result = `no step recorded (recorder state: ${st && st.state}; other steps: ${entry.freshActions.join(',') || 'none'})`;
+        site.steps.push(entry);
+        continue;
+      }
       entry.stepAction = step.action;
       if (!captureLocators) {
         entry.result = 'locators' in step ? 'LOCATORS PRESENT WITH CAPTURE OFF' : 'ok (no locators)';
@@ -707,6 +727,18 @@ test.afterAll(async () => {
   const summary = summarize();
   fs.writeFileSync(path.join(OUT_DIR, 'summary.md'), summary);
   console.log('\n===== LOCATOR LIVE SUMMARY START =====\n' + summary + '\n===== LOCATOR LIVE SUMMARY END =====\n');
+  const detail = [];
+  for (const s of results.sites) {
+    detail.push(`## ${s.name} (${s.run})`);
+    s.steps.forEach((st, i) => {
+      const best = st.items && st.items[0];
+      detail.push(`${i + 1}. ${st.label} | ${st.action || ''} -> ${st.stepAction || ''} | ${st.result}` +
+        (best ? ` | best ${best.type} ${best.value} ${best.confidence}% pw:${best.playwright} se:${best.selenium} reload:${best.afterReload || '-'} | ${st.checkMs ?? ''}ms` : '') +
+        (st.freshActions ? ` | steps: ${st.freshActions.join(',')}` : ''));
+    });
+  }
+  fs.writeFileSync(path.join(OUT_DIR, 'detail.md'), detail.join('\n'));
+  console.log('\n===== LOCATOR LIVE DETAIL START =====\n' + detail.join('\n') + '\n===== LOCATOR LIVE DETAIL END =====\n');
   await context?.close();
 });
 
