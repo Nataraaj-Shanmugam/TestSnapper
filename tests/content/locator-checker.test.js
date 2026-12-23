@@ -79,6 +79,21 @@ describe('LocatorChecker — types, values and confidence', () => {
     expectAllResolveTo(r, el);
   });
 
+  it('ids that change per load are flagged: Amazon a-autoid, jQuery UI, random suffixes', () => {
+    for (const id of ['a-autoid-2', 'ui-id-3', 'gwt-uid-7', 'btn-3c10rx', 'menu_k3j9x2']) {
+      document.body.innerHTML = `<button id="${id}">Go</button>`;
+      const r = checker.collect(document.querySelector('button'));
+      const item = r.items.find((i) => i.type === 'ID');
+      expect(item?.flags, id).toContain('generated-id');
+      expect(item.status, id).toBe('weak');
+    }
+    for (const id of ['email', 'submit-btn', 'item123', 'nav-link-accountList', 'h2-title']) {
+      document.body.innerHTML = `<button id="${id}">Go</button>`;
+      const r = checker.collect(document.querySelector('button'));
+      expect(r.items[0], id).toMatchObject({ type: 'ID', status: 'verified' });
+    }
+  });
+
   it('a Name locator uses By.name and resolves', () => {
     document.body.innerHTML = '<input name="username"><input name="other">';
     const el = document.querySelector('[name=username]');
@@ -108,13 +123,13 @@ describe('LocatorChecker — types, values and confidence', () => {
     expectAllResolveTo(r, el);
   });
 
-  it('a link gets a Link text locator (By.linkText, getByRole link)', () => {
+  it('a link gets a Link text locator (By.linkText; Playwright uses the equivalent XPath)', () => {
     document.body.innerHTML = '<nav><a href="/pricing">Pricing</a><a href="/docs">Docs</a></nav>';
     const el = document.querySelector('a');
     const r = checker.collect(el);
     const lt = r.items.find((i) => i.type === 'Link text');
     expect(lt).toMatchObject({ value: 'Pricing', selenium: 'By.linkText("Pricing")' });
-    expect(lt.playwright).toBe("page.getByRole('link', { name: 'Pricing', exact: true })");
+    expect(lt.playwright).toBe(`page.locator('xpath=//a[normalize-space(.)="Pricing"]')`);
     expectAllResolveTo(r, el);
   });
 

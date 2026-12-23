@@ -38,6 +38,7 @@
     </button>
   </form>
   <div id="menu-wrap"><button id="account-menu" type="button">Account menu</button></div>
+  <div role="button" tabindex="0" id="price-chip" class="chip"><span class="chip-label" role="button">Price</span></div>
   <div role="tablist">
     <button role="tab" class="tab is-active" aria-selected="true">All</button>
     <button role="tab" class="tab" aria-selected="false">Electronics</button>
@@ -103,6 +104,12 @@
     if (e.target.closest('#account-menu')) {
       this.innerHTML = '<button id="account-menu" type="button" aria-expanded="true">Account menu</button>';
     }
+  });
+
+  // The chip's label is replaced on mousedown; the click lands on the chip.
+  document.getElementById('price-chip').addEventListener('mousedown', function (e) {
+    var label = this.querySelector('.chip-label');
+    if (e.target === label) label.replaceWith(label.cloneNode(true));
   });
 
   // Checking "In stock only" enables "Apply filters".

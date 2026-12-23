@@ -298,7 +298,11 @@ class LocatorChecker {
     // text: no aria-label(ledby), no image alt, no CSS text-transform.
     if (el.hasAttribute('aria-label') || el.hasAttribute('aria-labelledby') || el.querySelector('img[alt], [aria-label]')) return [];
     if (text !== normalizeText(text) || normalizeText(el.textContent) !== text) return [];
-    return [{ kind: 'linktext', type: 'Link text', value: text, check: { linkText: text },
+    // Playwright has no link-text lookup, and getByRole's accessible name
+    // differed from WebDriver's link text on live pages (W3Schools, Amazon).
+    // Its form is the equivalent XPath, and both lookups must hold.
+    var xp = '//a[normalize-space(.)=' + xpathLiteral(xpathSpace(el.textContent)) + ']';
+    return [{ kind: 'linktext', type: 'Link text', value: text, check: { linkText: text, pwXPath: xp },
       flags: this._textFlags(text), text: text }];
   }
 
@@ -496,6 +500,14 @@ class LocatorChecker {
           if (renderedText(links[i]) === cand.check.linkText) { matches++; hit = links[i]; }
         }
         same = matches === 1 && hit === ctx.element;
+        if (same && cand.check.pwXPath) {
+          var px = ctx.doc.evaluate(cand.check.pwXPath, ctx.doc, null, 7, null);
+          if (!(px.snapshotLength === 1 && px.snapshotItem(0) === ctx.element)) {
+            same = false;
+            matches = Math.max(matches, px.snapshotLength);
+            cand.flags.push('playwright-not-unique');
+          }
+        }
       }
     } catch (e) {
       matches = 0;
@@ -507,9 +519,6 @@ class LocatorChecker {
         var pw = null;
         if (cand.check.css) {
           pw = this._playwrightMatches(ctx, cand.check.css, ctx.inShadow ? ctx.lastHost : null);
-        } else if (cand.check.linkText) {
-          var self = this;
-          pw = this._playwrightMatches(ctx, 'a[href]', null).filter(function (a) { return renderedText(a) === cand.check.linkText; });
         }
         if (pw && !(pw.length === 1 && pw[0] === ctx.element)) {
           same = false;
@@ -626,7 +635,7 @@ class LocatorChecker {
     var base = 'page';
     if (frame && frame.locator) base += '.frameLocator(' + jsString(frame.locator) + ')';
     if (c.type === 'Link text') {
-      return base + '.getByRole(\'link\', { name: ' + jsString(c.value) + ', exact: true })';
+      return base + '.locator(' + jsString('xpath=' + c.check.pwXPath) + ')';
     }
     // Playwright's CSS engine pierces open shadow roots, but chaining from
     // each host keeps a value that is unique only inside its root correct.
@@ -653,8 +662,18 @@ class LocatorChecker {
   // ==================== Helpers ====================
 
   _isGeneratedId(value) {
+    var v = String(value);
+    // Seen on live pages, and kept here so the recorder's own selector
+    // engine (and so recording with the setting off) is unchanged:
+    // Amazon a-autoid-2, jQuery UI ui-id-3, GWT gwt-uid-7, JSF j_id12,
+    // ExtJS ext-gen123, YUI yui_3_..., and random per-load suffixes such
+    // as btn-k3j9x2 (letters and digits mixed, 5+ characters).
+    if (/autoid|auto-id|^ui-id-\d+$|^gwt-uid-\d+$|^j_id|^ext-(?:gen|comp)\d+|^yui_|^uid[-_]?\d+$|^id\d{3,}$/i.test(v)) return true;
+    var tail = v.split(/[-_:]/).pop();
+    if (tail && tail.length >= 5 && tail.length <= 16 && /\d.*\d/.test(tail) && /[a-z].*[a-z]/i.test(tail) &&
+        /^[a-z0-9]+$/i.test(tail) && !/^[a-z]+\d+$/i.test(tail)) return true;
     if (this.engine && typeof this.engine._isGeneratedId === 'function') {
-      try { return this.engine._isGeneratedId(String(value)); } catch (e) { /* fall through */ }
+      try { return this.engine._isGeneratedId(v); } catch (e) { /* fall through */ }
     }
     return /^[a-f0-9]{12,}$/i.test(value) || /:r[a-z0-9]+:/.test(value) || /[-_][a-f0-9]{8,}$/i.test(value) || /^\d{4,}$/.test(value);
   }

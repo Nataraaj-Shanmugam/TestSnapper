@@ -34,6 +34,7 @@ const OUT_DIR = path.join(__dirname, '../../live-results');
 const FIXTURE_ORIGIN = 'http://testsnapper-live.test';
 const PAY_ORIGIN = 'http://testsnapper-pay.test';
 const TARGETS_PER_SITE = 14;
+const CANDIDATES_PER_SITE = 40;
 
 const LIVE_SITES = [
   { name: 'Amazon search results', url: 'https://www.amazon.com/s?k=usb+c+cable' },
@@ -45,9 +46,11 @@ const LIVE_SITES = [
   { name: 'MDN reference', url: 'https://developer.mozilla.org/en-US/docs/Web/HTML/Element/input' },
   { name: 'Polymer shop (shadow DOM)', url: 'https://shop.polymer-project.org/list/mens_outerwear' },
   { name: 'W3Schools (iframes)', url: 'https://www.w3schools.com/html/html_iframe.asp' },
+  { name: 'Target search results (React)', url: 'https://www.target.com/s?searchTerm=usb+c+cable' },
+  { name: 'IKEA search results', url: 'https://www.ikea.com/us/en/search/?q=desk%20lamp' },
 ];
 
-const BOT_WALL = /captcha|are you a robot|not a robot|verify you are human|unusual traffic|access denied|request blocked|pardon our interruption|checking your browser|attention required/i;
+const BOT_WALL = /\berror page\b|captcha|are you a robot|not a robot|verify you are human|unusual traffic|access denied|request blocked|pardon our interruption|checking your browser|attention required/i;
 
 // Targets on our own fixture, chosen to hit every awkward case.
 const FIXTURE_TARGETS = [
@@ -58,6 +61,7 @@ const FIXTURE_TARGETS = [
   { label: 'search box with React useId id', sel: 'input[name="q"]', type: 'usb' },
   { label: 'SVG-only icon button', sel: 'button[aria-label="Search"]' },
   { label: 'button replaced on mousedown', sel: '#account-menu' },
+  { label: 'chip label replaced on mousedown (press-time check)', sel: '#price-chip .chip-label' },
   { label: 'tab with a state class', sel: '[role=tab]:nth-of-type(2)' },
   { label: 'checkbox in a label', sel: '#in-stock' },
   { label: 'button enabled by the checkbox', sel: '#apply-filters' },
@@ -183,7 +187,7 @@ async function holdNavigation(page) {
 
 /** Choose the most private option on a cookie or consent banner, if one is in the way. */
 async function dismissConsent(page) {
-  const RE = /^\s*(reject all|reject|reject additional cookies|necessary only|only necessary|use necessary cookies only|decline|decline all|deny|refuse|continue without accepting|i do not agree)\s*$/i;
+  const RE = /^\s*(reject all|reject|reject additional cookies|necessary only|only necessary|use necessary cookies only|decline|decline all|deny|refuse|continue without accepting|i do not agree|do not consent|disagree|no,? thanks)\s*$/i;
   for (const frame of page.frames()) {
     try {
       const buttons = frame.locator('button, [role=button], a[role=button], input[type=button]');
@@ -453,16 +457,41 @@ async function runPage({ name, url, fixture = false, targets = null, captureLoca
         plan.push({ spec: t, handle, label: t.label });
       }
     } else {
-      for (const h of await pickTargets(page, TARGETS_PER_SITE)) plan.push({ spec: null, handle: h, label: null });
+      for (const h of await pickTargets(page, CANDIDATES_PER_SITE)) plan.push({ spec: null, handle: h, label: null });
     }
     site.targetsFound = plan.filter((p) => p.handle).length;
 
     let seen = (await steps(rec)).length;
+    let acted = 0;
+    site.covered = 0;
     for (const p of plan) {
+      if (!targets && acted >= TARGETS_PER_SITE) break;
       const entry = { label: p.label, target: null, action: null, result: null };
       if (!p.handle) { entry.result = 'target not found on the page'; site.steps.push(entry); continue; }
       entry.target = await fingerprint(p.handle);
       if (!entry.label) entry.label = `${entry.target?.tag || '?'} "${(entry.target?.text || entry.target?.label || entry.target?.name || '').slice(0, 40)}"`;
+      // A picked element that another element covers (sticky header, banner)
+      // would hand the click to that element: skip it rather than mislabel.
+      if (!targets) {
+        await p.handle.scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => {});
+        const onTop = await p.handle.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const x = r.left + r.width / 2; const y = r.top + r.height / 2;
+          let hit = document.elementFromPoint(x, y);
+          while (hit && hit.shadowRoot) {
+            const inner = hit.shadowRoot.elementFromPoint(x, y);
+            if (!inner || inner === hit) break;
+            hit = inner;
+          }
+          if (!hit) return false;
+          if (hit === el || el.contains(hit)) return true;
+          let n = hit;
+          while (n) { if (n === el) return true; const rt = n.getRootNode(); n = n.parentNode || (rt && rt.host) || null; }
+          return false;
+        }).catch(() => false);
+        if (!onTop) { site.covered++; continue; }
+      }
+      acted++;
       try {
         const a = await act(page, p.handle, p.spec);
         entry.action = a.action;
@@ -572,7 +601,7 @@ function summarize() {
   if (results.timing) lines.push('', `**Timing on the fixture (median click, window capture to target):** ${results.timing}`);
   lines.push('', '## Pages', '');
   for (const s of results.sites) {
-    lines.push(`- ${s.name} (${s.run}): title "${s.title || ''}", ${s.targetsFound ?? 0} targets${s.consent ? `, consent banner answered "${s.consent}"` : ''}${s.reloadError ? `, reload error: ${s.reloadError}` : ''}`);
+    lines.push(`- ${s.name} (${s.run}): title "${s.title || ''}", ${s.targetsFound ?? 0} candidates, ${s.covered || 0} skipped as covered${s.consent ? `, consent banner answered "${s.consent}"` : ''}${s.reloadError ? `, reload error: ${s.reloadError}` : ''}`);
   }
   lines.push('', '## Problems', '');
   let any = false;
