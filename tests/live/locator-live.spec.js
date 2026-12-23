@@ -34,7 +34,7 @@ const OUT_DIR = path.join(__dirname, '../../live-results');
 const FIXTURE_ORIGIN = 'http://testsnapper-live.test';
 const PAY_ORIGIN = 'http://testsnapper-pay.test';
 const TARGETS_PER_SITE = 14;
-const CANDIDATES_PER_SITE = 40;
+const CANDIDATES_PER_SITE = 30;
 
 const LIVE_SITES = [
   { name: 'Amazon search results', url: 'https://www.amazon.com/s?k=usb+c+cable' },
@@ -238,35 +238,61 @@ async function detectBotWall(page) {
   return m ? m[0] : null;
 }
 
-/** Visible interactive elements spread over the page, including open shadow roots. */
+/**
+ * Interactive elements a user could really click, spread over the first
+ * screens of the page, open shadow roots included. Each is taken only while
+ * it is in the viewport and is the element at its own centre point, so
+ * clipped menus, hidden drawers and covered elements are left out (round 3
+ * picked mostly those, and almost every pick was skipped).
+ */
 async function pickTargets(page, max) {
-  const arr = await page.evaluateHandle((maxCount) => {
+  const arr = await page.evaluateHandle(async (maxCount) => {
     const SEL = 'a[href], button, input:not([type=hidden]):not([type=password]):not([type=file]), select, textarea, ' +
       '[role=button], [role=link], [role=tab], [role=menuitem], [role=checkbox], summary';
     const AVOID = /sign ?in|log ?in|sign ?up|register|cart|basket|buy|checkout|order|account|subscribe|delete|remove|log ?out|sign ?out|donate|\bpay\b|cookie|consent|accept|reject/i;
-    const found = [];
+    const all = [];
     const visit = (root) => {
-      root.querySelectorAll(SEL).forEach((el) => found.push(el));
+      root.querySelectorAll(SEL).forEach((el) => all.push(el));
       root.querySelectorAll('*').forEach((el) => { if (el.shadowRoot) visit(el.shadowRoot); });
     };
     visit(document);
-    const ok = found.filter((el) => {
-      const r = el.getBoundingClientRect();
-      if (r.width < 6 || r.height < 6 || r.bottom < 0 || r.top > window.innerHeight * 2.5) return false;
-      if (r.right < 0 || r.left > window.innerWidth) return false;
-      if (/skip/i.test(el.className && el.className.baseVal === undefined ? el.className : '') || /^skip to|^jump to/i.test((el.innerText || '').trim())) return false;
-      const st = getComputedStyle(el);
-      if (st.visibility === 'hidden' || st.display === 'none' || st.pointerEvents === 'none') return false;
-      if (el.disabled) return false;
-      const label = `${el.innerText || ''} ${el.value || ''} ${el.getAttribute('aria-label') || ''} ${el.getAttribute('href') || ''}`;
-      if (AVOID.test(label)) return false;
-      if (el.closest('[id*="cookie" i], [class*="cookie" i], [id*="consent" i], [class*="consent" i]')) return false;
-      return true;
-    });
-    const step = Math.max(1, Math.floor(ok.length / maxCount));
-    const picked = [];
-    for (let i = 0; i < ok.length && picked.length < maxCount; i += step) picked.push(ok[i]);
-    return picked;
+    const topAt = (x, y) => {
+      let hit = document.elementFromPoint(x, y);
+      while (hit && hit.shadowRoot) {
+        const inner = hit.shadowRoot.elementFromPoint(x, y);
+        if (!inner || inner === hit) break;
+        hit = inner;
+      }
+      return hit;
+    };
+    const within = (hit, el) => {
+      let n = hit;
+      while (n) { if (n === el) return true; const rt = n.getRootNode(); n = n.parentNode || (rt && rt.host) || null; }
+      return false;
+    };
+    const picked = new Set();
+    const good = [];
+    const screens = 4;
+    for (let k = 0; k < screens; k++) {
+      window.scrollTo({ top: k * window.innerHeight * 0.85, behavior: 'instant' });
+      await new Promise((r) => setTimeout(r, 250));
+      for (const el of all) {
+        if (picked.has(el) || !el.isConnected) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 6 || r.height < 6 || r.top < 0 || r.bottom > window.innerHeight || r.left < 0 || r.right > window.innerWidth) continue;
+        if (el.disabled) continue;
+        const label = `${el.innerText || ''} ${el.value || ''} ${el.getAttribute('aria-label') || ''} ${el.getAttribute('href') || ''}`;
+        if (AVOID.test(label) || /^skip to|^jump to/i.test((el.innerText || '').trim())) continue;
+        if (!within(topAt(r.left + r.width / 2, r.top + r.height / 2), el)) continue;
+        picked.add(el);
+        good.push(el);
+      }
+    }
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    const step = Math.max(1, Math.floor(good.length / maxCount));
+    const out = [];
+    for (let i = 0; i < good.length && out.length < maxCount; i += step) out.push(good[i]);
+    return out;
   }, max);
   const props = await arr.getProperties();
   return [...props.values()].map((h) => h.asElement()).filter(Boolean);
