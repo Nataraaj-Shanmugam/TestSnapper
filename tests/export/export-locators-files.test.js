@@ -2,6 +2,8 @@ import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { createRequire } from 'module';
 import zlib from 'zlib';
 import { ExportService } from '../../src/core/export-service.js';
+import { sanitizeLocators } from '../../src/core/locator-utils.js';
+import { maskGenericPII } from '../../src/core/privacy-utils.js';
 
 // Review 9: the locators in the real Word and PDF files, built with the
 // libraries the extension ships (libs/), read back from the file itself.
@@ -88,4 +90,61 @@ describe('review 9: locators in the real files', () => {
     const tight = (s) => s.replace(/\s+/g, '');
     for (const line of EXPECTED) expect(tight(text)).toContain(tight(line));
   });
+});
+
+// Review 1, end to end: captured on the page, stored by the worker, exported.
+describe('review 1: a secret in an address reaches no export', () => {
+  const SECRET = 'dummyS3cretValue';
+  const ADDRESSES = {
+    'query token': `/reset?token=${SECRET}`,
+    'signed URL': `https://files.example.com/a.pdf?X-Amz-Signature=${SECRET}`,
+    'user and password': `https://bob:${SECRET}@files.example.com/a`,
+    'hash token': `/callback#access_token=${SECRET}`,
+    'path token': `/reset/9f8a7${SECRET}b6c5d4`,
+    'encoded email': `/users/${SECRET}%40acme.com`
+  };
+  let checker;
+  let mask;
+  beforeAll(() => {
+    if (!globalThis.CSS?.escape) globalThis.CSS = { ...(globalThis.CSS || {}), escape: (v) => String(v).replace(/[^a-zA-Z0-9_-]/g, (c) => `\\${c}`) };
+    const { SelectorEngine } = require('../../src/content/selector.js');
+    const { LocatorChecker } = require('../../src/content/locator-checker.js');
+    const { Redactor } = require('../../src/content/redactor.js');
+    checker = new LocatorChecker(new SelectorEngine());
+    const redactor = new Redactor();
+    mask = (s) => redactor.maskValue(s, null, false);
+  });
+
+  /** Readable text of every format, from the file as downloaded. */
+  async function allExports(d) {
+    const service = new ExportService({ getAllAssets: async () => [] });
+    const word = await service._buildDocxBlob(d, 'x', () => {});
+    const pdf = await service._exportPDF(d, 'x', () => {});
+    return {
+      word: unzipEntry(await bytes(word.content ?? word.blob), 'word/document.xml'),
+      pdf: [...(await bytes(pdf.content ?? pdf.blob)).toString('latin1').matchAll(/\(((?:\\.|[^\\)])*)\)\s*Tj/g)].map((m) => m[1]).join(''),
+      markdown: service._exportMarkdown(d, 'x').content,
+      csv: service._exportCSV(d, 'x').content,
+      json: service._exportJSON(d, 'x').content
+    };
+  }
+
+  for (const [name, address] of Object.entries(ADDRESSES)) {
+    it(`${name}, in a link and in a frame address`, async () => {
+      document.body.innerHTML = '<nav><a>Reset it</a><a href="/other">Other</a></nav><iframe></iframe><iframe src="/x"></iframe>';
+      const link = document.querySelector('a');
+      const frame = document.querySelector('iframe');
+      link.setAttribute('href', address);
+      frame.setAttribute('src', address);
+      const opts = { mask, budgetMs: 1000 };
+      const captured = [checker.collect(link, opts), checker.collect(link, { ...opts, frame: { locator: checker.frameLocator(frame, mask) } })];
+      const d = data();
+      d.steps = captured.map((c, i) => ({ id: `s${i}`, sequence: i + 1, action: 'click', fieldName: 'Reset it', url: 'https://e.com/login',
+        locators: sanitizeLocators(c, maskGenericPII) }));
+      for (const [format, text] of Object.entries(await allExports(d))) {
+        expect(text, format).not.toContain(SECRET);
+        expect(text, format).toContain('Link text'); // the step still has a locator to give
+      }
+    });
+  }
 });

@@ -140,8 +140,9 @@ select, check, Enter, Escape, drag and submit step. Rules:
   Verified. Matching several elements caps it at 20, a missing frame path at 50.
 - **Generated IDs.** Every form of React's `useId` (`:r1a:`, `«r1a»`, `_r_1a_`, and the `R…` ones
   from server rendering), common framework counters and random tails that mix letters and digits
-  are flagged and never used as an anchor. Limit: a random tail of letters only (`btn-jzirwf`)
-  can't be told from a word, so it can still read Verified and be gone after a reload.
+  are flagged and never used as an anchor. Limit: a random tail of letters only (`btn-jzirwf`),
+  or of letters then digits (`btn-h28905`), can't be told from a word or a numbered name, so it can
+  still read Verified and be gone after a reload.
 - **Element gone.** An element no longer on the page gets status none. Typing is saved 800 ms after
   the last key, so the field is checked at the first key of a burst and that check is used when the
   page has replaced the field by then.
