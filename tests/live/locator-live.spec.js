@@ -921,10 +921,10 @@ const NAV_JOURNEYS = [
   {
     name: 'Wikipedia: article links and tabs', url: 'https://en.wikipedia.org/wiki/Software_testing',
     steps: [
-      { label: 'first link in the article text', sel: ['#mw-content-text p a[href^="/wiki/"]:not([href*=":"])'], expect: 'full' },
+      { label: 'first link in the article text', sel: ['#mw-content-text p a[href^="/wiki/"]:not([href*=":"])', '#bodyContent a[href^="/wiki/"]:not([href*=":"]):not([href*="Main_Page"])', 'main a[href^="/wiki/"]:not([href*=":"])'], expect: 'full' },
       { label: 'Talk tab', sel: ['#ca-talk a'], expect: 'full' },
       { label: 'Article tab', sel: ['#ca-nstab-main a'], expect: 'full' },
-      { label: 'third link in the article text', sel: ['#mw-content-text p a[href^="/wiki/"]:not([href*=":"])'], nth: 2, expect: 'full' },
+      { label: 'third link in the article text', sel: ['#mw-content-text p a[href^="/wiki/"]:not([href*=":"])', '#bodyContent a[href^="/wiki/"]:not([href*=":"]):not([href*="Main_Page"])', 'main a[href^="/wiki/"]:not([href*=":"])'], nth: 2, expect: 'full' },
       { label: 'search box, Enter submits', sel: ['#searchInput', 'input[name="search"]'], type: 'Unit testing', enter: true, expect: 'full' },
       { label: 'View history tab', sel: ['#ca-history a'], expect: 'full' },
     ],
@@ -935,8 +935,8 @@ const NAV_JOURNEYS = [
       { label: 'first trending repository', sel: ['article.Box-row h2 a'], expect: 'any' },
       { label: 'first folder or file in the repository', sel: ['table[aria-labelledby="folders-and-files"] a.Link--primary', '[aria-labelledby="folders-and-files"] a[href*="/tree/"]', '[aria-labelledby="folders-and-files"] a[href*="/blob/"]'], expect: 'any' },
       { label: 'Pull requests tab', sel: ['#pull-requests-tab', 'nav[aria-label="Repository"] a[href$="/pulls"]', 'a[data-tab-item="i2pull-requests-tab"]'], expect: 'any' },
-      { label: 'Code tab', sel: ['#code-tab', 'nav[aria-label="Repository"] a[data-tab-item="i0code-tab"]', 'nav[aria-label="Repository"] a[aria-current]'], expect: 'any' },
-      { label: 'Insights or Actions tab', sel: ['#insights-tab', '#actions-tab', 'nav[aria-label="Repository"] a[href$="/pulse"]'], expect: 'any' },
+      { label: 'Code tab', sel: ['#code-tab', 'nav[aria-label="Repository"] a[data-tab-item="i0code-tab"]', 'nav[aria-label="Repository"] li:first-child a'], expect: 'any' },
+      { label: 'Issues or Actions tab', sel: ['#issues-tab', '#actions-tab', 'nav[aria-label="Repository"] a[href$="/issues"]', 'nav[aria-label="Repository"] a[href$="/actions"]'], expect: 'any' },
     ],
   },
   {
@@ -1019,7 +1019,12 @@ async function runJourney(j, captureLocators = true) {
         await page.waitForTimeout(j.fixture ? 600 : 3000);
       }
       const found = await findNavTarget(page, spec);
-      if (!found) { entry.result = `target not found on ${page.url().slice(0, 100)}`; continue; }
+      if (!found) {
+        const counts = [];
+        for (const sel of spec.sel) counts.push(await page.locator(sel).count().catch(() => -1));
+        entry.result = `target not found on ${page.url().slice(0, 100)} (matches per selector: ${counts.join('/')})`;
+        continue;
+      }
       entry.sel = found.sel; entry.index = found.index;
       entry.fp = await fingerprint(found.handle);
       entry.urlBefore = page.url();
