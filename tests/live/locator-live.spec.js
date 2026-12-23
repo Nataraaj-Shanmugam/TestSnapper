@@ -221,6 +221,9 @@ const FP_FN = `(el) => el ? ({
 
 function sameFingerprint(a, b) {
   if (!a || !b || a.tag !== b.tag) return false;
+  // Nothing to tell them apart by (a closed shadow host): the tag is all there is.
+  const empty = (f) => !f.text && !f.label && !f.href && !f.name && !f.id;
+  if (empty(a) && empty(b)) return true;
   if (a.text && a.text === b.text) return true;
   if (a.label && a.label === b.label) return true;
   if (a.href && a.href === b.href) return true;
@@ -251,9 +254,12 @@ async function pickTargets(page, max) {
       '[role=button], [role=link], [role=tab], [role=menuitem], [role=checkbox], summary';
     const AVOID = /sign ?in|log ?in|sign ?up|register|cart|basket|buy|checkout|order|account|subscribe|delete|remove|log ?out|sign ?out|donate|\bpay\b|cookie|consent|accept|reject/i;
     const all = [];
+    // TestSnapper's own floating panel lives in a shadow root too: round 6
+    // clicked its Pause, Stop and Screenshot buttons. Never pick inside it.
+    const ownUi = (el) => !!(el.id && el.id.indexOf('testsnapper-') === 0);
     const visit = (root) => {
       root.querySelectorAll(SEL).forEach((el) => all.push(el));
-      root.querySelectorAll('*').forEach((el) => { if (el.shadowRoot) visit(el.shadowRoot); });
+      root.querySelectorAll('*').forEach((el) => { if (el.shadowRoot && !ownUi(el)) visit(el.shadowRoot); });
     };
     visit(document);
     const topAt = (x, y) => {
@@ -573,7 +579,11 @@ async function runPage({ name, url, fixture = false, targets = null, captureLoca
         await page.waitForTimeout(400);
       }
       entry.freshActions = fresh.map((x) => x.action);
-      const step = [...fresh].reverse().find((x) => RELEVANT.includes(x.action));
+      // One action can record two steps (a click on a radio's label: click,
+      // then select_radio). Prefer the step of the kind just performed.
+      const KIND = { click: ['click', 'check', 'select_radio', 'rightclick'], type: ['type', 'keypress'], select: ['select'] };
+      const step = [...fresh].reverse().find((x) => (KIND[entry.action] || []).includes(x.action) && x.action === (entry.action === 'click' ? 'click' : x.action)) ||
+        [...fresh].reverse().find((x) => RELEVANT.includes(x.action));
       if (!step) {
         const st = await send(rec.ctl, { action: 'getState' }).catch(() => null);
         entry.result = `no step recorded (recorder state: ${st && st.state}; other steps: ${entry.freshActions.join(',') || 'none'})`;
