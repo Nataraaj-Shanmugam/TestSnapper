@@ -16,8 +16,11 @@
  * It also records the same clicks on the fixture with the setting off, to
  * check that recording is unchanged, and times the capture-phase work.
  *
- * Only public pages, no sign-in, no cart or checkout. Navigations caused by
- * clicks are aborted so the page stays put. A page that shows a bot or human
+ * Only public pages, no sign-in, no cart or checkout. In the per-page runs,
+ * navigations caused by clicks are aborted so the page stays put. The
+ * "navigation" journeys at the end let every click really leave the page
+ * (full loads, redirects, in-app route changes, a link the page sends on at
+ * once) and check that the step and its locators were saved first. A page that shows a bot or human
  * check is recorded as blocked and skipped: nothing is done to get past it.
  *
  * Results: live-results/results.json and live-results/summary.md, and the
@@ -34,7 +37,7 @@ const OUT_DIR = path.join(__dirname, '../../live-results');
 const FIXTURE_ORIGIN = 'http://testsnapper-live.test';
 const PAY_ORIGIN = 'http://testsnapper-pay.test';
 const TARGETS_PER_SITE = 14;
-const CANDIDATES_PER_SITE = 30;
+const CANDIDATES_PER_SITE = 80;
 
 const LIVE_SITES = [
   { name: 'Amazon search results', url: 'https://www.amazon.com/s?k=usb+c+cable' },
@@ -46,7 +49,9 @@ const LIVE_SITES = [
   { name: 'MDN reference', url: 'https://developer.mozilla.org/en-US/docs/Web/HTML/Element/input' },
   { name: 'Polymer shop (shadow DOM)', url: 'https://shop.polymer-project.org/list/mens_outerwear' },
   { name: 'W3Schools (iframes)', url: 'https://www.w3schools.com/html/html_iframe.asp' },
-  { name: 'Target search results (React)', url: 'https://www.target.com/s?searchTerm=usb+c+cable' },
+  { name: 'npm search (React)', url: 'https://www.npmjs.com/search?q=playwright' },
+  { name: 'Angular Material components', url: 'https://material.angular.dev/components/categories' },
+  { name: 'Apple store page', url: 'https://www.apple.com/shop/buy-mac/macbook-air' },
   { name: 'IKEA search results', url: 'https://www.ikea.com/us/en/search/?q=desk%20lamp' },
 ];
 
@@ -94,7 +99,7 @@ const PAY_HTML = '<html><body><h4>Payment</h4>' +
 
 let context;
 let extensionId;
-const results = { startedAt: new Date().toISOString(), sites: [], offMode: null, timing: null };
+const results = { startedAt: new Date().toISOString(), sites: [], offMode: null, timing: null, nav: [] };
 
 // ───────────────────────────── browser and extension ─────────────────────────────
 
@@ -540,13 +545,19 @@ async function runPage({ name, url, fixture = false, targets = null, captureLoca
             if (!inner || inner === hit) break;
             hit = inner;
           }
-          if (!hit) return false;
+          if (!hit) return 'nothing at its centre';
           if (hit === el || el.contains(hit)) return true;
           let n = hit;
           while (n) { if (n === el) return true; const rt = n.getRootNode(); n = n.parentNode || (rt && rt.host) || null; }
-          return false;
-        }).catch(() => false);
-        if (!onTop) { site.covered++; continue; }
+          const cls = typeof hit.className === 'string' ? hit.className.split(/\s+/).slice(0, 2).join('.') : '';
+          return `${hit.localName}${hit.id ? '#' + hit.id : ''}${cls ? '.' + cls : ''}`.slice(0, 60);
+        }).catch(() => 'check failed');
+        if (onTop !== true) {
+          site.covered++;
+          site.coveredBy = site.coveredBy || {};
+          site.coveredBy[onTop] = (site.coveredBy[onTop] || 0) + 1;
+          continue;
+        }
       }
       acted++;
       entry.urlAtAction = page.url();
@@ -687,7 +698,7 @@ function summarize() {
   if (results.timing) lines.push('', `**Timing on the fixture (median click, window capture to target):** ${results.timing}`);
   lines.push('', '## Pages', '');
   for (const s of results.sites) {
-    lines.push(`- ${s.name} (${s.run}): title "${s.title || ''}", ${s.targetsFound ?? 0} candidates, ${s.covered || 0} skipped as covered${s.consent ? `, consent banner answered "${s.consent}"` : ''}${s.reloadError ? `, reload error: ${s.reloadError}` : ''}`);
+    lines.push(`- ${s.name} (${s.run}): title "${s.title || ''}", ${s.targetsFound ?? 0} candidates, ${s.covered || 0} skipped as covered${s.consent ? `, consent banner answered "${s.consent}"` : ''}${s.reloadError ? `, reload error: ${s.reloadError}` : ''}${s.coveredBy ? `, covered by: ${Object.entries(s.coveredBy).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => `${k} x${v}`).join(', ')}` : ''}`);
   }
   lines.push('', '## Problems', '');
   let any = false;
@@ -726,6 +737,8 @@ test.beforeAll(async () => {
     const p = new URL(route.request().url()).pathname;
     if (p === '/frame') return route.fulfill({ status: 200, contentType: 'text/html', body: FRAME_HTML });
     if (p === '/shop') return route.fulfill({ status: 200, contentType: 'text/html', body: shop });
+    if (p === '/nav/redirect') return route.fulfill({ status: 302, headers: { location: `${FIXTURE_ORIGIN}/nav/b?via=redirect` }, body: '' });
+    if (p.startsWith('/nav/')) return route.fulfill({ status: 200, contentType: 'text/html', body: NAV_HTML });
     return route.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>stub</body></html>' });
   });
   await context.route(`${PAY_ORIGIN}/**`, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: PAY_HTML }));
@@ -734,7 +747,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   fs.writeFileSync(path.join(OUT_DIR, 'results.json'), JSON.stringify(results, null, 2));
-  const summary = summarize();
+  const summary = summarize() + '\n\n' + summarizeNav();
   fs.writeFileSync(path.join(OUT_DIR, 'summary.md'), summary);
   console.log('\n===== LOCATOR LIVE SUMMARY START =====\n' + summary + '\n===== LOCATOR LIVE SUMMARY END =====\n');
   const detail = [];
@@ -783,3 +796,383 @@ for (const s of LIVE_SITES) {
     results.sites.push(site);
   });
 }
+
+// ───────────────────────────── clicks that leave the page ─────────────────────────────
+//
+// The runs above hold navigation so each page stays put. These don't: each
+// click really loads a new page (or changes the route in a single-page app),
+// and the recording carries on there. For every click the check is that the
+// step and its locators were saved before the page went away, and that the
+// saved locators find the clicked element when the original URL is loaded
+// again.
+
+const NAV_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>Nav fixture</title>
+<style>body{font:15px sans-serif;margin:20px} a,button,[role=button]{display:inline-block;margin:6px;padding:6px 10px} .card{border:1px solid #ccc;margin:6px;padding:6px;display:inline-block;width:160px}</style>
+</head><body>
+<header><a id="home" href="/nav/a">Home</a> <a id="spa-products" href="/nav/a/products" data-spa>Products</a></header>
+<main id="app"></main>
+<script>
+  var rnd = function () { return Math.random().toString(36).slice(2, 8); };
+  function render() {
+    var p = location.pathname, app = document.getElementById('app'), html = '';
+    if (p === '/nav/a') {
+      html = '<h1>Page A</h1>' +
+        '<a id="to-b" href="/nav/b">Go to page B</a>' +
+        '<a id="fast" href="/nav/b?via=fast">Fast link</a>' +
+        '<a id="redirect" href="/nav/redirect">Redirected link</a>' +
+        '<a class="lnk-' + rnd() + '" href="/nav/b?via=classonly"><span>Open details</span></a>' +
+        '<div role="button" id="js-nav" tabindex="0">Open B with script</div>' +
+        '<a id="md-nav" href="/nav/b?via=mousedown">Navigates on mousedown</a>' +
+        '<form action="/nav/b" method="get"><label for="q">Search</label><input name="q" id="q"><button id="go" type="submit">Search</button></form>';
+    } else if (p === '/nav/a/products') {
+      html = '<h1>Products</h1>';
+      for (var i = 1; i <= 12; i++) {
+        html += '<div class="card" id="card-' + rnd() + '"><h3>Product ' + i + '</h3><a data-spa href="/nav/a/products/' + i + '">View product</a></div>';
+      }
+    } else if (p.indexOf('/nav/a/products/') === 0) {
+      html = '<h1>Product ' + p.split('/').pop() + '</h1><button id="r' + rnd() + '">Add review</button>' +
+        '<a data-spa href="/nav/a/products">Back to products</a>';
+    } else {
+      html = '<h1>Page B</h1><p>via ' + location.search + '</p><button id="b-button">Like</button><a id="back-a" href="/nav/a">Back to page A</a>';
+    }
+    app.innerHTML = html;
+  }
+  // In-app route changes, as a single-page app does them.
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[data-spa]');
+    if (a) { e.preventDefault(); history.pushState({}, '', a.getAttribute('href')); render(); }
+  });
+  window.addEventListener('popstate', render);
+  // A window capture listener runs before TestSnapper's document listener and
+  // starts the navigation straight away.
+  window.addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('#fast')) { e.preventDefault(); location.assign('/nav/b?via=fast'); }
+  }, true);
+  // Navigation started on mousedown, before any click.
+  document.addEventListener('mousedown', function (e) {
+    var a = e.target.closest && e.target.closest('#md-nav');
+    if (a) location.href = a.href;
+  });
+  // A non-link element that navigates from script.
+  document.addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('#js-nav')) location.href = '/nav/b?via=script';
+  });
+  render();
+</script></body></html>`;
+
+const NAV_JOURNEYS = [
+  {
+    name: 'Own navigation fixture', url: `${FIXTURE_ORIGIN}/nav/a`, fixture: true,
+    steps: [
+      { label: 'link to page B (full load)', sel: ['#to-b'], expect: 'full' },
+      { label: 'button on the new page', sel: ['#b-button'], expect: 'none' },
+      { label: 'link back to page A', sel: ['#back-a'], expect: 'full' },
+      { label: 'link the page sends on at once', sel: ['#fast'], expect: 'full' },
+      { label: 'link back to page A', sel: ['#back-a'], expect: 'full' },
+      { label: 'link that redirects', sel: ['#redirect'], expect: 'full' },
+      { label: 'link back to page A', sel: ['#back-a'], expect: 'full' },
+      { label: 'link with only a generated class', sel: ['a[class^="lnk-"]'], expect: 'full' },
+      { label: 'link back to page A', sel: ['#back-a'], expect: 'full' },
+      { label: 'div that navigates from script', sel: ['#js-nav'], expect: 'full' },
+      { label: 'link back to page A', sel: ['#back-a'], expect: 'full' },
+      { label: 'search box, Enter submits', sel: ['#q'], type: 'shoes', enter: true, expect: 'full' },
+      { label: 'link back to page A', sel: ['#back-a'], expect: 'full' },
+      { label: 'search box', sel: ['#q'], type: 'lamp', expect: 'none' },
+      { label: 'submit button', sel: ['#go'], expect: 'full' },
+      { label: 'link back to page A', sel: ['#back-a'], expect: 'full' },
+      { label: 'in-app link to products (route change)', sel: ['#spa-products'], expect: 'spa' },
+      { label: 'third product link (route change)', sel: ['.card:nth-of-type(3) a'], expect: 'spa' },
+      { label: 'button with a random id', sel: ['main button'], expect: 'none' },
+      { label: 'back to products (route change)', sel: ['main a[data-spa]'], expect: 'spa' },
+      { label: 'home link (full load)', sel: ['#home'], expect: 'full' },
+      { label: 'link that navigates on mousedown', sel: ['#md-nav'], expect: 'full' },
+      { label: 'button after that', sel: ['#b-button'], expect: 'none' },
+    ],
+  },
+  {
+    name: 'Amazon: search to product and on', url: 'https://www.amazon.com/s?k=usb+c+cable',
+    steps: [
+      { label: 'first search result title', sel: ['[data-component-type="s-search-result"] [data-cy="title-recipe"] a', '[data-component-type="s-search-result"] h2 a', '[data-component-type="s-search-result"] a.a-link-normal.s-no-outline'], expect: 'full' },
+      { label: 'brand link on the product page', sel: ['#bylineInfo'], expect: 'full' },
+      { label: 'Amazon logo', sel: ['#nav-logo-sprites', '#nav-logo a'], expect: 'full' },
+      { label: 'search box, Enter submits', sel: ['#twotabsearchtextbox'], type: 'desk lamp', enter: true, expect: 'full' },
+      { label: 'second search result title', sel: ['[data-component-type="s-search-result"] [data-cy="title-recipe"] a', '[data-component-type="s-search-result"] h2 a'], nth: 1, expect: 'full' },
+      { label: 'customer reviews link', sel: ['#acrCustomerReviewLink'], expect: 'any' },
+    ],
+  },
+  {
+    name: 'Wikipedia: article links and tabs', url: 'https://en.wikipedia.org/wiki/Software_testing',
+    steps: [
+      { label: 'first link in the article text', sel: ['#mw-content-text .mw-parser-output > p a[href^="/wiki/"]:not([href*=":"])'], expect: 'full' },
+      { label: 'Talk tab', sel: ['#ca-talk a'], expect: 'full' },
+      { label: 'Article tab', sel: ['#ca-nstab-main a'], expect: 'full' },
+      { label: 'third link in the article text', sel: ['#mw-content-text .mw-parser-output > p a[href^="/wiki/"]:not([href*=":"])'], nth: 2, expect: 'full' },
+      { label: 'search box, Enter submits', sel: ['#searchInput', 'input[name="search"]'], type: 'Unit testing', enter: true, expect: 'full' },
+      { label: 'View history tab', sel: ['#ca-history a'], expect: 'full' },
+    ],
+  },
+  {
+    name: 'GitHub: trending to a repository (in-app navigation)', url: 'https://github.com/trending',
+    steps: [
+      { label: 'first trending repository', sel: ['article.Box-row h2 a'], expect: 'any' },
+      { label: 'Issues tab', sel: ['#issues-tab'], expect: 'any' },
+      { label: 'Pull requests tab', sel: ['#pull-requests-tab'], expect: 'any' },
+      { label: 'Code tab', sel: ['#code-tab'], expect: 'any' },
+    ],
+  },
+  {
+    name: 'React docs (in-app navigation)', url: 'https://react.dev/learn',
+    steps: [
+      { label: 'sidebar: Describing the UI', sel: ['nav a[href="/learn/describing-the-ui"]', 'a[href="/learn/describing-the-ui"]'], expect: 'any' },
+      { label: 'sidebar: Your First Component', sel: ['nav a[href="/learn/your-first-component"]', 'a[href="/learn/your-first-component"]'], expect: 'any' },
+      { label: 'header: Reference', sel: ['header a[href="/reference/react"]', 'a[href="/reference/react"]'], expect: 'any' },
+      { label: 'sidebar: useState', sel: ['nav a[href="/reference/react/useState"]', 'a[href="/reference/react/useState"]'], expect: 'any' },
+    ],
+  },
+];
+
+const NAV_AVOID = /sign ?in|log ?in|sign ?up|register|cart|basket|buy now|checkout|subscribe|delete|log ?out|sign ?out|donate/i;
+
+/** First visible, safe element for a step (the nth when asked), with how it was found. */
+async function findNavTarget(page, spec) {
+  for (const sel of spec.sel) {
+    const loc = page.locator(sel);
+    const n = Math.min(await loc.count().catch(() => 0), 40);
+    let seen = 0;
+    for (let i = 0; i < n; i++) {
+      const h = await loc.nth(i).elementHandle({ timeout: 2000 }).catch(() => null);
+      if (!h) continue;
+      const ok = await h.evaluate((el, avoid) => {
+        const r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2) return false;
+        const st = getComputedStyle(el);
+        if (st.visibility === 'hidden' || st.display === 'none') return false;
+        if (el.getAttribute('target') === '_blank') return false;
+        const text = `${el.innerText || ''} ${el.getAttribute('aria-label') || ''}`;
+        return !new RegExp(avoid, 'i').test(text);
+      }, NAV_AVOID.source).catch(() => false);
+      if (!ok) continue;
+      if (seen === (spec.nth || 0)) return { handle: h, sel, index: i };
+      seen++;
+    }
+  }
+  return null;
+}
+
+async function waitForSteps(rec, before, kinds) {
+  let all = [];
+  for (let tries = 0; tries < 12; tries++) {
+    all = await steps(rec).catch(() => all);
+    const fresh = all.slice(before);
+    if (fresh.some((x) => kinds.includes(x.action))) return fresh;
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  return all.slice(before);
+}
+
+async function runJourney(j, captureLocators = true) {
+  const out = { name: j.name, url: j.url, run: captureLocators ? 'capture on' : 'capture off', blocked: null, error: null, steps: [] };
+  const page = await context.newPage();
+  let rec = null;
+  const extra = [];
+  const onPage = (p) => { if (p !== page && (!rec || p !== rec.ctl)) extra.push(p); };
+  try {
+    await page.goto(j.url, { waitUntil: 'domcontentloaded', timeout: 45_000 });
+    await page.waitForTimeout(j.fixture ? 600 : 3500);
+    const wall = await detectBotWall(page);
+    if (wall) { out.blocked = `bot or access check ("${wall}")`; return out; }
+    if (!j.fixture) out.consent = await dismissConsent(page);
+    rec = await startRecording(page, j.url, captureLocators);
+    context.on('page', onPage);
+    let count = (await steps(rec)).length;
+
+    for (const spec of j.steps) {
+      const entry = { label: spec.label, expect: spec.expect };
+      out.steps.push(entry);
+      if (!j.fixture) {
+        const w = await detectBotWall(page);
+        if (w) { entry.result = `bot or access check ("${w}") on ${page.url()}`; break; }
+      }
+      const found = await findNavTarget(page, spec);
+      if (!found) { entry.result = `target not found on ${page.url().slice(0, 100)}`; continue; }
+      entry.sel = found.sel; entry.index = found.index;
+      entry.fp = await fingerprint(found.handle);
+      entry.urlBefore = page.url();
+      await page.evaluate(() => { window.__tsDocMark = 1; }).catch(() => {});
+      const navigated = page.waitForEvent('framenavigated', { predicate: (f) => f === page.mainFrame(), timeout: 12_000 }).catch(() => null);
+      const t0 = Date.now();
+      try {
+        await found.handle.scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {});
+        if (spec.type != null) {
+          await found.handle.click({ timeout: 5000 });
+          await found.handle.type(spec.type, { delay: 25 });
+          if (spec.enter) await page.keyboard.press('Enter'); else { await page.keyboard.press('Tab'); }
+          entry.action = spec.enter ? 'type+enter' : 'type';
+        } else {
+          await found.handle.click({ timeout: 5000, noWaitAfter: true });
+          entry.action = 'click';
+        }
+      } catch (e) {
+        entry.result = 'could not act: ' + String(e.message || e).split('\n')[0].slice(0, 120);
+        continue;
+      }
+      if (spec.expect !== 'none') await navigated; else await page.waitForTimeout(700);
+      await page.waitForLoadState('domcontentloaded', { timeout: 20_000 }).catch(() => {});
+      await page.waitForTimeout(j.fixture ? 700 : 2500);
+      for (const xp of extra.splice(0)) await xp.close().catch(() => {});
+      entry.urlAfter = page.url();
+      const markGone = await page.evaluate(() => window.__tsDocMark === undefined).catch(() => true);
+      entry.nav = markGone ? 'full' : (entry.urlAfter !== entry.urlBefore ? 'spa' : 'none');
+      entry.navMs = Date.now() - t0;
+
+      const kinds = entry.action === 'click' ? ['click', 'check', 'select_radio'] : ['type', 'keypress', 'submit'];
+      const fresh = await waitForSteps(rec, count, kinds);
+      count += fresh.length;
+      entry.freshActions = fresh.map((x) => x.action);
+      const st = await send(rec.ctl, { action: 'getState' }).catch(() => null);
+      entry.recorderState = st && st.state;
+      // The step for this action: the one recorded on the page it happened on.
+      const mine = fresh.filter((x) => kinds.includes(x.action));
+      const step = mine.reverse().find((x) => x.url === entry.urlBefore) || mine[0] || null;
+      if (!step) { entry.result = 'no step recorded'; continue; }
+      entry.stepAction = step.action;
+      entry.stepUrlMatches = step.url === entry.urlBefore;
+      entry.allFresh = fresh.map((x) => ({ action: x.action, hasLocators: !!x.locators, checkedAt: x.locators && x.locators.checkedAt, n: x.locators ? x.locators.items.length : 0 }));
+      if (!captureLocators) {
+        entry.result = fresh.some((x) => 'locators' in x) ? 'LOCATORS PRESENT WITH CAPTURE OFF' : 'ok (no locators)';
+        continue;
+      }
+      if (!step.locators) { entry.result = 'step saved without locators'; continue; }
+      entry.locators = step.locators;
+      entry.status = step.locators.status;
+      entry.checkedAt = step.locators.checkedAt;
+      entry.checkMs = step.locators.ms;
+      entry.result = 'saved';
+    }
+    context.off('page', onPage);
+    await stopRecording(rec);
+    await rec.ctl.close().catch(() => {});
+    rec = null;
+
+    // Load each original page again and look the saved locators up there.
+    if (captureLocators) {
+      for (const e of out.steps.filter((x) => x.result === 'saved')) {
+        try {
+          await page.goto(e.urlBefore, { waitUntil: 'domcontentloaded', timeout: 45_000 });
+          await page.waitForTimeout(j.fixture ? 500 : 3000);
+          const ref = await findNavTarget(page, { sel: [e.sel], nth: 0 }).catch(() => null);
+          // The element the test clicked, found again the same way (when it
+          // still looks the same; on pages whose content changes, by look only).
+          let refHandle = null;
+          if (ref) {
+            const l = page.locator(e.sel).nth(e.index);
+            refHandle = await l.elementHandle({ timeout: 2000 }).catch(() => null);
+            const fp2 = refHandle ? await fingerprint(refHandle) : null;
+            if (!sameFingerprint(e.fp, fp2)) refHandle = null;
+          }
+          e.items = [];
+          for (const item of e.locators.items) {
+            const pw = await playwrightCheck(page, item, refHandle);
+            const se = await seleniumCheck(page, e.locators, item, refHandle);
+            const g = (r) => {
+              if (!r || r.count !== 1) return r && r.count > 1 ? 'not-unique' : 'no-match';
+              if (r.same) return 'exact';
+              if (r.related) return 'related';
+              if (sameFingerprint(e.fp, r.fp)) return refHandle ? 'lookalike' : 'same-look';
+              return 'wrong';
+            };
+            e.items.push({ type: item.type, value: item.value.slice(0, 160), confidence: item.confidence, status: item.status,
+              playwright: g(pw), selenium: g(se), pwCount: pw.count, seCount: se.count, error: pw.error || se.error || undefined });
+          }
+        } catch (err) {
+          e.reloadError = String(err.message || err).split('\n')[0].slice(0, 160);
+        }
+      }
+    }
+  } catch (e) {
+    out.error = String(e.message || e).split('\n')[0].slice(0, 300);
+  } finally {
+    context.off('page', onPage);
+    if (rec) await stopRecording(rec).catch(() => {});
+    if (rec?.ctl) await rec.ctl.close().catch(() => {});
+    for (const xp of extra) await xp.close().catch(() => {});
+    await page.close().catch(() => {});
+    for (const s of out.steps) { delete s.locators; }
+  }
+  return out;
+}
+
+function summarizeNav() {
+  const L = ['# Clicks that leave the page', '',
+    '| Journey | Run | Actions | Full loads / route changes / none | Steps saved | Saved with locators | Locators | Find the element on the original page again | Wrong element | Recording continued |',
+    '|---|---|---|---|---|---|---|---|---|---|'];
+  const OK = ['exact', 'related', 'lookalike', 'same-look'];
+  const tot = { actions: 0, saved: 0, withLoc: 0, items: 0, ok: 0, wrong: 0 };
+  for (const j of results.nav) {
+    if (j.blocked || j.error) { L.push(`| ${j.name} | ${j.run} | ${j.blocked ? 'BLOCKED: ' + j.blocked : 'ERROR: ' + j.error} | | | | | | | |`); continue; }
+    const acted = j.steps.filter((s) => s.action);
+    const nav = { full: 0, spa: 0, none: 0 };
+    acted.forEach((s) => { if (s.nav) nav[s.nav]++; });
+    const saved = acted.filter((s) => s.stepAction);
+    const withLoc = j.steps.filter((s) => s.result === 'saved');
+    let items = 0; let ok = 0; let wrong = 0;
+    for (const s of withLoc) for (const it of s.items || []) {
+      items++;
+      if (OK.includes(it.playwright) && OK.includes(it.selenium)) ok++;
+      if (it.playwright === 'wrong' || it.selenium === 'wrong') wrong++;
+    }
+    const cont = acted.filter((s) => s.recorderState === 'recording').length;
+    if (j.run === 'capture on') { tot.actions += acted.length; tot.saved += saved.length; tot.withLoc += withLoc.length; tot.items += items; tot.ok += ok; tot.wrong += wrong; }
+    L.push(`| ${j.name} | ${j.run} | ${acted.length}/${j.steps.length} | ${nav.full} / ${nav.spa} / ${nav.none} | ${saved.length} | ${j.run === 'capture on' ? withLoc.length : 'n/a'} | ${items} | ${ok} (${pct(ok, items)}) | ${wrong} | ${cont}/${acted.length} |`);
+  }
+  L.push('', `**Totals (capture on):** ${tot.actions} actions, ${tot.saved} steps saved, ${tot.withLoc} with locators; ${tot.ok} of ${tot.items} locators (${pct(tot.ok, tot.items)}) find the clicked element when its page is loaded again; ${tot.wrong} find a different element.`);
+  if (results.navOff) L.push('', `**Capture off (navigation fixture):** ${results.navOff}`);
+  L.push('', '## Problems', '');
+  let any = false;
+  for (const j of results.nav) for (const s of j.steps) {
+    const bad = [];
+    if (s.result && s.result !== 'saved' && !String(s.result).startsWith('ok')) bad.push(s.result);
+    if (s.expect && s.nav && s.expect !== 'any' && s.expect !== s.nav) bad.push(`expected ${s.expect}, saw ${s.nav}`);
+    if (s.recorderState && s.recorderState !== 'recording') bad.push(`recorder state after: ${s.recorderState}`);
+    if (s.stepAction && s.stepUrlMatches === false) bad.push('step URL is not the page it was clicked on');
+    if (s.reloadError) bad.push('reload: ' + s.reloadError);
+    for (const it of s.items || []) {
+      if (!OK.includes(it.playwright) || !OK.includes(it.selenium)) bad.push(`${it.type} \`${it.value}\` (${it.confidence}% ${it.status}): Playwright ${it.playwright} (${it.pwCount}), Selenium ${it.selenium} (${it.seCount})${it.error ? ' — ' + it.error : ''}`);
+    }
+    if (bad.length) { any = true; L.push(`- **${j.name} (${j.run}) — ${s.label}**`); bad.forEach((b) => L.push(`  - ${b}`)); }
+  }
+  if (!any) L.push('None.');
+  L.push('', '## Detail', '');
+  for (const j of results.nav) {
+    L.push(`### ${j.name} (${j.run})`);
+    j.steps.forEach((s, i) => {
+      const best = s.items && s.items[0];
+      L.push(`${i + 1}. ${s.label} | ${s.action || '-'} | ${s.nav || '-'} ${s.navMs != null ? s.navMs + 'ms' : ''} | ${s.result || ''} | ${(s.urlBefore || '').slice(0, 70)} -> ${(s.urlAfter || '').slice(0, 70)}` +
+        (best ? ` | best ${best.type} ${best.value.slice(0, 90)} ${best.confidence}% pw:${best.playwright} se:${best.selenium}` : '') +
+        (s.checkMs != null ? ` | ${s.checkMs}ms` : '') + (s.freshActions ? ` | steps: ${s.freshActions.join(',')}` : ''));
+    });
+  }
+  return L.join('\n');
+}
+
+for (const j of NAV_JOURNEYS) {
+  test(`navigation: ${j.name}`, async () => {
+    test.setTimeout(300_000);
+    const out = await runJourney(j);
+    results.nav.push(out);
+    if (j.fixture) expect(out.error, out.error || '').toBeNull();
+  });
+}
+
+test('navigation fixture, capture off: recording unchanged', async () => {
+  test.setTimeout(240_000);
+  const j = NAV_JOURNEYS.find((x) => x.fixture);
+  const out = await runJourney(j, false);
+  results.nav.push(out);
+  const on = results.nav.find((x) => x.name === j.name && x.run === 'capture on');
+  const a = out.steps.map((s) => s.stepAction || '-').join(',');
+  const b = on ? on.steps.map((s) => s.stepAction || '-').join(',') : '';
+  const leaked = out.steps.filter((s) => s.result === 'LOCATORS PRESENT WITH CAPTURE OFF').length;
+  results.navOff = `${leaked} of ${out.steps.length} steps had locators (should be 0); recorded steps ${a === b ? 'identical to' : 'DIFFER from'} the capture-on run.${a === b ? '' : ` Off: ${a} On: ${b}`}`;
+  expect(leaked).toBe(0);
+});
