@@ -28,7 +28,10 @@ jobs:
         run: |
           export TS_PASSWORD="$(openssl rand -hex 8)"
           node trial/codegen/site/server.mjs & sleep 1
-          xvfb-run --auto-servernum --server-args="-screen 0 1600x1100x24" node trial/codegen/record/record.mjs "$SET"
+          code=0; xvfb-run --auto-servernum --server-args="-screen 0 1600x1100x24" node trial/codegen/record/record.mjs "$SET" || code=$?
+          # The recordings, readable from the log: tar.gz in base64.
+          echo "BEGIN-RECORDINGS"; tar -cz -C trial/codegen recordings | base64 -w 4000; echo "END-RECORDINGS"
+          exit $code
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: recordings, path: trial/codegen/recordings/, retention-days: 30 }
