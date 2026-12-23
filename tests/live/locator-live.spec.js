@@ -55,7 +55,7 @@ const LIVE_SITES = [
   { name: 'IKEA search results', url: 'https://www.ikea.com/us/en/search/?q=desk%20lamp' },
 ];
 
-const BOT_WALL = /\berror page\b|captcha|are you a robot|not a robot|verify you are human|unusual traffic|access denied|request blocked|pardon our interruption|checking your browser|attention required/i;
+const BOT_WALL = /\berror page\b|captcha|are you a robot|not a robot|verify you are human|unusual traffic|access denied|request blocked|pardon our interruption|checking your browser|attention required|sorry! something went wrong|continue shopping|just a moment\.\.\./i;
 
 // Targets on our own fixture, chosen to hit every awkward case.
 const FIXTURE_TARGETS = [
@@ -193,7 +193,7 @@ async function holdNavigation(page) {
 
 /** Choose the most private option on a cookie or consent banner, if one is in the way. */
 async function dismissConsent(page) {
-  const RE = /^\s*(reject all|reject|reject additional cookies|necessary only|only necessary|use necessary cookies only|decline|decline all|deny|refuse|continue without accepting|i do not agree|do not consent|disagree|no,? thanks)\s*$/i;
+  const RE = /^\s*(reject all|reject|reject additional cookies|necessary only|only necessary|use necessary cookies only|decline|decline all|deny|refuse|continue without accepting|i do not agree|do not consent|disagree|no,? thanks|ok(ay)?,? got it|got it)\s*$/i;
   for (const frame of page.frames()) {
     try {
       const buttons = frame.locator('button, [role=button], a[role=button], input[type=button]');
@@ -533,7 +533,7 @@ async function runPage({ name, url, fixture = false, targets = null, captureLoca
       // would hand the click to that element: skip it rather than mislabel.
       if (!targets) {
         await p.handle.scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => {});
-        const onTop = await p.handle.evaluate((el) => {
+        let onTop = await p.handle.evaluate((el) => {
           // Instant scroll: pages with smooth scrolling were still moving
           // when the point was tested, so almost everything read as covered.
           el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
@@ -552,6 +552,23 @@ async function runPage({ name, url, fixture = false, targets = null, captureLoca
           const cls = typeof hit.className === 'string' ? hit.className.split(/\s+/).slice(0, 2).join('.') : '';
           return `${hit.localName}${hit.id ? '#' + hit.id : ''}${cls ? '.' + cls : ''}`.slice(0, 60);
         }).catch(() => 'check failed');
+        if (onTop !== true && /backdrop|overlay|modal|dialog|curtain|flyout|dropdown|allnav|drawer/i.test(String(onTop))) {
+          // An earlier click opened a menu or dialog: close it the way a user would.
+          await page.keyboard.press('Escape').catch(() => {});
+          await page.waitForTimeout(500);
+          onTop = await p.handle.evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            const x = r.left + r.width / 2; const y = r.top + r.height / 2;
+            let hit = document.elementFromPoint(x, y);
+            while (hit && hit.shadowRoot) { const inner = hit.shadowRoot.elementFromPoint(x, y); if (!inner || inner === hit) break; hit = inner; }
+            let n = hit;
+            while (n) { if (n === el) return true; const rt = n.getRootNode(); n = n.parentNode || (rt && rt.host) || null; }
+            if (!hit) return 'nothing at its centre';
+            const cls = typeof hit.className === 'string' ? hit.className.split(/\s+/).slice(0, 2).join('.') : '';
+            return `${hit.localName}${hit.id ? '#' + hit.id : ''}${cls ? '.' + cls : ''}`.slice(0, 60);
+          }).catch(() => 'check failed');
+          if (onTop === true) site.escapes = (site.escapes || 0) + 1;
+        }
         if (onTop !== true) {
           site.covered++;
           site.coveredBy = site.coveredBy || {};
@@ -698,7 +715,7 @@ function summarize() {
   if (results.timing) lines.push('', `**Timing on the fixture (median click, window capture to target):** ${results.timing}`);
   lines.push('', '## Pages', '');
   for (const s of results.sites) {
-    lines.push(`- ${s.name} (${s.run}): title "${s.title || ''}", ${s.targetsFound ?? 0} candidates, ${s.covered || 0} skipped as covered${s.consent ? `, consent banner answered "${s.consent}"` : ''}${s.reloadError ? `, reload error: ${s.reloadError}` : ''}${s.coveredBy ? `, covered by: ${Object.entries(s.coveredBy).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => `${k} x${v}`).join(', ')}` : ''}`);
+    lines.push(`- ${s.name} (${s.run}): title "${s.title || ''}", ${s.targetsFound ?? 0} candidates, ${s.covered || 0} skipped as covered${s.consent ? `, consent banner answered "${s.consent}"` : ''}${s.reloadError ? `, reload error: ${s.reloadError}` : ''}${s.escapes ? `, ${s.escapes} menus or dialogs closed with Escape` : ''}${s.coveredBy ? `, covered by: ${Object.entries(s.coveredBy).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => `${k} x${v}`).join(', ')}` : ''}`);
   }
   lines.push('', '## Problems', '');
   let any = false;
@@ -737,7 +754,7 @@ test.beforeAll(async () => {
     const p = new URL(route.request().url()).pathname;
     if (p === '/frame') return route.fulfill({ status: 200, contentType: 'text/html', body: FRAME_HTML });
     if (p === '/shop') return route.fulfill({ status: 200, contentType: 'text/html', body: shop });
-    if (p === '/nav/redirect') return route.fulfill({ status: 302, headers: { location: `${FIXTURE_ORIGIN}/nav/b?via=redirect` }, body: '' });
+    if (p === '/nav/redirect') return route.fulfill({ status: 302, headers: { Location: '/nav/b?via=redirect' }, contentType: 'text/html', body: '<html><body>Moved</body></html>' });
     if (p.startsWith('/nav/')) return route.fulfill({ status: 200, contentType: 'text/html', body: NAV_HTML });
     return route.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>stub</body></html>' });
   });
@@ -869,8 +886,6 @@ const NAV_JOURNEYS = [
       { label: 'link back to page A', sel: ['#back-a'], expect: 'full' },
       { label: 'link the page sends on at once', sel: ['#fast'], expect: 'full' },
       { label: 'link back to page A', sel: ['#back-a'], expect: 'full' },
-      { label: 'link that redirects', sel: ['#redirect'], expect: 'full' },
-      { label: 'link back to page A', sel: ['#back-a'], expect: 'full' },
       { label: 'link with only a generated class', sel: ['a[class^="lnk-"]'], expect: 'full' },
       { label: 'link back to page A', sel: ['#back-a'], expect: 'full' },
       { label: 'div that navigates from script', sel: ['#js-nav'], expect: 'full' },
@@ -887,15 +902,18 @@ const NAV_JOURNEYS = [
       { label: 'home link (full load)', sel: ['#home'], expect: 'full' },
       { label: 'link that navigates on mousedown', sel: ['#md-nav'], expect: 'full' },
       { label: 'button after that', sel: ['#b-button'], expect: 'none' },
+      { label: 'link back to page A', sel: ['#back-a'], expect: 'full' },
+      { label: 'link that redirects', sel: ['#redirect'], expect: 'full' },
     ],
   },
   {
-    name: 'Amazon: search to product and on', url: 'https://www.amazon.com/s?k=usb+c+cable',
+    name: 'Amazon: search to product and on', url: 'https://www.amazon.com/',
     steps: [
+      { label: 'search box, Enter submits', sel: ['#twotabsearchtextbox'], type: 'usb c cable', enter: true, expect: 'full' },
       { label: 'first search result title', sel: ['[data-component-type="s-search-result"] [data-cy="title-recipe"] a', '[data-component-type="s-search-result"] h2 a', '[data-component-type="s-search-result"] a.a-link-normal.s-no-outline'], expect: 'full' },
       { label: 'brand link on the product page', sel: ['#bylineInfo'], expect: 'full' },
       { label: 'Amazon logo', sel: ['#nav-logo-sprites', '#nav-logo a'], expect: 'full' },
-      { label: 'search box, Enter submits', sel: ['#twotabsearchtextbox'], type: 'desk lamp', enter: true, expect: 'full' },
+      { label: 'search box on the home page, Enter submits', sel: ['#twotabsearchtextbox'], type: 'desk lamp', enter: true, expect: 'full' },
       { label: 'second search result title', sel: ['[data-component-type="s-search-result"] [data-cy="title-recipe"] a', '[data-component-type="s-search-result"] h2 a'], nth: 1, expect: 'full' },
       { label: 'customer reviews link', sel: ['#acrCustomerReviewLink'], expect: 'any' },
     ],
@@ -903,10 +921,10 @@ const NAV_JOURNEYS = [
   {
     name: 'Wikipedia: article links and tabs', url: 'https://en.wikipedia.org/wiki/Software_testing',
     steps: [
-      { label: 'first link in the article text', sel: ['#mw-content-text .mw-parser-output > p a[href^="/wiki/"]:not([href*=":"])'], expect: 'full' },
+      { label: 'first link in the article text', sel: ['#mw-content-text p a[href^="/wiki/"]:not([href*=":"])'], expect: 'full' },
       { label: 'Talk tab', sel: ['#ca-talk a'], expect: 'full' },
       { label: 'Article tab', sel: ['#ca-nstab-main a'], expect: 'full' },
-      { label: 'third link in the article text', sel: ['#mw-content-text .mw-parser-output > p a[href^="/wiki/"]:not([href*=":"])'], nth: 2, expect: 'full' },
+      { label: 'third link in the article text', sel: ['#mw-content-text p a[href^="/wiki/"]:not([href*=":"])'], nth: 2, expect: 'full' },
       { label: 'search box, Enter submits', sel: ['#searchInput', 'input[name="search"]'], type: 'Unit testing', enter: true, expect: 'full' },
       { label: 'View history tab', sel: ['#ca-history a'], expect: 'full' },
     ],
@@ -915,9 +933,10 @@ const NAV_JOURNEYS = [
     name: 'GitHub: trending to a repository (in-app navigation)', url: 'https://github.com/trending',
     steps: [
       { label: 'first trending repository', sel: ['article.Box-row h2 a'], expect: 'any' },
-      { label: 'Issues tab', sel: ['#issues-tab'], expect: 'any' },
-      { label: 'Pull requests tab', sel: ['#pull-requests-tab'], expect: 'any' },
-      { label: 'Code tab', sel: ['#code-tab'], expect: 'any' },
+      { label: 'first folder or file in the repository', sel: ['table[aria-labelledby="folders-and-files"] a.Link--primary', '[aria-labelledby="folders-and-files"] a[href*="/tree/"]', '[aria-labelledby="folders-and-files"] a[href*="/blob/"]'], expect: 'any' },
+      { label: 'Pull requests tab', sel: ['#pull-requests-tab', 'nav[aria-label="Repository"] a[href$="/pulls"]', 'a[data-tab-item="i2pull-requests-tab"]'], expect: 'any' },
+      { label: 'Code tab', sel: ['#code-tab', 'nav[aria-label="Repository"] a[data-tab-item="i0code-tab"]', 'nav[aria-label="Repository"] a[aria-current]'], expect: 'any' },
+      { label: 'Insights or Actions tab', sel: ['#insights-tab', '#actions-tab', 'nav[aria-label="Repository"] a[href$="/pulse"]'], expect: 'any' },
     ],
   },
   {
@@ -926,7 +945,8 @@ const NAV_JOURNEYS = [
       { label: 'sidebar: Describing the UI', sel: ['nav a[href="/learn/describing-the-ui"]', 'a[href="/learn/describing-the-ui"]'], expect: 'any' },
       { label: 'sidebar: Your First Component', sel: ['nav a[href="/learn/your-first-component"]', 'a[href="/learn/your-first-component"]'], expect: 'any' },
       { label: 'header: Reference', sel: ['header a[href="/reference/react"]', 'a[href="/reference/react"]'], expect: 'any' },
-      { label: 'sidebar: useState', sel: ['nav a[href="/reference/react/useState"]', 'a[href="/reference/react/useState"]'], expect: 'any' },
+      { label: 'link to Hooks', sel: ['a[href="/reference/react/hooks"]', 'a[href="/reference/react/useState"]'], expect: 'any' },
+      { label: 'link to useState', sel: ['article a[href="/reference/react/useState"]', 'a[href="/reference/react/useState"]'], expect: 'any' },
     ],
   },
 ];
@@ -992,6 +1012,11 @@ async function runJourney(j, captureLocators = true) {
       if (!j.fixture) {
         const w = await detectBotWall(page);
         if (w) { entry.result = `bot or access check ("${w}") on ${page.url()}`; break; }
+      }
+      if (page.url().startsWith('chrome-error')) {
+        out.recovered = (out.recovered || 0) + 1;
+        await page.goto(j.url, { waitUntil: 'domcontentloaded', timeout: 45_000 }).catch(() => {});
+        await page.waitForTimeout(j.fixture ? 600 : 3000);
       }
       const found = await findNavTarget(page, spec);
       if (!found) { entry.result = `target not found on ${page.url().slice(0, 100)}`; continue; }
@@ -1069,6 +1094,14 @@ async function runJourney(j, captureLocators = true) {
             refHandle = await l.elementHandle({ timeout: 2000 }).catch(() => null);
             const fp2 = refHandle ? await fingerprint(refHandle) : null;
             if (!sameFingerprint(e.fp, fp2)) refHandle = null;
+          }
+          // A test types after clicking the field, and some pages swap the
+          // field for a richer one on that first click (Wikipedia's search).
+          if (e.action && e.action.startsWith('type') && refHandle) {
+            await refHandle.click({ timeout: 3000 }).catch(() => {});
+            await page.waitForTimeout(1200);
+            if (!(await refHandle.evaluate((el) => el.isConnected).catch(() => false))) refHandle = null;
+            e.clickedFirst = true;
           }
           e.items = [];
           for (const item of e.locators.items) {
