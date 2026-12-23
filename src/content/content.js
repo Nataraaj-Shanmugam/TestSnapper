@@ -54,6 +54,8 @@ var recordedValues;
 // the click Chrome synthesises and the submit event belong to that step.
 var enterSubmit;
 var submitTrigger;
+// 1.1.11: live locator capture (only with the Capture locators setting on).
+var locatorChecker;
 
 if (!window.__testSnapperInitialized) {
   window.__testSnapperInitialized = true;
@@ -109,6 +111,8 @@ function initModules() {
 
   selectorEngine = new window.SelectorEngine();
   redactor = new window.Redactor();
+  // 1.1.11: optional, like FieldNameResolver; without it steps simply carry no locators.
+  locatorChecker = window.LocatorChecker ? new window.LocatorChecker(selectorEngine) : null;
   // Wire the superior FieldNameResolver when present. Cache a single instance
   // (it holds a WeakMap cache) instead of constructing one per resolve() call.
   if (window.FieldNameResolver) {
@@ -865,6 +869,107 @@ function resolveInteractiveTarget(node) {
   return node.closest(INTERACTIVE_ANCESTOR_SELECTOR) || node;
 }
 
+// ==================== Locator capture (1.1.11) ====================
+//
+// With the Capture locators setting on, each step gets `locators`: locator
+// candidates checked on the live page (see locator-checker.js). The check
+// runs synchronously inside the capture-phase listeners, so it sees the
+// element before the page's own handlers run and before a click navigates.
+// (A press-time pre-check was tried and removed: in real Chrome a page that
+// replaces the element on mousedown gets no click at all, so it never ran.)
+// With the setting off none of this runs and steps are exactly as before.
+
+function locatorCaptureOn() {
+  return !!(locatorChecker && sessionSettings && sessionSettings.captureLocators === true);
+}
+
+/** Where this frame sits in the top page, for locators of steps inside it. */
+function frameContextForLocators() {
+  if (window === window.top) return null;
+  // Nested first: a deeper frame can have the same address as a frame in the
+  // top page, and that frame's locator would lead to the wrong one.
+  var nested = false;
+  try { nested = window.parent !== window.top; } catch (e) { nested = true; }
+  if (nested) return { locator: null, note: 'nested' };
+  var info = fieldNameResolver && fieldNameResolver._cachedFrameLocator;
+  if (info && info.locator) return { locator: info.locator };
+  return { locator: null, note: (info && info.note) || 'unmatched' };
+}
+
+/** Text that the privacy masks would change is page data: not used as a locator. */
+function maskForLocators(text) {
+  return redactor ? redactor.maskValue(text, null, false) : text;
+}
+
+function collectLocators(element, checkedAt) {
+  var sensitive = false;
+  try {
+    sensitive = !!(redactor && /^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName) && redactor.shouldIgnoreField(element));
+  } catch (e) { sensitive = true; }
+  return locatorChecker.collect(element, {
+    checkedAt: checkedAt,
+    sensitive: sensitive,
+    mask: maskForLocators,
+    frame: frameContextForLocators()
+  });
+}
+
+/**
+ * The element a locator should point at. The recorder's target stays as it
+ * is (so steps read the same with the setting off), but closest() stops at a
+ * shadow boundary: a click on an image inside a web component inside a link
+ * resolved to the image. Climb out through shadow hosts to the nearest
+ * interactive ancestor, as a test would click it.
+ */
+function locatorTarget(element) {
+  var el = element;
+  if (!el || typeof el.matches !== 'function') return element;
+  try {
+    if (el.matches(INTERACTIVE_ANCESTOR_SELECTOR)) return el;
+    var node = el;
+    for (var hops = 0; hops < 10; hops++) {
+      var root = node.getRootNode ? node.getRootNode() : null;
+      if (!root || !root.host) return element;
+      var host = root.host;
+      var found = host.matches(INTERACTIVE_ANCESTOR_SELECTOR) ? host : host.closest(INTERACTIVE_ANCESTOR_SELECTOR);
+      if (found) return found;
+      node = host;
+    }
+  } catch (e) { /* keep the recorder's element */ }
+  return element;
+}
+
+/** Adds `locators` to a step when the setting is on. Never throws. */
+function attachLocators(stepData, element, checkedAt) {
+  if (!stepData || !locatorCaptureOn() || !element || element.nodeType !== 1) return;
+  element = locatorTarget(element);
+  try {
+    var result = collectLocators(element, checkedAt);
+    if (result) stepData.locators = result;
+  } catch (e) {
+    window.Logger?.debug('Locator capture skipped:', e);
+  }
+}
+
+/** A step's own locators, or undefined. For actions that are saved later than they happen. */
+function locatorsNow(element, checkedAt) {
+  var holder = {};
+  attachLocators(holder, element, checkedAt);
+  return holder.locators;
+}
+
+// Typing is saved 800 ms after the last key, and by then the page may have
+// replaced the field (a search box that swaps in a richer one). The field is
+// checked at the first key of each burst, and that check is used if it's gone.
+var typedLocators = new WeakMap();
+
+function attachTypedLocators(stepData, element, checkedAt) {
+  var early = typedLocators.get(element);
+  typedLocators.delete(element);
+  if (element.isConnected === false && early && locatorCaptureOn()) stepData.locators = early;
+  else attachLocators(stepData, element, checkedAt);
+}
+
 /** T-50: a control that submits its form when clicked. */
 function isSubmitControl(element) {
   if (!element || !element.tagName) return false;
@@ -935,6 +1040,8 @@ async function handleClick(event) {
       value: value,
       isSensitive: false
     };
+    // Before the first await: the page hasn't reacted to the click yet.
+    attachLocators(stepData, element, 'click');
 
     // A click on plain content (no interactive ancestor) with nothing to name
     // it by is empty space, not a step, and must not open the naming prompt.
@@ -1102,6 +1209,7 @@ async function commitInput(element, opts) {
         value: value,
         isSensitive: isSensitive
       };
+      attachTypedLocators(stepData, element, immediate ? 'key' : 'change');
 
       if (immediate) {
         if (!stepData.fieldName) { stepData.fieldName = 'Unnamed field'; stepData.needsName = true; }
@@ -1145,6 +1253,9 @@ function handleInput(event) {
   // deferred to commitInput, where it runs only once per burst.
   if (pendingInputs.has(element)) {
     clearTimeout(pendingInputs.get(element));
+  } else if (locatorCaptureOn()) {
+    var early = locatorsNow(element, 'change');
+    if (early) typedLocators.set(element, early);
   }
   pendingInputs.set(element, setTimeout(() => { commitInput(element); }, 800));
 }
@@ -1194,6 +1305,7 @@ function recordEscape(target) {
       value: 'Escape',
       isSensitive: false
     };
+    if (!onPage) attachLocators(stepData, element, 'key');
     updateLastInteraction(element, 'keypress', 'Escape');
     sendStepToBackground(stepData);
   } catch (error) {
@@ -1218,6 +1330,7 @@ async function handleContextMenu(event) {
       value: null,
       isSensitive: false
     };
+    attachLocators(stepData, element, 'rightclick');
     updateLastInteraction(element, 'rightclick', null);
     sendStepToBackground(stepData);
   } catch (error) {
@@ -1227,6 +1340,8 @@ async function handleContextMenu(event) {
 
 // E-5: drag-and-drop is one step — "Drag X to Y" — recorded on drop.
 var dragSource = null;
+// 1.1.11: read when the drag starts; a sortable list has moved the item by the drop.
+var dragSourceLocators;
 
 /**
  * What a person would call a dragged item or drop area: its aria-label, else
@@ -1247,6 +1362,7 @@ function handleDragStart(event) {
   if (!isRecording || !event.isTrusted) return;
   var dragFrom = deepTarget(event);
   dragSource = dragFrom && dragFrom.nodeType === 1 ? resolveInteractiveTarget(dragFrom) : null;
+  dragSourceLocators = dragSource ? locatorsNow(dragSource, 'drag') : undefined;
 }
 
 function handleDrop(event) {
@@ -1266,6 +1382,13 @@ function handleDrop(event) {
       value: targetName,
       isSensitive: false
     };
+    if (dragSourceLocators) {
+      stepData.locators = dragSourceLocators;
+      // Where it was dropped. Over the dragged item itself there is no other target.
+      var dropLocators = target !== source ? locatorsNow(target, 'drag') : undefined;
+      if (dropLocators) stepData.locators.drop = dropLocators;
+    }
+    dragSourceLocators = undefined;
     updateLastInteraction(source, 'drag', targetName);
     sendStepToBackground(stepData);
   } catch (error) {
@@ -1365,6 +1488,7 @@ async function handleKeydown(event) {
       value: 'Enter',
       isSensitive: false
     };
+    attachLocators(stepData, element, 'key');
     // No naming prompt: the preceding 'type' step already asked, and a modal
     // here would interrupt the very navigation Enter is triggering.
     if (!stepData.fieldName) { stepData.fieldName = 'Unnamed field'; stepData.needsName = true; }
@@ -1460,6 +1584,7 @@ async function handleChange(event) {
       value: value,
       isSensitive: isSensitive
     };
+    attachLocators(stepData, element, 'change');
 
     if (action === 'type') {
       recordedValues.set(element, element.value);
@@ -1527,6 +1652,7 @@ function handleSubmit(event) {
       value: null,
       isSensitive: false
     };
+    attachLocators(stepData, form, 'submit');
 
     updateLastInteraction(form, 'submit');
     sendStepToBackground(stepData);
@@ -2426,17 +2552,23 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     // whole cross-frame label feature was dead (MED-010).
     case 'getIframeLabel': {
       var frameLabel = null;
+      var frameLocator = null;
+      var frameNote = null;
       try {
         var frames = document.querySelectorAll('iframe');
+        var matched = [];
         for (var fi = 0; fi < frames.length; fi++) {
-          if (frames[fi].src && frames[fi].src === message.frameUrl) {
-            var f = frames[fi];
-            frameLabel = f.title || f.getAttribute('aria-label') || f.name || null;
-            break;
-          }
+          if (frames[fi].src && frames[fi].src === message.frameUrl) matched.push(frames[fi]);
         }
+        if (matched.length) {
+          var f = matched[0];
+          frameLabel = f.title || f.getAttribute('aria-label') || f.name || null;
+        }
+        // 1.1.11: the frame's own locator, for steps recorded inside it.
+        if (matched.length === 1 && locatorChecker) frameLocator = locatorChecker.frameLocator(matched[0], maskForLocators);
+        else frameNote = matched.length > 1 ? 'ambiguous' : 'unmatched';
       } catch (e) { /* label stays null */ }
-      sendResponse({ label: frameLabel });
+      sendResponse({ label: frameLabel, locator: frameLocator, note: frameNote });
       break;
     }
 
@@ -2510,6 +2642,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     commitInput, flushPendingInputs, handleClick, handleKeydown, handleChange, handleSubmit, handleInput, testSnapperFocusState,
     handleContextMenu, handleDragStart, handleDrop, coverSensitiveFields,
+    attachLocators,
     placePanel, processStepWithManualEntry, getEnhancedFieldName,
     state: {
       get isRecording() { return isRecording; }, set isRecording(v) { isRecording = v; },
@@ -2520,6 +2653,7 @@ if (typeof module !== 'undefined' && module.exports) {
       get isPaused() { return isPaused; }, set isPaused(v) { isPaused = v; },
       get recordedValues() { return recordedValues; }, set recordedValues(v) { recordedValues = v; },
       set enterSubmit(v) { enterSubmit = v; }, set submitTrigger(v) { submitTrigger = v; },
+      get locatorChecker() { return locatorChecker; }, set locatorChecker(v) { locatorChecker = v; },
       get sessionSettings() { return sessionSettings; }, set sessionSettings(v) { sessionSettings = v; }
     }
   };

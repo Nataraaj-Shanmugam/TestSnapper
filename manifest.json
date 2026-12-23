@@ -3,7 +3,7 @@
   "name": "TestSnapper",
   "short_name": "TestSnapper",
   "description": "Record UI tests as you click through them, then export step-by-step docs with screenshots to Word, PDF, CSV, JSON or Markdown.",
-  "version": "1.1.10",
+  "version": "1.1.11",
   "author": "TestSnapper Team",
   "homepage_url": "https://github.com/Nataraaj-Shanmugam/TestSnapper",
   "offline_enabled": true,

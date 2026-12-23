@@ -189,6 +189,9 @@ export function validateSettings(raw, defaults) {
   if (raw.captureAllCalls !== undefined) {
     validated.captureAllCalls = Boolean(raw.captureAllCalls);
   }
+  if (raw.captureLocators !== undefined) {
+    validated.captureLocators = Boolean(raw.captureLocators); // 1.1.11
+  }
   if (raw.includeTimestamp !== undefined) {
     validated.includeTimestamp = Boolean(raw.includeTimestamp);
   }

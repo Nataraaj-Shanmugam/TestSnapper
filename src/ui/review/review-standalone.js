@@ -15,6 +15,7 @@
 import { FSStorageManager } from '../../core/fs-storage.js';
 import { ExportService, exportCancelledError } from '../../core/export-service.js';
 import { Utils } from '../../core/utils.js';
+import { hasLocators, describeLocatorContext, statusLabel } from '../../core/locator-utils.js';
 import { Logger } from '../../core/logger.js';
 import { ImageProcessor } from '../../core/image-processor.js';
 import { setupTheme, applyTheme } from '../theme.js';
@@ -833,6 +834,7 @@ async function renderSteps() {
             rows="1">${safeDescription}</textarea>
           <!-- P2-4: action, field and URL are shown; the selector never is. -->
           ${renderStepMeta(step)}
+          ${renderLocators(step)}
         </div>
 
         ${renderVerdict(step, badgeNum)}
@@ -1138,7 +1140,64 @@ function renderStepMeta(step) {
     );
   }
 
+  // 1.1.11: best captured locator, when "Capture locators" was on.
+  if (step.locators && typeof step.locators === 'object') {
+    parts.push(renderLocatorBadge(step));
+  }
+
   return parts.length ? `<div class="step-meta">${parts.join('')}</div>` : '';
+}
+
+/** 1.1.11: a step's locator status as 'verified' | 'weak' | 'none' (fixed set, safe for attributes). */
+function locatorStatusKey(step) {
+  if (!hasLocators(step)) return 'none';
+  return step.locators.items[0].status === 'verified' ? 'verified' : 'weak';
+}
+
+/** 1.1.11: "Locator 92% · Verified" / "Locator · None". Every value is escaped. */
+function renderLocatorBadge(step) {
+  const key = locatorStatusKey(step);
+  const text = key === 'none'
+    ? `Locator · ${statusLabel('none')}`
+    : `Locator ${Number(step.locators.items[0].confidence) || 0}% · ${statusLabel(key)}`;
+  return `<span class="step-locator-badge" data-status="${key}">${Utils.escapeHtml(text)}</span>`;
+}
+
+/**
+ * 1.1.11: collapsed list of the captured locators. Locator values come from
+ * the recorded page, so every one is escaped (T-78) — nothing raw reaches
+ * innerHTML.
+ */
+function renderLocators(step) {
+  const loc = step.locators;
+  if (!loc || typeof loc !== 'object') return '';
+  return `<details class="step-locators">
+      <summary>Locators</summary>
+      ${renderLocatorSet(loc)}
+      ${loc.drop ? `<p class="locator-drop">Drop target</p>${renderLocatorSet(loc.drop)}` : ''}
+    </details>`;
+}
+
+/** 1.1.11: one element's context and locators (a drag step has two: source and drop target). */
+function renderLocatorSet(loc) {
+  const esc = Utils.escapeHtml;
+  const ctx = describeLocatorContext(loc);
+  const items = Array.isArray(loc.items) ? loc.items : [];
+  const rows = items.map((it) => {
+    const key = it.status === 'verified' ? 'verified' : 'weak';
+    return `<li class="locator-item">
+        <div class="locator-head">
+          <span class="locator-type">${esc(it.type)}</span>
+          <code class="locator-value">${esc(it.value)}</code>
+          <span class="step-locator-badge" data-status="${key}">${esc(`${Number(it.confidence) || 0}% · ${statusLabel(key)}`)}</span>
+        </div>
+        <div class="locator-snippet"><span class="locator-snippet-label">Selenium</span><code>${esc(it.selenium)}</code></div>
+        <div class="locator-snippet"><span class="locator-snippet-label">Playwright</span><code>${esc(it.playwright)}</code></div>
+      </li>`;
+  }).join('');
+  return `${ctx ? `<p class="locator-context">${esc(ctx)}</p>` : ''}
+      ${loc.seleniumContext ? `<div class="locator-snippet"><span class="locator-snippet-label">First, in Selenium</span><code>${esc(loc.seleniumContext)}</code></div>` : ''}
+      ${rows ? `<ul class="locator-list">${rows}</ul>` : `<p class="locator-none">${esc(statusLabel('none'))} — no working locator was found for this step.</p>`}`;
 }
 
 /**

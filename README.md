@@ -59,6 +59,9 @@ Step-by-step guide: [QUICK_START.md](QUICK_START.md).
 - **Export** — Word, PDF or CSV, with your choice of screenshot size and quality. Markdown and
   JSON (text only) are under *More formats*.
 - **API calls** (optional) — the method, URL and status of the tab's XHR/fetch requests.
+- **Locators** (optional) — working ID, Name, CSS, XPath or Link text locators for each step,
+  checked on the page before it changes, with a confidence score. Usable as-is in Selenium and
+  Playwright, and included in every export.
 
 ## Privacy
 

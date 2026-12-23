@@ -330,6 +330,18 @@
           <p class="setting-hint setting-hint-block">Captures method, URL and status only, never request or response bodies.</p>
         </section>
 
+        <!-- 1.1.11: works like API call capture: off records exactly as before. -->
+        <section class="card settings-card" aria-labelledby="locatorHeading">
+          <h2 id="locatorHeading"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Locator capture</h2>
+          <div class="setting-group">
+            <label class="checkbox-label">
+              <input type="checkbox" id="captureLocators" class="switch" aria-describedby="captureLocatorsHint">
+              <span>Capture locators</span>
+            </label>
+            <p id="captureLocatorsHint" class="setting-hint">Saves working locators (ID, name, CSS, XPath or link text) for each step, checked on the page before it changes, with a confidence score. Usable as-is in Selenium and Playwright, and included in every export.</p>
+          </div>
+        </section>
+
         <section class="card settings-card" aria-labelledby="storageSettingsHeading">
           <h2 id="storageSettingsHeading"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="2.6"/><path d="M5 6v6c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6V6"/><path d="M5 12v6c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6v-6"/></svg>Storage</h2>
           <!-- P0-1: says what turning it off does. -->

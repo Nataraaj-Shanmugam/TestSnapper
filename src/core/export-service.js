@@ -36,6 +36,7 @@ import { ImageProcessor } from './image-processor.js';
 import { Logger } from './logger.js';
 import { sanitizeUrl, sanitizeSessionEnv } from './privacy-utils.js';
 import { Utils } from './utils.js';
+import { anyStepHasLocators, describeLocator, describeLocatorContext, locatorLines, statusLabel } from './locator-utils.js';
 
 /**
  * T-36: cancellation is identified by `name === 'ExportCancelled'`. Callers
@@ -71,6 +72,9 @@ export function exportCancelledError() {
 }
 
 export class ExportService {
+  static CSV_LOCATOR_HEADERS = ['Locator Type', 'Locator Value', 'Confidence', 'Locator Status',
+    'Frame / Shadow', 'Selenium Context', 'Selenium', 'Playwright', 'Other Locators'];
+
   constructor(storage) {
     this.storage = storage;
     this.cancelledExports = new Set();
@@ -505,6 +509,13 @@ export class ExportService {
     return null;
   }
 
+  /** 1.1.11: locator lines for the HTML .doc fallback, styled like the Page line. */
+  _htmlLocatorLines(locators) {
+    return locatorLines(locators)
+      .map(l => `<br><small style="color:#6B7280">${this._escapeHtml(l)}</small>`)
+      .join('');
+  }
+
   _escapeHtml(text) {
     if (!text) return '';
     const map = {
@@ -527,6 +538,8 @@ export class ExportService {
     // Unified export: drop the CSS/XPath locator so JSON matches the Word doc
     // (which never included it) — step, action, field, value, url only.
     const sanitizedSteps = exportData.steps.map(step => {
+      // 1.1.11: `locators` (Capture locators) is kept as stored — it was
+      // sanitized at storage time; `selector` stays internal and is stripped.
       const { selector, ...sanitized } = step;
       if (sanitized.url) sanitized.url = this._sanitizeUrl(sanitized.url);
       if (sanitized.action === 'navigate' && sanitized.value) {
@@ -564,6 +577,31 @@ export class ExportService {
   }
 
   /**
+   * 1.1.11: the nine locator cells for one CSV row (empty for a step without
+   * `locators`). Every cell still goes through _csvSafeCell in toLine.
+   * @private
+   */
+  _csvLocatorCells(locators) {
+    if (!locators || typeof locators !== 'object') return ['', '', '', '', '', '', '', '', ''];
+    const items = Array.isArray(locators.items) ? locators.items : [];
+    const best = items[0];
+    const others = items.slice(1).map(i => describeLocator(i));
+    if (locators.drop) others.push(...locatorLines({ ...locators, items: [], drop: locators.drop }).slice(1)); // drag steps
+    if (!best) return ['', '', '', statusLabel('none'), describeLocatorContext(locators), locators.seleniumContext || '', '', '', others.join(' | ')];
+    return [
+      best.type,
+      best.value,
+      `${best.confidence}%`,
+      statusLabel(best.status),
+      describeLocatorContext(locators),
+      locators.seleniumContext || '',
+      best.selenium || '',
+      best.playwright || '',
+      others.join(' | ')
+    ];
+  }
+
+  /**
    * Export to CSV. Sanitizes URLs for SEC-003 and defuses formula injection.
    */
   _exportCSV(exportData, sessionId) {
@@ -575,6 +613,10 @@ export class ExportService {
 
     // Unified export: no locator column (matches the Word doc).
     const headers = ['Step', 'Action', 'Field Name', 'Value', 'URL', 'Result', 'Actual Result'];
+    // 1.1.11: locator columns only when some step was recorded with
+    // "Capture locators" on, so older/feature-off CSVs stay byte-identical.
+    const withLocators = anyStepHasLocators(steps);
+    if (withLocators) headers.push(...ExportService.CSV_LOCATOR_HEADERS);
     const rows = steps
       .filter(s => s.action !== 'screenshot')
       .map((step, index) => {
@@ -600,7 +642,8 @@ export class ExportService {
           safeUrl,
           // E-1
           step.verdict === 'pass' ? 'PASS' : step.verdict === 'fail' ? 'FAIL' : '',
-          step.verdict === 'fail' ? (step.actualResult || '') : ''
+          step.verdict === 'fail' ? (step.actualResult || '') : '',
+          ...(withLocators ? this._csvLocatorCells(step.locators) : [])
         ];
       });
 
@@ -683,6 +726,8 @@ export class ExportService {
       if (verdict)        lines.push(`- **Result:** ${this._mdText(verdict)}`);
       const page = this._pageChange(step, pages);
       if (page)           lines.push(`- **Page:** ${this._mdCode(page)}`);
+      // 1.1.11: the locator itself is in a code span, so it can be copied from the raw file.
+      for (const l of locatorLines(step.locators, { text: t => this._mdText(t), code: c => this._mdCode(c) })) lines.push(`- ${l}`);
       lines.push('');
     });
 
@@ -832,6 +877,9 @@ export class ExportService {
       const page = this._pageChange(step, pages);
       if (page) {
         children.push(new Paragraph({ children: [new TextRun({ text: `Page: ${page}`, size: 16, color: '6B7280' })], indent: { left: 360 }, keepNext }));
+      }
+      for (const l of locatorLines(step.locators)) { // 1.1.11
+        children.push(new Paragraph({ children: [new TextRun({ text: l, size: 16, color: '6B7280' })], indent: { left: 360 }, keepNext }));
       }
 
       const imgPara = await this._docxImageParagraph(assetIndex.get(step.id), this._imgOptsMap.get(sessionId));
@@ -1006,6 +1054,7 @@ export class ExportService {
           oneliner = 'Manual screenshot captured';
           // Q-9: explicit number — <ol> would count this list's own items.
           html += `<li value="${Number(step.sequence) || ''}">${oneliner}`;
+          html += this._htmlLocatorLines(step.locators); // 1.1.11
 
           // Load + process this one asset, then null it out
           const asset = assetIndex.get(step.id);
@@ -1033,7 +1082,7 @@ export class ExportService {
           const pageLine = page ? `<br><small style="color:#6B7280">Page: ${this._escapeHtml(page)}</small>` : '';
 
           const verdict = this._verdictText(step); // E-1
-          html += `<li>${oneliner}${verdict ? ` <b>[${this._escapeHtml(verdict)}]</b>` : ''}${pageLine}</li>`;
+          html += `<li>${oneliner}${verdict ? ` <b>[${this._escapeHtml(verdict)}]</b>` : ''}${pageLine}${this._htmlLocatorLines(step.locators)}</li>`;
         }
 
         processedCount++;
@@ -1197,6 +1246,7 @@ export class ExportService {
     for (const step of steps) {
       this._pdfSafe(this._stepSentence(step), probe);
       this._pdfSafe(this._verdictText(step), probe);
+      for (const l of locatorLines(step.locators)) this._pdfSafe(l, probe); // 1.1.11
     }
     if (probe.lostChars) {
       doc.setFontSize(8);
@@ -1260,7 +1310,9 @@ export class ExportService {
       doc.setFontSize(8);
       doc.setFont('helvetica', 'normal');
       const pageLines = page ? doc.splitTextToSize(safe(`Page: ${page}`), contentWidth - 5) : [];
-      const textHeight = lines.length * 5 + verdictLines.length * 4.5 + pageLines.length * 4 + (isScreenshot ? 0 : 4);
+      // 1.1.11: locator lines, wrapped like the Page line (long XPaths wrap).
+      const locLines = locatorLines(step.locators).flatMap(l => doc.splitTextToSize(safe(l), contentWidth - 5));
+      const textHeight = lines.length * 5 + verdictLines.length * 4.5 + pageLines.length * 4 + locLines.length * 4 + (isScreenshot ? 0 : 4);
 
       // EXP-IMG-001: this step's screenshot, if any, processed before layout.
       let image = null;
@@ -1316,6 +1368,18 @@ export class ExportService {
           doc.setFont('helvetica', 'normal');
           doc.setTextColor(100, 100, 100);
           pageLines.forEach(line => {
+            doc.text(line, margin + 5, yPosition);
+            yPosition += 4;
+          });
+          doc.setTextColor(0, 0, 0);
+        }
+
+        if (locLines.length) {
+          doc.setFontSize(8);
+          doc.setFont('helvetica', 'normal');
+          doc.setTextColor(100, 100, 100);
+          locLines.forEach(line => {
+            if (yPosition > pageHeight - margin) { doc.addPage(); yPosition = margin; }
             doc.text(line, margin + 5, yPosition);
             yPosition += 4;
           });

@@ -94,3 +94,8 @@ _smoke_settings.cjs
 ApplicationDocs/
 # Packages downloaded from the Chrome Web Store (source lives on the version branch)
 release/published-*/
+
+# Locator live check output
+live-results/
+playwright-report-live/
+locator-screens/

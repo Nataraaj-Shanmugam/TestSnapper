@@ -10,6 +10,7 @@ src/background/background.js   Service worker — the only owner of recording st
 src/content/                   Recorder, attached to pages only while recording (all frames)
   logger.js                    window.Logger
   selector.js                  Selector engine (internal only — dedup, never shown or exported)
+  locator-checker.js           Capture locators (1.1.11): builds and live-checks step.locators
   field-name-resolver.js       Readable field names: ordered strategies (form fields by label,
                                buttons and links by their own text); form submits (resolveForm)
   redactor.js                  Sensitive-field detection, value masks, screenshot covers
@@ -115,6 +116,57 @@ Rules that keep the steps honest:
 4. Runs `sanitizeStepForStorage` (privacy backstop), stores the step and persists
    `activeRecording`.
 
+### Locator capture (1.1.11)
+With *Capture locators* on (`settings.captureLocators`, off by default), `attachLocators()` in
+`content.js` runs `LocatorChecker.collect()` for the element of each click, right-click, type,
+select, check, Enter, Escape, drag and submit step. Rules:
+
+- **Before the first `await`.** The listeners are capture-phase on `document`, so the check sees
+  the element before the page's own handlers run and before a link is followed. A click inside
+  a web component points the locators at the nearest interactive ancestor across shadow roots
+  (`locatorTarget`); the step itself is recorded as before.
+- **Candidates**, best first, at most four: test id, ID, name, aria-label, placeholder, link text,
+  `normalize-space(.)` text XPath, attribute CSS, stable classes, heading-scoped text XPath, CSS
+  anchored on a stable-ID ancestor, then a positional path. Each records its match count; only
+  locators matching exactly the acted-on element are kept, unless none does. Both forms are
+  checked: Selenium's `By` lookup, and Playwright's, whose CSS engine pierces open shadow roots
+  (so a value must be unique across the page, or under the last shadow host). Link text's
+  Playwright form is the equivalent XPath, since `getByRole`'s accessible name can differ.
+- **Live check.** `npm run test:live` (after `npm run build`) records on real public sites and a
+  complex fixture, and resolves every saved locator in both forms, then again after a reload. The
+  "Locator live check" workflow runs it on the locator branch; results go to `live-results/`.
+- **Confidence** starts from the kind (test id 95 … positional 25) and loses points for a
+  generated-looking ID, digits in text, length, a disabled or hidden element. 70 and up is
+  Verified. Matching several elements caps it at 20, a missing frame path at 50.
+- **Generated IDs.** Every form of React's `useId` (`:r1a:`, `«r1a»`, `_r_1a_`, and the `R…` ones
+  from server rendering), common framework counters and random tails that mix letters and digits
+  are flagged and never used as an anchor. Limit: a random tail of letters only (`btn-jzirwf`),
+  or of letters then digits (`btn-h28905`), can't be told from a word or a numbered name, so it can
+  still read Verified and be gone after a reload.
+- **Element gone.** An element no longer on the page gets status none. Typing is saved 800 ms after
+  the last key, so the field is checked at the first key of a burst and that check is used when the
+  page has replaced the field by then.
+- **Form controls named like DOM properties** (`children`, `id`) hide those properties on their
+  form, so the checker reads them through the prototype getters (`childrenOf`, `idOf`, ...).
+- **Drag steps** are read at `dragstart`, before a sortable list moves the item; the drop target's
+  locators are in `locators.drop`, in the same shape.
+- **Budget** 8 ms, checked before each candidate; the positional fallback always runs.
+- **Shadow DOM and frames.** Uniqueness is checked in `element.getRootNode()`; the host chain goes in
+  `shadow`, and only CSS is used there. A step inside an iframe gets the frame's own locator from the
+  top frame through the `getFrameLabel` relay (one level). In a nested, unmatched or ambiguous frame
+  the locators are Weak and flagged `frame-path-missing`, and the review page and exports say so.
+- **Privacy.** A sensitive field (`Redactor.shouldIgnoreField`) gets test id, ID and name locators
+  only. A candidate whose text `Redactor.maskValue` would change is dropped, and so is one with an
+  address (`href`, `src`, or a URL in text) that holds a secret parameter, a `user:password@` or a
+  long opaque token, by the rules of `sanitizeUrl` and `maskUrlPath`; escaped and URL-encoded forms
+  are checked too. That includes a readable slug of 20 or more characters with a digit in it. Frame,
+  shadow host and anchor locators fall back to the next safe one. The worker repeats all this
+  with `maskGenericPII` in `sanitizeLocators()` (`src/core/locator-utils.js`), validates the shape,
+  and deletes `locators` when the setting is off. Backups strip them (`stripStepForBackup`).
+- **Exports.** Word, PDF, Markdown and the review page use `locatorLines()`; CSV adds nine columns
+  only when a step has locators; JSON keeps the object. The shape is documented at the top of
+  `locator-utils.js`.
+
 ### Screenshots
 - Rate-limited to one per second; manual shots bypass this.
 - Skipped while a sensitive field has focus in any frame (`isSensitiveFieldFocused`).
@@ -182,6 +234,7 @@ first read.
               // navigate screenshot apicall custom
   fieldName, targetLabel, value, url,
   selector,   // internal only — never shown, stripped from JSON export
+  locators,   // only with Capture locators on — see "Locator capture" below
   isSensitive, needsName, isManual,
   hasScreenshot, screenshotTrigger,                  // manual | auto | navigation
   apiStatus,                                         // apicall: value holds the method

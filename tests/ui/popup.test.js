@@ -76,6 +76,21 @@ describe('popup', () => {
     expect(mock.chrome.permissions.remove).not.toHaveBeenCalled();
   });
 
+  it('1.1.11: Capture locators is a switch in Settings, off unless saved on, and saved when changed', async () => {
+    const box = document.getElementById('captureLocators');
+    expect(box).toBeTruthy();
+    expect(box.checked).toBe(false);
+    mock.chrome.runtime.sendMessage.mockClear();
+    box.checked = true;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+    await tick(100);
+    const saved = mock.chrome.runtime.sendMessage.mock.calls.map(([m]) => m).find((m) => m?.action === 'saveSettings');
+    expect(saved?.settings?.captureLocators).toBe(true);
+    box.checked = false;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+    await tick(100);
+  });
+
   it('T-67: a changed setting is saved straight away, without Save Settings', async () => {
     mock.chrome.runtime.sendMessage.mockClear();
     const box = document.getElementById('autoScreenshot');
