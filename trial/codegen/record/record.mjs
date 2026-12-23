@@ -81,7 +81,17 @@ async function recordOne(j) {
         await page.waitForTimeout(1300);
         await settle();
       },
-      async select(sel, label) { await page.locator(sel).first().selectOption({ label }); await settle(); },
+      // Arrow keys, as a keyboard user does: selectOption() fires script events, which the recorder ignores.
+      async select(sel, label) {
+        const loc = page.locator(sel).first();
+        await loc.waitFor({ state: 'visible', timeout: 15000 });
+        const steps = await loc.evaluate((el, want) => { const o = [...el.options].filter((x) => !x.disabled); return o.findIndex((x) => x.text.trim() === want) - o.findIndex((x) => x === el.options[el.selectedIndex]); }, label);
+        await loc.focus();
+        for (let i = 0; i < Math.abs(steps); i++) { await page.keyboard.press(steps > 0 ? 'ArrowDown' : 'ArrowUp'); await page.waitForTimeout(1000); }
+        const now = await loc.evaluate((el) => el.options[el.selectedIndex].text.trim());
+        if (now !== label) throw new Error(`select ${sel}: wanted ${label}, got ${now}`);
+        await settle();
+      },
       async hover(sel) {
         const loc = page.locator(sel).first();
         notes.push({ kind: 'hover', after: await last(), locators: await locatorsOf(loc) });
