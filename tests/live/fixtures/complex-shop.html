@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Complex shop fixture</title>
+<style>
+  body { font-family: sans-serif; margin: 0; }
+  header, aside, main { padding: 8px; }
+  .ProductCard_card__x9a2b { display: inline-block; width: 180px; margin: 4px; border: 1px solid #ccc; padding: 6px; vertical-align: top; }
+  .hidden-template { display: none; }
+  .tab.is-active { font-weight: bold; }
+  .upper { text-transform: uppercase; }
+  #menu-wrap { display: inline-block; }
+  iframe { width: 320px; height: 140px; }
+</style>
+</head>
+<body>
+<!--
+  A deliberately awkward page for locator capture (1.1.11): framework-style
+  generated ids and classes, ids that change on every load, repeated text,
+  open and closed shadow roots, same-origin and cross-origin iframes, a
+  control the page replaces on mousedown, a disabled button, text with
+  numbers that change, CSS-uppercased link text, an SVG-only icon button
+  and a 4,000+ node product grid.
+-->
+<header>
+  <nav aria-label="Main">
+    <a href="/shop" data-testid="nav-home">Home</a>
+    <a href="/deals?ref=nav_1234567" id="deals-link">Today's deals</a>
+    <a href="/help" class="upper">Help centre</a>
+    <a href="/orders" id="cart-count">Cart (<span id="cart-n">3</span>)</a>
+  </nav>
+  <form role="search" onsubmit="return false">
+    <label for=":r3:">Search products</label>
+    <input id=":r3:" name="q" type="search" placeholder="Search products">
+    <button class="css-1x2y3z" aria-label="Search">
+      <svg width="12" height="12" viewBox="0 0 12 12"><circle cx="5" cy="5" r="4" fill="none" stroke="black"/></svg>
+    </button>
+  </form>
+  <div id="menu-wrap"><button id="account-menu" type="button">Account menu</button></div>
+  <div role="tablist">
+    <button role="tab" class="tab is-active" aria-selected="true">All</button>
+    <button role="tab" class="tab" aria-selected="false">Electronics</button>
+    <button role="tab" class="tab" aria-selected="false">Books</button>
+  </div>
+</header>
+
+<aside>
+  <label><input type="checkbox" id="in-stock"> In stock only</label>
+  <label for="sort">Sort by</label>
+  <select id="sort" name="sort"><option>Featured</option><option>Price: low to high</option><option>Newest</option></select>
+  <fieldset><legend>Delivery</legend>
+    <label><input type="radio" name="delivery" value="std" checked> Standard</label>
+    <label><input type="radio" name="delivery" value="fast"> Express</label>
+  </fieldset>
+  <button id="apply-filters" disabled>Apply filters</button>
+  <div contenteditable="true" aria-label="Notes" id="notes">Notes…</div>
+  <button id="stock-btn" type="button"></button>
+  <button id="load-more" type="button">Load more</button>
+</aside>
+
+<main>
+  <promo-banner id="promo"></promo-banner>
+  <chat-widget></chat-widget>
+  <section aria-label="Products" id="grid"></section>
+  <div class="hidden-template"><div class="ProductCard_card__x9a2b"><h3>Template</h3><button>Add to cart</button></div></div>
+  <table id="orders"><thead><tr><th>Order</th><th></th></tr></thead><tbody></tbody></table>
+  <h2>Shipping</h2>
+  <iframe title="Shipping calculator" src="/frame"></iframe>
+  <iframe title="Payment" src="http://testsnapper-pay.test/pay"></iframe>
+</main>
+
+<script>
+  // Ids that change on every load (no framework pattern to recognise).
+  function rnd() { return Math.random().toString(36).slice(2, 8); }
+  document.getElementById('load-more').id = 'btn-' + rnd();
+  // Text with a number that changes on every load.
+  document.getElementById('stock-btn').textContent = 'Only ' + (2 + Math.floor(Math.random() * 7)) + ' left';
+
+  // 400 product cards with CSS-module classes, repeated button text, no ids.
+  var names = ['Trail boots', 'Wool hat', 'USB-C cable', 'Desk lamp', 'Notebook', 'Water bottle', 'Backpack', 'Headphones'];
+  var grid = document.getElementById('grid');
+  var html = '';
+  for (var i = 0; i < 400; i++) {
+    var name = names[i % names.length] + ' ' + (i + 1);
+    html += '<div class="ProductCard_card__x9a2b" data-index="' + i + '">' +
+      '<a class="ProductCard_link__k2j1" href="/p/' + (1000 + i) + '"><h3>' + name + '</h3></a>' +
+      '<p class="price">$' + (5 + i % 40) + '.99</p>' +
+      '<button class="btn btn-primary" type="button">Add to cart</button>' +
+      '<button class="icon-btn css-9k2m1q" type="button" aria-label="Add ' + name + ' to wishlist">' +
+      '<svg width="10" height="10"><path d="M1 1h8v8H1z"/></svg></button></div>';
+  }
+  grid.innerHTML = html;
+
+  // Orders table: identical "View" links on every row.
+  var tbody = document.querySelector('#orders tbody');
+  for (var o = 0; o < 12; o++) {
+    tbody.insertAdjacentHTML('beforeend', '<tr><td>#' + (5000 + o) + '</td><td><a href="/order/' + (5000 + o) + '">View</a></td></tr>');
+  }
+
+  // The account menu button is replaced on mousedown (an SPA re-render).
+  document.getElementById('menu-wrap').addEventListener('mousedown', function (e) {
+    if (e.target.closest('#account-menu')) {
+      this.innerHTML = '<button id="account-menu" type="button" aria-expanded="true">Account menu</button>';
+    }
+  });
+
+  // Checking "In stock only" enables "Apply filters".
+  document.getElementById('in-stock').addEventListener('change', function () {
+    document.getElementById('apply-filters').disabled = !this.checked;
+  });
+
+  // Tabs move their is-active class.
+  document.querySelectorAll('[role=tab]').forEach(function (t) {
+    t.addEventListener('click', function () {
+      document.querySelectorAll('[role=tab]').forEach(function (x) { x.classList.remove('is-active'); x.setAttribute('aria-selected', 'false'); });
+      t.classList.add('is-active'); t.setAttribute('aria-selected', 'true');
+    });
+  });
+
+  // Open shadow DOM, nested: promo-banner > newsletter-form > input + button.
+  customElements.define('newsletter-form', class extends HTMLElement {
+    connectedCallback() {
+      var r = this.attachShadow({ mode: 'open' });
+      r.innerHTML = '<form onsubmit="return false"><input name="newsletter-email" type="email" placeholder="Email for deals">' +
+        '<button type="submit" class="subscribe">Subscribe</button></form>';
+    }
+  });
+  customElements.define('promo-banner', class extends HTMLElement {
+    connectedCallback() {
+      var r = this.attachShadow({ mode: 'open' });
+      r.innerHTML = '<div class="banner"><strong>Winter sale</strong> <button type="button" data-testid="promo-dismiss">Dismiss</button>' +
+        '<newsletter-form></newsletter-form></div>';
+    }
+  });
+  // Closed shadow root: the page can't see inside it, and neither can a locator.
+  customElements.define('chat-widget', class extends HTMLElement {
+    connectedCallback() {
+      var r = this.attachShadow({ mode: 'closed' });
+      r.innerHTML = '<button type="button">Chat with us</button>';
+    }
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,62 @@
+# Locator capture (1.1.11): unit tests, build, the full e2e suite (which runs
+# with Capture locators off, as installs do) and the live locator check on
+# real public sites, in a real Chromium with the extension loaded.
+# Runs on the locator feature branch and by hand; ci.yml is unchanged.
+name: Locator live check
+
+on:
+  push:
+    branches: ['feature/locator-capture-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+      - run: npm run setup-libs
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+
+      - name: e2e suite (Capture locators off)
+        id: e2e
+        continue-on-error: true
+        run: xvfb-run --auto-servernum npx playwright test
+
+      - name: Live locator check
+        id: live
+        continue-on-error: true
+        run: xvfb-run --auto-servernum npx playwright test -c playwright.live.config.js
+
+      - name: Live summary
+        if: always()
+        run: |
+          if [ -f live-results/summary.md ]; then cat live-results/summary.md >> "$GITHUB_STEP_SUMMARY"; cat live-results/summary.md; fi
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: locator-live-results
+          path: |
+            live-results/
+            playwright-report/
+            playwright-report-live/
+          retention-days: 14
+
+      - name: Fail if a suite failed
+        if: steps.e2e.outcome == 'failure' || steps.live.outcome == 'failure'
+        run: |
+          echo "e2e: ${{ steps.e2e.outcome }}, live: ${{ steps.live.outcome }}"
+          exit 1

@@ -53,9 +53,16 @@ function cssEscape(value) {
   return text.replace(/[^a-zA-Z0-9_-]/g, function (c) { return '\\' + c; });
 }
 
-/** A CSS attribute value in double quotes. */
+/** A CSS attribute value in double quotes (newlines as CSS escapes). */
 function cssAttrValue(value) {
-  return '"' + String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+  return '"' + String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+    .replace(/\n/g, '\\a ').replace(/\r/g, '\\d ').replace(/\f/g, '\\c ') + '"';
+}
+
+/** Control characters and line separators, which can't stand raw in a string literal. */
+function escapeLineBreaks(s) {
+  return s.replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t')
+    .replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 }
 
 /** An XPath string literal; concat() when the text holds both quote kinds. */
@@ -68,12 +75,12 @@ function xpathLiteral(value) {
 
 /** A Java string literal. */
 function javaString(value) {
-  return '"' + String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+  return '"' + escapeLineBreaks(String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')) + '"';
 }
 
 /** A single-quoted JavaScript string literal. */
 function jsString(value) {
-  return "'" + String(value).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
+  return "'" + escapeLineBreaks(String(value).replace(/\\/g, '\\\\').replace(/'/g, "\\'")) + "'";
 }
 
 function normalizeText(text) {
