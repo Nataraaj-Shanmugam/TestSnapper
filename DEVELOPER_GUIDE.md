@@ -10,6 +10,7 @@ src/background/background.js   Service worker — the only owner of recording st
 src/content/                   Recorder, attached to pages only while recording (all frames)
   logger.js                    window.Logger
   selector.js                  Selector engine (internal only — dedup, never shown or exported)
+  locator-checker.js           Capture locators (1.1.11): builds and live-checks step.locators
   field-name-resolver.js       Readable field names: ordered strategies (form fields by label,
                                buttons and links by their own text); form submits (resolveForm)
   redactor.js                  Sensitive-field detection, value masks, screenshot covers
@@ -115,6 +116,34 @@ Rules that keep the steps honest:
 4. Runs `sanitizeStepForStorage` (privacy backstop), stores the step and persists
    `activeRecording`.
 
+### Locator capture (1.1.11)
+With *Capture locators* on (`settings.captureLocators`, off by default), `attachLocators()` in
+`content.js` runs `LocatorChecker.collect()` for the element of each click, right-click, type,
+select, check, Enter, Escape, drag and submit step. Rules:
+
+- **Before the first `await`.** The listeners are capture-phase on `document`, so the check sees
+  the element before the page's own handlers run and before a link is followed. A `pointerdown`
+  pre-check is used only when the page replaced the pressed element before the click
+  (`checkedAt: 'press'`).
+- **Candidates**, best first, at most four: test id, ID, name, aria-label, placeholder, link text,
+  `normalize-space(.)` text XPath, attribute CSS, stable classes, heading-scoped text XPath, CSS
+  anchored on a stable-ID ancestor, then a positional path. Each records its match count; only
+  locators matching exactly the acted-on element are kept, unless none does.
+- **Confidence** starts from the kind (test id 95 … positional 25) and loses points for a
+  generated-looking ID, digits in text, length, a disabled or hidden element. 70 and up is
+  Verified. Matching several elements caps it at 20.
+- **Budget** 8 ms, checked before each candidate; the positional fallback always runs.
+- **Shadow DOM and frames.** Uniqueness is checked in `element.getRootNode()`; the host chain goes in
+  `shadow`, and only CSS is used there. A step inside an iframe gets the frame's own locator from the
+  top frame through the `getFrameLabel` relay (one level; nested or ambiguous frames are noted).
+- **Privacy.** A sensitive field (`Redactor.shouldIgnoreField`) gets test id, ID and name locators
+  only. A candidate whose text `Redactor.maskValue` would change is dropped. The worker repeats this
+  with `maskGenericPII` in `sanitizeLocators()` (`src/core/locator-utils.js`), validates the shape,
+  and deletes `locators` when the setting is off. Backups strip them (`stripStepForBackup`).
+- **Exports.** Word, PDF, Markdown and the review page use `locatorLines()`; CSV adds eight columns
+  only when a step has locators; JSON keeps the object. The shape is documented at the top of
+  `locator-utils.js`.
+
 ### Screenshots
 - Rate-limited to one per second; manual shots bypass this.
 - Skipped while a sensitive field has focus in any frame (`isSensitiveFieldFocused`).
@@ -182,6 +211,7 @@ first read.
               // navigate screenshot apicall custom
   fieldName, targetLabel, value, url,
   selector,   // internal only — never shown, stripped from JSON export
+  locators,   // only with Capture locators on — see "Locator capture" below
   isSensitive, needsName, isManual,
   hasScreenshot, screenshotTrigger,                  // manual | auto | navigation
   apiStatus,                                         // apicall: value holds the method

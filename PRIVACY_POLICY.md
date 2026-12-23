@@ -17,6 +17,10 @@ Only while you are recording, and only in the tab you started recording in, Test
 - if you turn on **API Call Capture** (off by default): the HTTP method, URL and status code of
   XHR/fetch requests made by the recorded tab, with tokens removed from the URL and personal data
   and long tokens in its path masked. Request and response bodies and headers are never read.
+- if you turn on **Capture locators** (off by default): locators for the element each step acted
+  on, built from its attributes, its visible text and its position in the page. For password,
+  payment and other sensitive fields only the element's ID, name or test-id attribute is used, and
+  text that looks like personal data (emails, phone or card numbers) is never used.
 
 It also keeps what you add yourself on the review page — step names, Pass/Fail results and notes,
 report details (test case ID, build, environment, ticket) and any image you attach to a step.
@@ -59,7 +63,8 @@ mask names and addresses*. Review your session before sharing an export.
 - Optionally, in a folder on your computer that you choose (*Save to a folder*). TestSnapper can only
   access the folder you pick.
 - In files you export or back up, saved through Chrome's downloads to wherever you choose.
-  Backups do not include the internal element locators used while recording.
+  Backups do not include element locators, including those saved by *Capture locators*; exports of
+  steps recorded with it on do.
 
 ## 4. What TestSnapper does not do
 

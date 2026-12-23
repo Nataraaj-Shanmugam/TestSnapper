@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.1.11 — unreleased
+
+**Added**
+- **Capture locators** (Settings, next to API call capture; off by default). Each step gets working
+  locators for the element it acted on, checked on the live page before a click can navigate away:
+  each has a type (ID, Name, CSS, XPath or Link text), a value usable as-is in Selenium and
+  Playwright, and a confidence score with a Verified (70% and up) or Weak label. Up to four per step,
+  best first. Repeated text such as two "Add to cart" buttons is scoped by its card's heading.
+  Elements in open shadow roots and iframes carry the host chain or frame locator as well.
+- Word, PDF, Markdown, CSV and JSON include the locators of steps recorded with the setting on; CSV
+  adds its locator columns only then, and JSON and CSV also give Selenium and Playwright snippets.
+  The review page shows each step's best confidence and a Locators panel.
+- With the setting off, recording, the review page and every export are unchanged.
+
+**Privacy**
+- A sensitive field (password, card, PIN and the like) keeps only test-id, ID and name locators, and
+  page text that the privacy masks would change is never used in a locator. Backups still carry no
+  locators.
+
 ## 1.1.10 — unreleased
 
 **Fixed**
