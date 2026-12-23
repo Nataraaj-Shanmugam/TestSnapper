@@ -1,0 +1,20 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Practice</title><style>
+body{font:16px system-ui;padding:24px}.m ul{display:none;margin:0}.m:hover ul{display:block}.box{border:1px solid #999;padding:16px;margin:12px 0;width:260px}</style></head><body>
+<h1>Practice page</h1>
+<nav><a href="/practice/two">Second page</a> <a href="/practice/tab" target="_blank" rel="noopener">Help in a new tab</a></nav>
+<div class="m box"><span>Tools</span><ul><li><a href="#export">Export list</a></li></ul></div>
+<form id="f" onsubmit="event.preventDefault();document.getElementById('out').textContent='Saved '+document.getElementsByName('full')[0].value">
+<label>Full name <input name="full"></label><label>PIN <input type="password" name="pin"></label>
+<label>Country <select name="country"><option>India</option><option>Canada</option></select></label>
+<label><input type="radio" name="plan" value="free"> Free</label><label><input type="radio" name="plan" value="pro"> Pro</label>
+<label><input type="checkbox" name="news"> Newsletter</label><button id="save-__RND__">Save</button></form>
+<p id="out" role="status">Nothing saved</p>
+<button type="button" onclick="document.getElementById('dlg').textContent=confirm('Delete it?')?'Deleted':'Kept'">Delete</button><p id="dlg">-</p>
+<div class="box"><h3>Alpha</h3><button type="button" onclick="document.getElementById('dlg').textContent='Picked Alpha'">Pick</button></div>
+<div class="box"><h3>Beta</h3><button type="button" onclick="document.getElementById('dlg').textContent='Picked Beta'">Pick</button></div>
+<iframe title="Card" src="http://127.0.0.1:4174/frame"></iframe>
+<x-counter></x-counter>
+<div id="src" class="box" draggable="true" ondragstart="event.dataTransfer.setData('text','x')">Drag me</div>
+<div id="dst" class="box" ondragover="event.preventDefault()" ondrop="event.preventDefault();this.textContent='Dropped here'">Drop here</div>
+<script>customElements.define('x-counter',class extends HTMLElement{connectedCallback(){const r=this.attachShadow({mode:'open'});r.innerHTML='<button type="button" class="up">Add one</button> <output id="n">0</output>';r.querySelector('button').onclick=()=>{r.getElementById('n').textContent=String(+r.getElementById('n').textContent+1)}}});</script>
+</body></html>
