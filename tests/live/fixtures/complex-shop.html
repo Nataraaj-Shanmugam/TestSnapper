@@ -65,9 +65,22 @@
   <section aria-label="Products" id="grid"></section>
   <div class="hidden-template"><div class="ProductCard_card__x9a2b"><h3>Template</h3><button>Add to cart</button></div></div>
   <table id="orders"><thead><tr><th>Order</th><th></th></tr></thead><tbody></tbody></table>
+  <!-- The cases of the PR #8 review. The secret is a dummy; no locator may hold it. -->
+  <section id="review-cases">
+    <p><a class="reset-link" href="/reset?token=dummyS3cretValue">Reset your password</a>
+      <a class="invite-link" href="/invite/9f8a7dummyS3cretValueb6c5d4"><svg width="12" height="12"><path d="M1 1h10v10H1z"/></svg></a></p>
+    <form id="booking" onsubmit="return false"><input name="children" size="4"><input title="Room note" size="8"></form>
+    <button id="_R_2em6_" type="button">Open filters panel</button>
+    <div id="«r1a»"><button type="button">Close filters panel</button></div>
+    <div id="swap-wrap"><input id="swap-q" aria-label="Search past orders"></div>
+    <ul id="board-todo"><li draggable="true">Task alpha</li><li draggable="true">Task beta</li><li draggable="true">Task gamma</li></ul>
+    <ul id="board-done" aria-label="Done tasks" style="height:200px;border:1px dashed #999"></ul>
+  </section>
   <h2>Shipping</h2>
   <iframe title="Shipping calculator" src="/frame"></iframe>
   <iframe title="Payment" src="http://testsnapper-pay.test/pay"></iframe>
+  <iframe src="/pay-frame?client_secret=dummyS3cretValue"></iframe>
+  <iframe title="Outer" src="/outer" style="height:260px"></iframe>
 </main>
 
 <script>
@@ -109,6 +122,20 @@
   document.getElementById('in-stock').addEventListener('change', function () {
     document.getElementById('apply-filters').disabled = !this.checked;
   });
+
+  // A search box swapped for a richer one shortly after the first key.
+  document.getElementById('swap-q').addEventListener('input', function () {
+    setTimeout(function () { document.getElementById('swap-wrap').innerHTML = '<input class="rich-search" aria-label="Search past orders">'; }, 400);
+  }, { once: true });
+
+  // A sortable board: the item moves while it is dragged, before the drop.
+  var dragged = null;
+  document.getElementById('board-todo').addEventListener('dragstart', function (e) { dragged = e.target; e.dataTransfer.setData('text/plain', 'x'); });
+  document.getElementById('board-done').addEventListener('dragover', function (e) {
+    e.preventDefault();
+    if (dragged && dragged.parentNode !== this) this.appendChild(dragged);
+  });
+  document.getElementById('board-done').addEventListener('drop', function (e) { e.preventDefault(); });
 
   // Tabs move their is-active class.
   document.querySelectorAll('[role=tab]').forEach(function (t) {

@@ -8,7 +8,9 @@
   each has a type (ID, Name, CSS, XPath or Link text), a value usable as-is in Selenium and
   Playwright, and a confidence score with a Verified (70% and up) or Weak label. Up to four per step,
   best first. Repeated text such as two "Add to cart" buttons is scoped by its card's heading.
-  Elements in open shadow roots and iframes carry the host chain or frame locator as well.
+  Elements in open shadow roots and iframes carry the host chain or frame locator as well. In a
+  nested iframe the frame path is not captured: those locators are Weak and say so. A drag step
+  carries locators for the item and for where it was dropped.
 - Word, PDF, Markdown, CSV and JSON include the locators of steps recorded with the setting on; CSV
   adds its locator columns only then, and JSON and CSV also give Selenium and Playwright snippets.
   The review page shows each step's best confidence and a Locators panel.
@@ -16,7 +18,8 @@
 
 **Privacy**
 - A sensitive field (password, card, PIN and the like) keeps only test-id, ID and name locators, and
-  page text that the privacy masks would change is never used in a locator. Backups still carry no
+  page text that the privacy masks would change is never used in a locator. Neither is a link or
+  frame address with a token, signature, password or other secret in it. Backups still carry no
   locators.
 
 ## 1.1.10 — unreleased

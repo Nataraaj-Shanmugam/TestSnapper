@@ -23,6 +23,11 @@
  * once) and check that the step and its locators were saved first. A page that shows a bot or human
  * check is recorded as blocked and skipped: nothing is done to get past it.
  *
+ * The last test fails the run when the own pages show a wrong locator, a lost
+ * step or a difference between setting on and off. Public sites change by the
+ * day, so they are only reported. LOCATOR_LIVE_SITES=0 leaves them out (in the
+ * workflow: put "[own pages only]" in the last commit message of a push).
+ *
  * Results: live-results/results.json and live-results/summary.md, and the
  * summary is printed to the log.
  */
@@ -38,6 +43,9 @@ const FIXTURE_ORIGIN = 'http://testsnapper-live.test';
 const PAY_ORIGIN = 'http://testsnapper-pay.test';
 const TARGETS_PER_SITE = 14;
 const CANDIDATES_PER_SITE = 80;
+const LIVE_SITES_ON = process.env.LOCATOR_LIVE_SITES !== '0';
+// Stands for a secret in the own page's addresses; no locator may hold it.
+const SECRET = 'dummyS3cretValue';
 
 const LIVE_SITES = [
   { name: 'Amazon search results', url: 'https://www.amazon.com/s?k=usb+c+cable' },
@@ -67,7 +75,7 @@ const FIXTURE_TARGETS = [
   { label: 'SVG-only icon button', sel: 'button[aria-label="Search"]' },
   // Chrome fires no click when the page replaces the button on mousedown, so
   // no step is recorded, with the setting on or off. Kept to show it.
-  { label: 'button replaced on mousedown (expect no step)', sel: '#account-menu' },
+  { label: 'button replaced on mousedown (expect no step)', sel: '#account-menu', noStep: true },
   { label: 'tab with a state class', sel: '[role=tab]:nth-of-type(2)' },
   { label: 'checkbox in a label', sel: '#in-stock' },
   { label: 'button enabled by the checkbox', sel: '#apply-filters' },
@@ -88,11 +96,23 @@ const FIXTURE_TARGETS = [
   { label: 'button in a same-origin iframe', frame: 'iframe[title="Shipping calculator"]', sel: 'button' },
   { label: 'button in a cross-origin iframe', frame: 'iframe[title="Payment"]', sel: '#pay-btn' },
   { label: 'card field in a cross-origin iframe (sensitive)', frame: 'iframe[title="Payment"]', sel: '#card', type: '4242' },
+  // The cases of the PR #8 review.
+  { label: 'link with a reset token in its address', sel: '#review-cases a.reset-link' },
+  { label: 'icon link with a token in its path', sel: '#review-cases a.invite-link' },
+  { label: 'control named "children"', sel: '#booking input[name="children"]', type: '2' },
+  { label: 'nameless control beside one named "children"', sel: '#booking input:nth-of-type(2)', type: 'sea' },
+  { label: 'button with a React 19 useId id', sel: '[id="_R_2em6_"]', notBest: '_R_2em6_' },
+  { label: 'button under a React 19 useId ancestor', sel: '[id="«r1a»"] button', notBest: 'r1a' },
+  { label: 'field the page replaces while typing', sel: '#swap-q', type: 'usb', replaced: true, best: 'swap-q' },
+  { label: 'sortable item dragged to another list', sel: '#board-todo li:nth-of-type(2)', dropOn: '#board-done', moved: true, drop: 'board-done' },
+  { label: 'button in a frame with a secret in its address', frame: 'iframe[src*="client_secret"]', sel: 'button' },
+  { label: 'input in a nested frame (weak: no frame path)', frame: 'iframe[title="Outer"]', nested: 'iframe[title="Inner"]', sel: '#postcode', type: '560076', noFramePath: true },
 ];
 
 const FRAME_HTML = '<html><body><h4>Shipping calculator</h4>' +
   '<label for="postcode">Postcode</label><input id="postcode" name="postcode">' +
   '<button type="button">Estimate</button></body></html>';
+const OUTER_HTML = '<html><body><p>Outer</p><iframe title="Inner" src="/frame"></iframe></body></html>';
 const PAY_HTML = '<html><body><h4>Payment</h4>' +
   '<label for="card">Card number</label><input id="card" name="cardnumber" autocomplete="cc-number">' +
   '<button type="button" id="pay-btn">Pay now</button></body></html>';
@@ -326,6 +346,10 @@ async function readTiming(page) {
 }
 
 async function act(page, handle, spec) {
+  if (spec && spec.dropOn) {
+    await page.locator(spec.sel).first().dragTo(page.locator(spec.dropOn), { timeout: 5000 });
+    return { action: 'drag', wait: 800 };
+  }
   const tag = await handle.evaluate((el) => el.localName).catch(() => '');
   const type = await handle.evaluate((el) => (el.getAttribute('type') || '').toLowerCase()).catch(() => '');
   await handle.scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {});
@@ -510,7 +534,8 @@ async function runPage({ name, url, fixture = false, targets = null, captureLoca
       for (const t of targets) {
         let handle = null;
         try {
-          const scope = t.frame ? page.frameLocator(t.frame) : page;
+          let scope = t.frame ? page.frameLocator(t.frame) : page;
+          if (t.nested) scope = scope.frameLocator(t.nested);
           handle = await scope.locator(t.sel).first().elementHandle({ timeout: 4000 });
         } catch { handle = null; }
         plan.push({ spec: t, handle, label: t.label });
@@ -597,7 +622,7 @@ async function runPage({ name, url, fixture = false, targets = null, captureLoca
       // Blur typing so its step is committed.
       if (entry.action === 'type') { await page.keyboard.press('Tab').catch(() => {}); await page.waitForTimeout(500); }
       // The worker stores steps one at a time; give a slow page a moment.
-      const RELEVANT = ['click', 'type', 'select', 'check', 'select_radio', 'keypress', 'submit', 'rightclick'];
+      const RELEVANT = ['click', 'type', 'select', 'check', 'select_radio', 'keypress', 'submit', 'rightclick', 'drag'];
       let fresh = [];
       for (let tries = 0; tries < 6; tries++) {
         const all = await steps(rec);
@@ -609,7 +634,7 @@ async function runPage({ name, url, fixture = false, targets = null, captureLoca
       entry.freshActions = fresh.map((x) => x.action);
       // One action can record two steps (a click on a radio's label: click,
       // then select_radio). Prefer the step of the kind just performed.
-      const KIND = { click: ['click', 'check', 'select_radio', 'rightclick'], type: ['type', 'keypress'], select: ['select'] };
+      const KIND = { click: ['click', 'check', 'select_radio', 'rightclick'], type: ['type', 'keypress'], select: ['select'], drag: ['drag'] };
       const step = [...fresh].reverse().find((x) => (KIND[entry.action] || []).includes(x.action) && x.action === (entry.action === 'click' ? 'click' : x.action)) ||
         [...fresh].reverse().find((x) => RELEVANT.includes(x.action));
       if (!step) {
@@ -633,9 +658,15 @@ async function runPage({ name, url, fixture = false, targets = null, captureLoca
       entry.shadow = step.locators.shadow || [];
       entry.locators = step.locators;
       entry.fp = entry.target;
+      entry.leak = JSON.stringify(step.locators).includes(SECRET);
+      entry.drop = step.locators.drop && step.locators.drop.items[0] ? step.locators.drop.items[0].value : null;
       const check = await checkStep(page, step, p.handle, entry.target);
       entry.connected = check.connected;
       entry.items = check.items;
+      // The drag itself moved the item: its position is checked on a fresh load.
+      if (p.spec && p.spec.moved) {
+        for (const it of entry.items) if (it.playwright !== 'exact' || it.selenium !== 'exact') it.playwright = it.selenium = 'moved';
+      }
       entry.result = 'checked';
       site.steps.push(entry);
     }
@@ -667,6 +698,11 @@ async function runPage({ name, url, fixture = false, targets = null, captureLoca
 
 function pct(n, d) { return d ? `${Math.round((100 * n) / d)}%` : 'n/a'; }
 
+const OK_GRADES = ['exact', 'related', 'rerendered'];
+const foundNow = (it) => OK_GRADES.includes(it.playwright) && OK_GRADES.includes(it.selenium);
+/** The action changed or moved the element, and a fresh load finds it. */
+const foundOnFreshLoad = (it) => it.playwright === it.selenium && ['no-match', 'moved'].includes(it.playwright) && it.afterReload === 'holds';
+
 function summarize() {
   const lines = ['# Locator capture: live check', '', `Run ${results.startedAt}`, ''];
   const totals = { steps: 0, items: 0, exactBoth: 0, wrong: 0, verified: 0, verifiedHolds: 0, weak: 0, weakHolds: 0, bestOk: 0 };
@@ -681,17 +717,15 @@ function summarize() {
     let items = 0; let exactBoth = 0; let wrong = 0; let bestOk = 0; let changed = 0;
     let ver = 0; let verHold = 0; let weak = 0; let weakHold = 0;
     for (const st of checked) {
-      const okGrades = ['exact', 'related', 'rerendered'];
       // The click itself can change what it clicked (an "Open menu" button
       // becomes "Close menu"). A locator that found nothing right after the
       // click but finds the element on a fresh load counts as working.
-      const works = (it) => (okGrades.includes(it.playwright) && okGrades.includes(it.selenium)) ||
-        (it.playwright === 'no-match' && it.selenium === 'no-match' && it.afterReload === 'holds');
+      const works = (it) => foundNow(it) || foundOnFreshLoad(it);
       if (st.items[0] && works(st.items[0])) bestOk++;
       for (const it of st.items) {
         items++;
         if (works(it)) exactBoth++;
-        if (works(it) && !(okGrades.includes(it.playwright) && okGrades.includes(it.selenium))) changed++;
+        if (works(it) && !foundNow(it)) changed++;
         if (it.playwright === 'wrong' || it.selenium === 'wrong') wrong++;
         if (it.afterReload) {
           if (it.status === 'verified') { ver++; if (it.afterReload === 'holds') verHold++; }
@@ -723,8 +757,7 @@ function summarize() {
     for (const st of s.steps) {
       const bad = st.result !== 'checked' && !String(st.result).startsWith('ok') ? [`${st.result}`] : [];
       for (const it of st.items || []) {
-        const changedByClick = it.playwright === 'no-match' && it.selenium === 'no-match' && it.afterReload === 'holds';
-        if (!changedByClick && (!['exact', 'related', 'rerendered'].includes(it.playwright) || !['exact', 'related', 'rerendered'].includes(it.selenium))) {
+        if (!foundOnFreshLoad(it) && !foundNow(it)) {
           bad.push(`${it.type} \`${it.value}\` (${it.confidence}% ${it.status}): Playwright ${it.playwright} (${it.pwCount}), Selenium ${it.selenium} (${it.seCount})${it.error ? ' — ' + it.error : ''}`);
         }
         if (it.status === 'verified' && it.afterReload && it.afterReload !== 'holds') {
@@ -752,7 +785,8 @@ test.beforeAll(async () => {
   const shop = fs.readFileSync(path.join(__dirname, 'fixtures', 'complex-shop.html'), 'utf8');
   await context.route(`${FIXTURE_ORIGIN}/**`, (route) => {
     const p = new URL(route.request().url()).pathname;
-    if (p === '/frame') return route.fulfill({ status: 200, contentType: 'text/html', body: FRAME_HTML });
+    if (p === '/frame' || p === '/pay-frame') return route.fulfill({ status: 200, contentType: 'text/html', body: FRAME_HTML });
+    if (p === '/outer') return route.fulfill({ status: 200, contentType: 'text/html', body: OUTER_HTML });
     if (p === '/shop') return route.fulfill({ status: 200, contentType: 'text/html', body: shop });
     if (p === '/nav/redirect') return route.fulfill({ status: 302, headers: { Location: '/nav/b?via=redirect' }, contentType: 'text/html', body: '<html><body>Moved</body></html>' });
     if (p.startsWith('/nav/')) return route.fulfill({ status: 200, contentType: 'text/html', body: NAV_HTML });
@@ -808,6 +842,7 @@ test('complex fixture, capture off: recording unchanged', async () => {
 
 for (const s of LIVE_SITES) {
   test(`live: ${s.name}`, async () => {
+    test.skip(!LIVE_SITES_ON, 'LOCATOR_LIVE_SITES=0');
     test.setTimeout(240_000);
     const site = await runPage({ name: s.name, url: s.url });
     results.sites.push(site);
@@ -897,7 +932,7 @@ const NAV_JOURNEYS = [
       { label: 'link back to page A', sel: ['#back-a'], expect: 'full' },
       { label: 'in-app link to products (route change)', sel: ['#spa-products'], expect: 'spa' },
       { label: 'third product link (route change)', sel: ['.card:nth-of-type(3) a'], expect: 'spa' },
-      { label: 'button with a random id', sel: ['main button'], expect: 'none' },
+      { label: 'button with a random id', sel: ['main button'], expect: 'none', randomId: true },
       { label: 'back to products (route change)', sel: ['main a[data-spa]'], expect: 'spa' },
       { label: 'home link (full load)', sel: ['#home'], expect: 'full' },
       { label: 'link that navigates on mousedown', sel: ['#md-nav'], expect: 'full' },
@@ -1195,6 +1230,7 @@ function summarizeNav() {
 
 for (const j of NAV_JOURNEYS) {
   test(`navigation: ${j.name}`, async () => {
+    test.skip(!j.fixture && !LIVE_SITES_ON, 'LOCATOR_LIVE_SITES=0');
     test.setTimeout(300_000);
     const out = await runJourney(j);
     results.nav.push(out);
@@ -1213,4 +1249,48 @@ test('navigation fixture, capture off: recording unchanged', async () => {
   const leaked = out.steps.filter((s) => s.result === 'LOCATORS PRESENT WITH CAPTURE OFF').length;
   results.navOff = `${leaked} of ${out.steps.length} steps had locators (should be 0); recorded steps ${a === b ? 'identical to' : 'DIFFER from'} the capture-on run.${a === b ? '' : ` Off: ${a} On: ${b}`}`;
   expect(leaked).toBe(0);
+});
+
+// Last, so the results above are complete and written out even when it fails.
+test('own pages: every step saved, no wrong locator, the same steps with the setting off', () => {
+  const problems = [];
+  const actions = (run) => run.steps.map((s) => s.stepAction || '-').join(',');
+
+  const [shopOn, shopOff] = ['capture on', 'capture off'].map((r) => results.sites.find((s) => s.name === 'Own complex fixture' && s.run === r));
+  expect(shopOn?.steps.length, 'steps on the own page').toBe(FIXTURE_TARGETS.length);
+  FIXTURE_TARGETS.forEach((t, i) => {
+    const s = shopOn.steps[i];
+    const bad = (why) => problems.push(`${t.label}: ${why}`);
+    if (t.noStep) { if (!/^no step recorded/.test(s.result)) bad(`expected no step, got ${s.result}`); return; }
+    if (s.result !== 'checked') { bad(s.result); return; }
+    if (s.leak) bad('a locator holds the secret');
+    if (t.noFramePath) {
+      if (s.status !== 'weak' || s.frame !== 'nested') bad(`expected Weak in a nested frame, got ${s.status}, ${s.frame}`);
+      return;
+    }
+    for (const it of s.items) if (it.playwright === 'wrong' || it.selenium === 'wrong') bad(`wrong element: ${it.type} ${it.value}`);
+    const best = s.items[0];
+    if (!best) { bad('no locator'); return; }
+    if (!foundNow(best) && !foundOnFreshLoad(best)) bad(`best locator ${best.type} ${best.value}: Playwright ${best.playwright}, Selenium ${best.selenium}, reload ${best.afterReload}`);
+    if (t.best && best.value !== t.best) bad(`best locator is ${best.value}, expected ${t.best}`);
+    if (t.notBest && best.value.includes(t.notBest)) bad(`best locator uses a generated id: ${best.value}`);
+    if (t.drop && s.drop !== t.drop) bad(`drop target is ${s.drop}, expected ${t.drop}`);
+  });
+  if (actions(shopOn) !== actions(shopOff)) problems.push(`own page, off differs from on: ${actions(shopOff)} / ${actions(shopOn)}`);
+
+  const j = NAV_JOURNEYS.find((x) => x.fixture);
+  const [navOn, navOff] = ['capture on', 'capture off'].map((r) => results.nav.find((x) => x.name === j.name && x.run === r));
+  expect(navOn?.steps.length, 'steps on the navigation page').toBe(j.steps.length);
+  j.steps.forEach((t, i) => {
+    const s = navOn.steps[i];
+    const bad = (why) => problems.push(`navigation, ${i + 1}. ${t.label}: ${why}`);
+    if (s.result !== 'saved') { bad(s.result); return; }
+    const found = (it) => ['exact', 'related', 'lookalike', 'same-look'].includes(it.playwright) && ['exact', 'related', 'lookalike', 'same-look'].includes(it.selenium);
+    for (const it of s.items || []) if (it.playwright === 'wrong' || it.selenium === 'wrong') bad(`wrong element: ${it.type} ${it.value}`);
+    // An id that is new on every load can come out all letters, which can't be recognised.
+    if (!t.randomId && !(s.items && s.items[0] && found(s.items[0]))) bad(`best locator not found again: ${JSON.stringify(s.items && s.items[0])}`);
+  });
+  if (actions(navOn) !== actions(navOff)) problems.push(`navigation, off differs from on: ${actions(navOff)} / ${actions(navOn)}`);
+
+  expect(problems, problems.join('\n')).toEqual([]);
 });

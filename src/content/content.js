@@ -886,11 +886,19 @@ function locatorCaptureOn() {
 /** Where this frame sits in the top page, for locators of steps inside it. */
 function frameContextForLocators() {
   if (window === window.top) return null;
-  var info = fieldNameResolver && fieldNameResolver._cachedFrameLocator;
-  if (info && info.locator) return { locator: info.locator };
+  // Nested first: a deeper frame can have the same address as a frame in the
+  // top page, and that frame's locator would lead to the wrong one.
   var nested = false;
   try { nested = window.parent !== window.top; } catch (e) { nested = true; }
-  return { locator: null, note: nested ? 'nested' : ((info && info.note) || 'unmatched') };
+  if (nested) return { locator: null, note: 'nested' };
+  var info = fieldNameResolver && fieldNameResolver._cachedFrameLocator;
+  if (info && info.locator) return { locator: info.locator };
+  return { locator: null, note: (info && info.note) || 'unmatched' };
+}
+
+/** Text that the privacy masks would change is page data: not used as a locator. */
+function maskForLocators(text) {
+  return redactor ? redactor.maskValue(text, null, false) : text;
 }
 
 function collectLocators(element, checkedAt) {
@@ -901,8 +909,7 @@ function collectLocators(element, checkedAt) {
   return locatorChecker.collect(element, {
     checkedAt: checkedAt,
     sensitive: sensitive,
-    // Text that the privacy masks would change is page data: not used as a locator.
-    mask: function (text) { return redactor ? redactor.maskValue(text, null, false) : text; },
+    mask: maskForLocators,
     frame: frameContextForLocators()
   });
 }
@@ -942,6 +949,25 @@ function attachLocators(stepData, element, checkedAt) {
   } catch (e) {
     window.Logger?.debug('Locator capture skipped:', e);
   }
+}
+
+/** A step's own locators, or undefined. For actions that are saved later than they happen. */
+function locatorsNow(element, checkedAt) {
+  var holder = {};
+  attachLocators(holder, element, checkedAt);
+  return holder.locators;
+}
+
+// Typing is saved 800 ms after the last key, and by then the page may have
+// replaced the field (a search box that swaps in a richer one). The field is
+// checked at the first key of each burst, and that check is used if it's gone.
+var typedLocators = new WeakMap();
+
+function attachTypedLocators(stepData, element, checkedAt) {
+  var early = typedLocators.get(element);
+  typedLocators.delete(element);
+  if (element.isConnected === false && early && locatorCaptureOn()) stepData.locators = early;
+  else attachLocators(stepData, element, checkedAt);
 }
 
 /** T-50: a control that submits its form when clicked. */
@@ -1183,7 +1209,7 @@ async function commitInput(element, opts) {
         value: value,
         isSensitive: isSensitive
       };
-      attachLocators(stepData, element, immediate ? 'key' : 'change');
+      attachTypedLocators(stepData, element, immediate ? 'key' : 'change');
 
       if (immediate) {
         if (!stepData.fieldName) { stepData.fieldName = 'Unnamed field'; stepData.needsName = true; }
@@ -1227,6 +1253,9 @@ function handleInput(event) {
   // deferred to commitInput, where it runs only once per burst.
   if (pendingInputs.has(element)) {
     clearTimeout(pendingInputs.get(element));
+  } else if (locatorCaptureOn()) {
+    var early = locatorsNow(element, 'change');
+    if (early) typedLocators.set(element, early);
   }
   pendingInputs.set(element, setTimeout(() => { commitInput(element); }, 800));
 }
@@ -1311,6 +1340,8 @@ async function handleContextMenu(event) {
 
 // E-5: drag-and-drop is one step — "Drag X to Y" — recorded on drop.
 var dragSource = null;
+// 1.1.11: read when the drag starts; a sortable list has moved the item by the drop.
+var dragSourceLocators;
 
 /**
  * What a person would call a dragged item or drop area: its aria-label, else
@@ -1331,6 +1362,7 @@ function handleDragStart(event) {
   if (!isRecording || !event.isTrusted) return;
   var dragFrom = deepTarget(event);
   dragSource = dragFrom && dragFrom.nodeType === 1 ? resolveInteractiveTarget(dragFrom) : null;
+  dragSourceLocators = dragSource ? locatorsNow(dragSource, 'drag') : undefined;
 }
 
 function handleDrop(event) {
@@ -1350,7 +1382,13 @@ function handleDrop(event) {
       value: targetName,
       isSensitive: false
     };
-    attachLocators(stepData, source, 'drag');
+    if (dragSourceLocators) {
+      stepData.locators = dragSourceLocators;
+      // Where it was dropped. Over the dragged item itself there is no other target.
+      var dropLocators = target !== source ? locatorsNow(target, 'drag') : undefined;
+      if (dropLocators) stepData.locators.drop = dropLocators;
+    }
+    dragSourceLocators = undefined;
     updateLastInteraction(source, 'drag', targetName);
     sendStepToBackground(stepData);
   } catch (error) {
@@ -2527,7 +2565,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           frameLabel = f.title || f.getAttribute('aria-label') || f.name || null;
         }
         // 1.1.11: the frame's own locator, for steps recorded inside it.
-        if (matched.length === 1 && locatorChecker) frameLocator = locatorChecker.frameLocator(matched[0]);
+        if (matched.length === 1 && locatorChecker) frameLocator = locatorChecker.frameLocator(matched[0], maskForLocators);
         else frameNote = matched.length > 1 ? 'ambiguous' : 'unmatched';
       } catch (e) { /* label stays null */ }
       sendResponse({ label: frameLabel, locator: frameLocator, note: frameNote });

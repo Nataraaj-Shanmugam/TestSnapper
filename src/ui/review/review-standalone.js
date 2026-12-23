@@ -1171,6 +1171,15 @@ function renderLocatorBadge(step) {
 function renderLocators(step) {
   const loc = step.locators;
   if (!loc || typeof loc !== 'object') return '';
+  return `<details class="step-locators">
+      <summary>Locators</summary>
+      ${renderLocatorSet(loc)}
+      ${loc.drop ? `<p class="locator-drop">Drop target</p>${renderLocatorSet(loc.drop)}` : ''}
+    </details>`;
+}
+
+/** 1.1.11: one element's context and locators (a drag step has two: source and drop target). */
+function renderLocatorSet(loc) {
   const esc = Utils.escapeHtml;
   const ctx = describeLocatorContext(loc);
   const items = Array.isArray(loc.items) ? loc.items : [];
@@ -1186,11 +1195,9 @@ function renderLocators(step) {
         <div class="locator-snippet"><span class="locator-snippet-label">Playwright</span><code>${esc(it.playwright)}</code></div>
       </li>`;
   }).join('');
-  return `<details class="step-locators">
-      <summary>Locators</summary>
-      ${ctx ? `<p class="locator-context">${esc(ctx)}</p>` : ''}
-      ${rows ? `<ul class="locator-list">${rows}</ul>` : `<p class="locator-none">${esc(statusLabel('none'))} — no working locator was found for this step.</p>`}
-    </details>`;
+  return `${ctx ? `<p class="locator-context">${esc(ctx)}</p>` : ''}
+      ${loc.seleniumContext ? `<div class="locator-snippet"><span class="locator-snippet-label">First, in Selenium</span><code>${esc(loc.seleniumContext)}</code></div>` : ''}
+      ${rows ? `<ul class="locator-list">${rows}</ul>` : `<p class="locator-none">${esc(statusLabel('none'))} — no working locator was found for this step.</p>`}`;
 }
 
 /**

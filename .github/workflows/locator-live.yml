@@ -2,6 +2,8 @@
 # with Capture locators off, as installs do) and the live locator check on
 # real public sites, in a real Chromium with the extension loaded.
 # Runs on the locator feature branch and by hand; ci.yml is unchanged.
+# "[own pages only]" in the last commit message of a push leaves the public
+# sites out, so a round of fixes doesn't open them each time.
 name: Locator live check
 
 on:
@@ -35,9 +37,19 @@ jobs:
         continue-on-error: true
         run: xvfb-run --auto-servernum npx playwright test
 
+      # Saved by tests/e2e/locator-screens.spec.js: the review page and the setting, light and dark.
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: locator-screens
+          path: locator-screens/
+          retention-days: 30
+
       - name: Live locator check
         id: live
         continue-on-error: true
+        env:
+          LOCATOR_LIVE_SITES: ${{ contains(github.event.head_commit.message, '[own pages only]') && '0' || '1' }}
         run: xvfb-run --auto-servernum npx playwright test -c playwright.live.config.js
 
       - name: Live summary

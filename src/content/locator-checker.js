@@ -24,7 +24,9 @@ var LOCATOR_VERIFIED_AT = 70;
 var LOCATOR_MAX_ITEMS = 4;
 var LOCATOR_MAX_VALUE = 500;
 var TEST_ID_ATTRS = ['data-testid', 'data-test-id', 'data-test', 'data-qa', 'data-cy'];
-var STATE_CLASS_RE = /^(?:ng-|is-|has-)|^(?:active|selected|focus|focused|hover|hovered|disabled|open|show|visible|hidden)$/i;
+var STATE_CLASS_RE = /^(?:ng-|is-|has-|Mui-)|(?:^|--)(?:is-|has-)?(?:active|selected|focus|focused|focus-visible|focus-within|hover|hovered|disabled|open|show|visible|hidden|value)$/i;
+// A step in a frame whose own path is unknown can't run as saved: below Verified.
+var FRAME_PATH_MISSING_MAX = 50;
 var TEXT_TAGS = ['a', 'button', 'label', 'span', 'li', 'td', 'th', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div', 'summary', 'option'];
 
 // Base confidence by kind, before penalties.
@@ -98,12 +100,130 @@ function xpathSpace(text) {
  * innerText, so tests fall back to textContent.
  */
 function renderedText(el) {
-  var t = typeof el.innerText === 'string' ? el.innerText : el.textContent;
+  var t = typeof el.innerText === 'string' ? el.innerText : textContentOf(el);
   return String(t || '').trim();
 }
 
+/**
+ * DOM properties read through their prototype getters. A form exposes its
+ * controls as properties, so on a form with <input name="children"> (or "id",
+ * "parentElement"...) form.children is that input, not the list of children.
+ */
+function protoGetter(proto, name) {
+  var d = proto && Object.getOwnPropertyDescriptor(proto, name);
+  if (!d || !d.get) return function (node) { return node[name]; };
+  return function (node) {
+    // Documents and shadow roots aren't Elements; they have no such controls.
+    try { return d.get.call(node); } catch (e) { return node[name]; }
+  };
+}
+var ELEMENT_PROTO = typeof Element !== 'undefined' ? Element.prototype : null;
+var NODE_PROTO = typeof Node !== 'undefined' ? Node.prototype : null;
+var childrenOf = protoGetter(ELEMENT_PROTO, 'children');
+var localNameOf = protoGetter(ELEMENT_PROTO, 'localName');
+var parentElementOf = protoGetter(NODE_PROTO, 'parentElement');
+var parentNodeOf = protoGetter(NODE_PROTO, 'parentNode');
+var textContentOf = protoGetter(NODE_PROTO, 'textContent');
+var isConnectedOf = protoGetter(NODE_PROTO, 'isConnected');
+
+function attrOf(el, name) {
+  return ELEMENT_PROTO ? ELEMENT_PROTO.getAttribute.call(el, name) : el.getAttribute(name);
+}
+
+function idOf(el) {
+  return attrOf(el, 'id') || '';
+}
+
 function tagOf(el) {
-  return (el.localName || el.tagName || '').toLowerCase();
+  return String(localNameOf(el) || '').toLowerCase();
+}
+
+// ==================== Secrets and personal data in locator text ====================
+//
+// A locator is dropped, never masked: a masked one can't work. This is the
+// page-side copy of locatorTextIsUnsafe() in src/core/locator-utils.js, whose
+// key lists come from src/core/privacy-utils.js. Keep the two in step; a test
+// runs both over the same addresses.
+
+var SENSITIVE_KEY_EXACT = ['code', 'key', 'sig', 'sid', 'auth', 'session', 'jwt', 'otp', 'pin', 'pass', 'reset', 'magic',
+  'verify', 'verification', 'nonce', 'state', 'ticket', 'hash', 'hmac', 'saml', 'samlresponse', 'samlrequest', 'ssn'];
+var SENSITIVE_KEY_PART = /token|secret|passw|passwd|pwd|passcode|apikey|accesskey|privatekey|secretkey|signingkey|signature|credential|sessionid|sessionkey|authorization|authcode|authkey|codeverifier|codechallenge|otp|mfa|2fa|verificationcode|resetcode/;
+var SENSITIVE_KEY_PREFIX = /^(xamz|xgoog)/;
+var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// The page's mask skips an email after / : or { (it is written for field values); the worker's doesn't.
+var EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/;
+// An address attribute in a selector, up to its closing quote.
+var ADDRESS_ATTR_RE = /\[\s*(?:[\w-]+:)?(?:data-)?(?:href|src|action|formaction|url|link|poster|cite)\s*[~|^$*]?=\s*(["'])([\s\S]*?)\1\s*(?:[is]\s*)?\]/gi;
+var ABSOLUTE_URL_RE = /(?:^|[\s"'(=])((?:[a-z][a-z0-9+.-]*:)?\/\/[^\s"'<>]*[^\s"'<>)\]])/gi;
+
+function isSensitiveParamKey(key) {
+  var k = String(key).toLowerCase().replace(/[-_.+\s]/g, '');
+  return !!k && (SENSITIVE_KEY_EXACT.indexOf(k) !== -1 || SENSITIVE_KEY_PART.test(k) || SENSITIVE_KEY_PREFIX.test(k));
+}
+
+/** The text as written, then with CSS/string escapes and URL encoding undone, layer by layer. */
+function decodedForms(text) {
+  var forms = [String(text)];
+  for (var i = 0; i < forms.length && forms.length < 24; i++) {
+    var next = [
+      forms[i].replace(/\\(?:([0-9a-f]{1,6})\s?|([\s\S]))/gi, function (m, hex, ch) {
+        if (!hex) return ch;
+        var n = parseInt(hex, 16);
+        return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '';
+      }),
+      forms[i].replace(/(?:%[0-9a-f]{2})+/gi, function (m) {
+        try { return decodeURIComponent(m); } catch (e) { return m; }
+      })
+    ];
+    for (var j = 0; j < next.length; j++) if (forms.indexOf(next[j]) === -1) forms.push(next[j]);
+  }
+  return forms;
+}
+
+/** An address holding a sign-in, a secret parameter or a long opaque token. */
+function addressIsUnsafe(address) {
+  if (/^\s*(?:data|blob):/i.test(address)) return true;
+  if (/^\s*(?:[a-z][a-z0-9+.-]*:)?\/\/[^\/?#]*@/i.test(address)) return true;
+  var params = address.split(/[?&#;]/).slice(1);
+  for (var i = 0; i < params.length; i++) {
+    var eq = params[i].indexOf('=');
+    if (eq > 0 && isSensitiveParamKey(params[i].slice(0, eq))) return true;
+  }
+  // maskUrlPath's rule for path segments, and the same for query and fragment values.
+  var rest = address.replace(/^\s*(?:[a-z][a-z0-9+.-]*:)?\/\/[^\/?#]*/i, '');
+  var path = rest.split(/[?#]/)[0];
+  return path.split('/').concat(rest.slice(path.length).split(/[\/?&#;=]/)).some(isOpaqueToken);
+}
+
+function isOpaqueToken(part) {
+  return part.length >= 20 && !UUID_RE.test(part) && /^[A-Za-z0-9._~+=-]+$/.test(part) && /\d/.test(part) && /[A-Za-z]/.test(part);
+}
+
+/** "?token=" or "#access_token=" anywhere in the text (link text that is an address). */
+function hasSecretParam(text) {
+  var re = /[?&]([^=&#?\s"'<>]+)=|#([\w.~%+-]+)=/g;
+  var m;
+  while ((m = re.exec(text))) if (isSensitiveParamKey(m[1] || m[2])) return true;
+  return false;
+}
+
+function addressesIn(text) {
+  var out = [];
+  var m;
+  ADDRESS_ATTR_RE.lastIndex = 0;
+  while ((m = ADDRESS_ATTR_RE.exec(text))) out.push(m[2]);
+  ABSOLUTE_URL_RE.lastIndex = 0;
+  while ((m = ABSOLUTE_URL_RE.exec(text))) if (!/^\/\/[\w-]+\[/.test(m[1])) out.push(m[1]); // not an XPath
+  return out;
+}
+
+function isUnsafeText(text, mask) {
+  return decodedForms(text).some(function (form) {
+    if (typeof mask === 'function') {
+      try { if (mask(form) !== form) return true; } catch (e) { return true; }
+    }
+    return EMAIL_RE.test(form) || hasSecretParam(form) || addressesIn(form).some(addressIsUnsafe);
+  });
 }
 
 function isShadowRoot(node) {
@@ -136,6 +256,10 @@ class LocatorChecker {
   collect(element, opts) {
     opts = opts || {};
     if (!element || element.nodeType !== 1) return null;
+    // Removed from the page: a lookup inside the detached piece would "match".
+    if (isConnectedOf(element) === false) {
+      return { v: 1, checkedAt: opts.checkedAt || 'click', status: 'none', confidence: 0, frame: null, shadow: [], seleniumContext: null, items: [], ms: 0 };
+    }
     var started = nowMs();
     var budget = typeof opts.budgetMs === 'number' ? opts.budgetMs : this.budgetMs;
     var root = element.getRootNode ? element.getRootNode() : element.ownerDocument;
@@ -147,6 +271,7 @@ class LocatorChecker {
       doc: element.ownerDocument || document,
       sensitive: !!opts.sensitive,
       mask: typeof opts.mask === 'function' ? opts.mask : null,
+      framePathMissing: !!(opts.frame && !opts.frame.locator),
       hostCache: typeof Map !== 'undefined' ? new Map() : null
     };
     // Shadow hosts first: Playwright's form of each locator is checked
@@ -216,21 +341,24 @@ class LocatorChecker {
    * The best unique CSS locator for an <iframe> in this document, for the
    * frame chain of steps recorded inside it.
    * @param {HTMLIFrameElement} frameEl
+   * @param {Function} [mask] - privacy mask; an attribute it would change is skipped
    * @returns {string|null}
    */
-  frameLocator(frameEl) {
+  frameLocator(frameEl, mask) {
     if (!frameEl) return null;
     var tag = tagOf(frameEl);
     var root = frameEl.getRootNode ? frameEl.getRootNode() : document;
     var tries = [];
+    var self = this;
     if (frameEl.id && !this._isGeneratedId(frameEl.id)) tries.push(tag + '#' + cssEscape(frameEl.id));
     ['name', 'title', 'aria-label'].forEach(function (a) {
       var v = frameEl.getAttribute(a);
-      if (v) tries.push(tag + '[' + a + '=' + cssAttrValue(v) + ']');
+      if (v && !(a === 'name' && self._isGeneratedId(v))) tries.push(tag + '[' + a + '=' + cssAttrValue(v) + ']');
     });
     var src = frameEl.getAttribute('src');
     if (src && src.length < 300) tries.push(tag + '[src=' + cssAttrValue(src) + ']');
     for (var i = 0; i < tries.length; i++) {
+      if (isUnsafeText(tries[i], mask)) continue;
       try {
         var m = root.querySelectorAll(tries[i]);
         if (m.length === 1 && m[0] === frameEl) return tries[i];
@@ -245,7 +373,7 @@ class LocatorChecker {
     var out = [];
     var el = ctx.element;
     for (var i = 0; i < TEST_ID_ATTRS.length; i++) {
-      var v = el.getAttribute(TEST_ID_ATTRS[i]);
+      var v = attrOf(el, TEST_ID_ATTRS[i]);
       if (v) {
         out.push(this._css('testid', '[' + TEST_ID_ATTRS[i] + '=' + cssAttrValue(v) + ']',
           this._isGeneratedId(v) ? ['generated-value'] : []));
@@ -255,7 +383,7 @@ class LocatorChecker {
   }
 
   _idCandidates(ctx) {
-    var id = ctx.element.id;
+    var id = idOf(ctx.element);
     if (!id) return [];
     var flags = this._isGeneratedId(id) ? ['generated-id'] : [];
     // Selenium's shadow roots take CSS only, so an ID there is written as CSS.
@@ -265,7 +393,7 @@ class LocatorChecker {
 
   _nameCandidates(ctx) {
     var el = ctx.element;
-    var name = el.getAttribute('name');
+    var name = attrOf(el, 'name');
     if (!name || ['input', 'select', 'textarea', 'button', 'form', 'iframe'].indexOf(tagOf(el)) === -1) return [];
     var flags = this._isGeneratedId(name) ? ['generated-value'] : [];
     var css = '[name=' + cssAttrValue(name) + ']';
@@ -275,7 +403,7 @@ class LocatorChecker {
 
   _ariaCandidates(ctx) {
     if (ctx.sensitive) return [];
-    var v = ctx.element.getAttribute('aria-label');
+    var v = attrOf(ctx.element, 'aria-label');
     if (!v || v.length > 80) return [];
     return [this._css('aria', tagOf(ctx.element) + '[aria-label=' + cssAttrValue(v) + ']', this._textFlags(v), v)];
   }
@@ -284,7 +412,7 @@ class LocatorChecker {
     if (ctx.sensitive) return [];
     var el = ctx.element;
     var tag = tagOf(el);
-    var v = el.getAttribute('placeholder');
+    var v = attrOf(el, 'placeholder');
     if (!v || (tag !== 'input' && tag !== 'textarea') || v.length > 80) return [];
     return [this._css('placeholder', tag + '[placeholder=' + cssAttrValue(v) + ']', this._textFlags(v), v)];
   }
@@ -298,11 +426,11 @@ class LocatorChecker {
     // accessible name. Offer Link text only where that name is this same
     // text: no aria-label(ledby), no image alt, no CSS text-transform.
     if (el.hasAttribute('aria-label') || el.hasAttribute('aria-labelledby') || el.querySelector('img[alt], [aria-label]')) return [];
-    if (text !== normalizeText(text) || normalizeText(el.textContent) !== text) return [];
+    if (text !== normalizeText(text) || normalizeText(textContentOf(el)) !== text) return [];
     // Playwright has no link-text lookup, and getByRole's accessible name
     // differed from WebDriver's link text on live pages (W3Schools, Amazon).
     // Its form is the equivalent XPath, and both lookups must hold.
-    var xp = '//a[normalize-space(.)=' + xpathLiteral(xpathSpace(el.textContent)) + ']';
+    var xp = '//a[normalize-space(.)=' + xpathLiteral(xpathSpace(textContentOf(el))) + ']';
     return [{ kind: 'linktext', type: 'Link text', value: text, check: { linkText: text, pwXPath: xp },
       flags: this._textFlags(text), text: text }];
   }
@@ -311,7 +439,7 @@ class LocatorChecker {
     var el = ctx.element;
     var tag = tagOf(el);
     if (ctx.sensitive || ctx.inShadow || TEXT_TAGS.indexOf(tag) === -1) return [];
-    var text = xpathSpace(el.textContent);
+    var text = xpathSpace(textContentOf(el));
     if (!text || text.length > 60) return [];
     var xp = '//' + tag + '[normalize-space(.)=' + xpathLiteral(text) + ']';
     return [{ kind: 'text', type: 'XPath', value: xp, check: { xpath: xp }, flags: this._textFlags(text), text: text }];
@@ -321,17 +449,17 @@ class LocatorChecker {
     var el = ctx.element;
     var tag = tagOf(el);
     var out = [];
-    var type = el.getAttribute('type');
-    var role = el.getAttribute('role');
-    if (tag === 'input' && type && el.getAttribute('name')) {
-      out.push(this._css('attr', 'input[type=' + cssAttrValue(type) + '][name=' + cssAttrValue(el.getAttribute('name')) + ']', []));
+    var type = attrOf(el, 'type');
+    var role = attrOf(el, 'role');
+    if (tag === 'input' && type && attrOf(el, 'name')) {
+      out.push(this._css('attr', 'input[type=' + cssAttrValue(type) + '][name=' + cssAttrValue(attrOf(el, 'name')) + ']', []));
     }
-    if (role && el.getAttribute('title') && !ctx.sensitive) {
-      var t = el.getAttribute('title');
+    if (role && attrOf(el, 'title') && !ctx.sensitive) {
+      var t = attrOf(el, 'title');
       out.push(this._css('attr', tag + '[role=' + cssAttrValue(role) + '][title=' + cssAttrValue(t) + ']', this._textFlags(t), t));
     }
     if (tag === 'a') {
-      var href = el.getAttribute('href');
+      var href = attrOf(el, 'href');
       if (href && href.length < 150 && href.charAt(0) !== '#' && !/^javascript:/i.test(href)) {
         out.push(this._css('attr', 'a[href=' + cssAttrValue(href) + ']', /\d{4,}|[?&]/.test(href) ? ['dynamic-value'] : [], href));
       }
@@ -362,11 +490,11 @@ class LocatorChecker {
     var el = ctx.element;
     if (ctx.sensitive || ctx.inShadow) return [];
     var tag = tagOf(el);
-    var text = xpathSpace(el.textContent);
+    var text = xpathSpace(textContentOf(el));
     // Only needed when the text alone matches more than this element.
     if (ctx.textUnique || TEXT_TAGS.indexOf(tag) === -1 || !text || text.length > 60) return [];
-    var container = el.parentElement;
-    for (var depth = 0; container && depth < 5; depth++, container = container.parentElement) {
+    var container = parentElementOf(el);
+    for (var depth = 0; container && depth < 5; depth++, container = parentElementOf(container)) {
       if (container === ctx.doc.body) break;
       // The container must have exactly one heading, or the heading says
       // nothing about this element (a <main> full of product cards).
@@ -378,7 +506,7 @@ class LocatorChecker {
       if (!htext || htext.length > 60) continue;
       var htag = tagOf(heading);
       var hpred = htag + '[normalize-space(.)=' + xpathLiteral(htext) + ']';
-      var direct = heading.parentElement === container;
+      var direct = parentElementOf(heading) === container;
       var xp = '//' + tagOf(container) + '[' + (direct ? '' : './/') + hpred + ']//' + tag +
         '[normalize-space(.)=' + xpathLiteral(text) + ']';
       var flags = this._textFlags(htext + ' ' + text);
@@ -389,17 +517,17 @@ class LocatorChecker {
 
   _anchoredCandidates(ctx) {
     var el = ctx.element;
-    var anchor = el.parentElement;
+    var anchor = parentElementOf(el);
     var depth = 0;
     while (anchor && depth < 5) {
-      var anchorSel = this._anchorSelector(anchor);
+      var anchorSel = this._anchorSelector(anchor, ctx.mask);
       if (anchorSel) {
         var path = this._childPath(anchor, el);
         if (!path) return [];
         var flags = path.indexOf(':nth-of-type(') !== -1 ? ['positional'] : [];
         return [this._css('anchored', anchorSel + ' ' + path, flags)];
       }
-      anchor = anchor.parentElement;
+      anchor = parentElementOf(anchor);
       depth++;
     }
     return [];
@@ -421,17 +549,13 @@ class LocatorChecker {
     return c;
   }
 
-  /** Text that a privacy mask would change is page data, not a locator. */
+  /** Text holding a secret, or that a privacy mask would change, is page data, not a locator. */
   _passesMask(ctx, cand) {
-    if (!ctx.mask) return true;
-    var parts = [cand.value];
-    if (cand.text) parts.push(cand.text);
-    for (var i = 0; i < parts.length; i++) {
-      var masked;
-      try { masked = ctx.mask(parts[i]); } catch (e) { return false; }
-      if (masked !== parts[i]) return false;
-    }
-    return true;
+    return !isUnsafeText(cand.value, ctx.mask) && !(cand.text && isUnsafeText(cand.text, ctx.mask));
+  }
+
+  _isUnsafeText(text, mask) {
+    return isUnsafeText(text, mask);
   }
 
   /** Elements with an open shadow root in node's own tree (not crossing into shadows). */
@@ -477,13 +601,6 @@ class LocatorChecker {
   _check(ctx, cand) {
     var matches = 0;
     var same = false;
-    // A positional path is built from the element up to the root, so it
-    // matches exactly that element; evaluating it again only costs time.
-    if (cand.kind === 'positional' && !ctx.inShadow) {
-      cand.matches = 1;
-      cand.same = true;
-      return;
-    }
     try {
       if (cand.check.css) {
         var found = ctx.root.querySelectorAll(cand.check.css);
@@ -565,6 +682,10 @@ class LocatorChecker {
         score -= 10;
       }
     }
+    if (ctx.framePathMissing) {
+      if (flags.indexOf('frame-path-missing') === -1) flags.push('frame-path-missing');
+      score = Math.min(score, FRAME_PATH_MISSING_MAX);
+    }
     if (!cand.same) {
       if (flags.indexOf('not-unique') === -1) flags.push(cand.matches > 1 ? 'not-unique' : 'no-match');
       score = Math.min(score, cand.matches > 1 ? 20 : 0);
@@ -601,7 +722,7 @@ class LocatorChecker {
   _actionFlags(el) {
     var flags = [];
     try {
-      if (el.disabled === true || el.getAttribute('aria-disabled') === 'true') flags.push('disabled');
+      if (el.disabled === true || attrOf(el, 'aria-disabled') === 'true') flags.push('disabled');
       var view = el.ownerDocument && el.ownerDocument.defaultView;
       if (view && view.getComputedStyle) {
         var st = view.getComputedStyle(el);
@@ -664,6 +785,7 @@ class LocatorChecker {
 
   _isGeneratedId(value) {
     var v = String(value);
+    if (this._isReactUseId(v)) return true;
     // Seen on live pages, and kept here so the recorder's own selector
     // engine (and so recording with the setting off) is unchanged:
     // Amazon a-autoid-2, jQuery UI ui-id-3, GWT gwt-uid-7, JSF j_id12,
@@ -675,11 +797,34 @@ class LocatorChecker {
     var tail = v.split(/[-_:]/).pop();
     if (tail && tail.length >= 5 && tail.length <= 16 && /^[a-z0-9]+$/i.test(tail) &&
         /\d/.test(tail) && /[a-z]/i.test(tail) && !/^[a-z]+\d+$/i.test(tail) && !/^\d+[a-z]+$/i.test(tail) &&
-        (/[a-z]\d+[a-z]/i.test(tail) || /\d[a-z]+\d/i.test(tail))) return true;
+        (/[a-z]\d+[a-z]/i.test(tail) || /\d[a-z]+\d/i.test(tail)) && !this._isWordsWithNumber(tail)) return true;
+    // Not detected: a random tail of letters only (btn-jzirwf). It can't be
+    // told from a word or an abbreviation reliably; see DEVELOPER_GUIDE.md.
     if (this.engine && typeof this.engine._isGeneratedId === 'function') {
       try { return this.engine._isGeneratedId(v); } catch (e) { /* fall through */ }
     }
     return /^[a-f0-9]{12,}$/i.test(value) || /:r[a-z0-9]+:/.test(value) || /[-_][a-f0-9]{8,}$/i.test(value) || /^\d{4,}$/.test(value);
+  }
+
+  /**
+   * React's useId, alone or inside a longer id. React 18 :r1a: and :R2em6:
+   * (with H1 for a second hook), 19.0 «r1a», 19.1+ _r_1a_ and _R_2em6_. The
+   * part after r/R is base 32 (0-9a-v). An identifierPrefix goes inside the
+   * marks, so an id wrapped in them is generated whatever it starts with.
+   */
+  _isReactUseId(v) {
+    return /:(?:r[0-9a-v]{1,4}|R[0-9a-v]*(?:H[0-9a-v]+)?):/.test(v) || /^:[^:\s]+:$/.test(v) || /«[^»]*»/.test(v) ||
+      /(?:^|[^A-Za-z0-9])_[rR]_[0-9a-v]+(?:H[0-9a-v]+)?_(?![A-Za-z0-9])/.test(v) ||
+      /(?:_|^_[\w-]*)[rR]_[0-9a-v]+(?:H[0-9a-v]+)?_$/.test(v);
+  }
+
+  /** Words around a number (oauth2client, sha256sum, step2of3), not a random mix (h1dqtf). */
+  _isWordsWithNumber(tail) {
+    var words = tail.split(/\d+/).filter(Boolean);
+    var numbers = tail.match(/\d+/g) || [];
+    if (!/^[a-z]/i.test(tail) || words.some(function (w) { return w.length < 2; })) return false;
+    if (numbers.length <= 2 && words.some(function (w) { return w.length >= 4 && /[aeiouy]/i.test(w) && !/[^aeiouy]{5}/i.test(w); })) return true;
+    return numbers.length === 1 && words[0].length >= 3 && /^(?:16|32|64|128|256|384|512|1024|2048)$/.test(numbers[0]);
   }
 
   _isGeneratedClass(cls) {
@@ -694,20 +839,20 @@ class LocatorChecker {
   }
 
   _stableClasses(el) {
-    var raw = typeof el.className === 'string' ? el.className
-      : (el.className && typeof el.className.baseVal === 'string' ? el.className.baseVal : '');
+    var raw = attrOf(el, 'class') || '';
     var self = this;
     return raw.trim().split(/\s+/).filter(function (c) {
       return c && c.length < 50 && !STATE_CLASS_RE.test(c) && !self._isGeneratedClass(c) && !/\d{3,}/.test(c);
     });
   }
 
-  _anchorSelector(node) {
+  _anchorSelector(node, mask) {
     for (var i = 0; i < TEST_ID_ATTRS.length; i++) {
-      var v = node.getAttribute(TEST_ID_ATTRS[i]);
-      if (v && !this._isGeneratedId(v)) return '[' + TEST_ID_ATTRS[i] + '=' + cssAttrValue(v) + ']';
+      var v = attrOf(node, TEST_ID_ATTRS[i]);
+      if (v && !this._isGeneratedId(v) && !isUnsafeText(v, mask)) return '[' + TEST_ID_ATTRS[i] + '=' + cssAttrValue(v) + ']';
     }
-    if (node.id && !this._isGeneratedId(node.id)) return '#' + cssEscape(node.id);
+    var id = idOf(node);
+    if (id && !this._isGeneratedId(id) && !isUnsafeText(id, mask)) return '#' + cssEscape(id);
     return null;
   }
 
@@ -716,19 +861,9 @@ class LocatorChecker {
     var parts = [];
     var cur = target;
     while (cur && cur !== ancestor) {
-      var parent = cur.parentElement;
+      var parent = parentElementOf(cur);
       if (!parent) return null;
-      var tag = tagOf(cur);
-      var same = 0;
-      var index = 0;
-      for (var i = 0; i < parent.children.length; i++) {
-        var ch = parent.children[i];
-        if (tagOf(ch) === tag) {
-          same++;
-          if (ch === cur) index = same;
-        }
-      }
-      parts.unshift(same > 1 ? tag + ':nth-of-type(' + index + ')' : tag);
+      parts.unshift(this._nthOfType(cur, parent));
       cur = parent;
     }
     return cur === ancestor ? parts.join(' > ') : null;
@@ -739,38 +874,36 @@ class LocatorChecker {
     var parts = [];
     var cur = el;
     while (cur && cur.nodeType === 1) {
-      var parent = cur.parentElement;
-      var tag = tagOf(cur);
+      var parent = parentElementOf(cur);
       if (!parent) {
-        parts.unshift(isShadowRoot(cur.parentNode) ? this._nthInRoot(cur) : tag);
+        var top = parentNodeOf(cur);
+        parts.unshift(isShadowRoot(top) ? this._nthOfType(cur, top) : tagOf(cur));
         break;
       }
-      var same = 0;
-      var index = 0;
-      for (var i = 0; i < parent.children.length; i++) {
-        if (tagOf(parent.children[i]) === tag) {
-          same++;
-          if (parent.children[i] === cur) index = same;
-        }
-      }
-      parts.unshift(same > 1 ? tag + ':nth-of-type(' + index + ')' : tag);
+      parts.unshift(this._nthOfType(cur, parent));
       cur = parent;
     }
     return parts.join(' > ');
   }
 
-  _nthInRoot(el) {
+  /** Place of el among parent's children with its tag: { index, count }. */
+  _place(el, parent) {
     var tag = tagOf(el);
-    var parent = el.parentNode;
-    var same = 0;
+    var kids = childrenOf(parent);
+    var count = 0;
     var index = 0;
-    for (var i = 0; i < parent.children.length; i++) {
-      if (tagOf(parent.children[i]) === tag) {
-        same++;
-        if (parent.children[i] === el) index = same;
+    for (var i = 0; i < kids.length; i++) {
+      if (tagOf(kids[i]) === tag) {
+        count++;
+        if (kids[i] === el) index = count;
       }
     }
-    return same > 1 ? tag + ':nth-of-type(' + index + ')' : tag;
+    return { index: index, count: count };
+  }
+
+  _nthOfType(el, parent) {
+    var p = this._place(el, parent);
+    return p.count > 1 ? tagOf(el) + ':nth-of-type(' + p.index + ')' : tagOf(el);
   }
 
   _absoluteXPath(el) {
@@ -778,24 +911,17 @@ class LocatorChecker {
     var cur = el;
     while (cur && cur.nodeType === 1) {
       var tag = tagOf(cur);
-      var parent = cur.parentNode;
+      var parent = parentNodeOf(cur);
       if (!parent || parent.nodeType !== 1) {
         parts.unshift(tag);
         break;
       }
-      var same = 0;
-      var index = 0;
-      for (var i = 0; i < parent.children.length; i++) {
-        if (tagOf(parent.children[i]) === tag) {
-          same++;
-          if (parent.children[i] === cur) index = same;
-        }
-      }
-      parts.unshift(same > 1 ? tag + '[' + index + ']' : tag);
+      var place = this._place(cur, parent);
+      parts.unshift(place.count > 1 ? tag + '[' + place.index + ']' : tag);
       cur = parent;
     }
     // SVG children need local-name() in XPath on an HTML page.
-    if (parts.some(function (p) { return /^(svg|path|g|use|circle|rect)\b/.test(p); })) return null;
+    if (parts.some(function (p) { return /^(svg|path|g|use|circle|rect)(?:\[|$)/.test(p); })) return null;
     return '/' + parts.join('/');
   }
 
@@ -819,16 +945,17 @@ class LocatorChecker {
       var scope = idx === 0 ? null : hosts[idx - 1];
       var tag = tagOf(host);
       var tries = [];
-      var tid = self._anchorSelector(host);
-      if (tid) tries.push(tid.charAt(0) === '#' ? tag + tid : tag + tid);
+      var tid = self._anchorSelector(host, ctx.mask);
+      if (tid) tries.push(tag + tid);
       ['name', 'role', 'aria-label', 'title', 'type'].forEach(function (a) {
-        var v = host.getAttribute(a);
+        var v = attrOf(host, a);
         if (v && v.length < 80) tries.push(tag + '[' + a + '=' + cssAttrValue(v) + ']');
       });
       var classes = self._stableClasses(host);
       for (var c = 0; c < classes.length && c < 3; c++) tries.push(tag + '.' + cssEscape(classes[c]));
       tries.push(tag);
       for (var i = 0; i < tries.length; i++) {
+        if (isUnsafeText(tries[i], ctx.mask)) continue;
         try {
           var m = r.querySelectorAll(tries[i]);
           if (m.length !== 1 || m[0] !== host) continue;

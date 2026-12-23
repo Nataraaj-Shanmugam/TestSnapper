@@ -20,7 +20,8 @@ Only while you are recording, and only in the tab you started recording in, Test
 - if you turn on **Capture locators** (off by default): locators for the element each step acted
   on, built from its attributes, its visible text and its position in the page. For password,
   payment and other sensitive fields only the element's ID, name or test-id attribute is used, and
-  text that looks like personal data (emails, phone or card numbers) is never used.
+  text that looks like personal data (emails, phone or card numbers), or a link or frame address
+  with a token or password in it, is never used.
 
 It also keeps what you add yourself on the review page — step names, Pass/Fail results and notes,
 report details (test case ID, build, environment, ticket) and any image you attach to a step.

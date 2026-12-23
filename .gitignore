@@ -98,3 +98,4 @@ release/published-*/
 # Locator live check output
 live-results/
 playwright-report-live/
+locator-screens/

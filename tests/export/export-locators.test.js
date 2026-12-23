@@ -47,15 +47,15 @@ describe('ExportService — 1.1.11 locators', () => {
     const rows = csvRows(service._exportCSV({ session, steps }, 'x').content);
     const header = parseLine(rows.find(l => l.startsWith('"Step"')));
     expect(header.slice(7)).toEqual(['Locator Type', 'Locator Value', 'Confidence', 'Locator Status',
-      'Frame / Shadow', 'Selenium', 'Playwright', 'Other Locators']);
+      'Frame / Shadow', 'Selenium Context', 'Selenium', 'Playwright', 'Other Locators']);
 
     const r1 = rows.find(l => l.startsWith('"1",'));
     const r2 = rows.find(l => l.startsWith('"2",'));
     // Quotes are doubled inside CSV cells.
-    expect(r1).toContain('"ID","email","92%","Verified","","By.id(""email"")","page.locator(\'#email\')"');
+    expect(r1).toContain('"ID","email","92%","Verified","","","By.id(""email"")","page.locator(\'#email\')"');
     expect(r1).toContain('"XPath: //input[@name=""email""] (60%, Weak)"');
-    expect(r2.split('","').length).toBe(15); // same width, empty locator cells
-    expect(r2.endsWith('"","","","","","","",""')).toBe(true);
+    expect(r2.split('","').length).toBe(16); // same width, empty locator cells
+    expect(r2.endsWith('"","","","","","","","",""')).toBe(true);
     // The internal selector is still never exported.
     expect(rows.join('\n')).not.toContain('#secret-selector');
   });
@@ -92,25 +92,29 @@ describe('ExportService — 1.1.11 locators', () => {
     expect(content).not.toContain('#secret-selector');
   });
 
-  it('Markdown lists the locator lines, escaped', () => {
+  it('Markdown puts each locator in a code span, so it can be copied from the raw file', () => {
     const steps = baseSteps();
-    steps[0].locators = { ...locators, frame: 'iframe#pay' };
+    steps[0].locators = { ...locators, frame: 'iframe#pay_frame', items: [...locators.items,
+      { ...locators.items[1], type: 'CSS', value: 'a[href="/a_b*c"]' }] };
     const { content } = service._exportMarkdown({ session, steps }, 'x');
-    expect(content).toContain('- Locator: ID: email \\(92%, Verified\\)');
-    expect(content).toContain('- Inside frame iframe\\#pay');
-    expect(content).toContain('- Alternative: XPath: //input\\[@name="email"\\] \\(60%, Weak\\)');
+    expect(content).toContain('- Locator: ID: `email` \\(92%, Verified\\)');
+    expect(content).toContain('- Inside frame `iframe#pay_frame`');
+    expect(content).toContain('- Alternative: XPath: `//input[@name="email"]` \\(60%, Weak\\)');
+    expect(content).toContain('- Alternative: CSS: `a[href="/a_b*c"]` ');
     expect(content).not.toContain('#secret-selector');
     // Step 2 has no locators: no locator line follows it.
     const after2 = content.slice(content.indexOf('### 2.'));
     expect(after2).not.toContain('Locator');
   });
 
-  it('Markdown escapes HTML-like characters in a locator value', () => {
+  it('Markdown: a value with HTML or backticks cannot leave its code span', () => {
     const steps = baseSteps();
-    steps[0].locators = { ...locators, items: [{ ...locators.items[0], type: 'CSS', value: '<img src=x>*a*' }] };
+    steps[0].locators = { ...locators, items: [
+      { ...locators.items[0], type: 'CSS', value: '<img src=x>*a*' },
+      { ...locators.items[0], type: 'CSS', value: '[title="a`` <b>x</b>"]' }] };
     const { content } = service._exportMarkdown({ session, steps }, 'x');
-    expect(content).toContain('CSS: \\<img src=x\\>\\*a\\*');
-    expect(content).not.toMatch(/(^|[^\\])<img/);
+    expect(content).toContain('CSS: `<img src=x>*a*` ');
+    expect(content).toContain('CSS: ```[title="a`` <b>x</b>"]``` ');
   });
 
   it('Markdown shows "none found" for a capture with no working locator', () => {
@@ -126,5 +130,22 @@ describe('ExportService — 1.1.11 locators', () => {
     expect(html).toContain('ID: &lt;b&gt;x&lt;/b&gt; (92%, Verified)');
     expect(html).not.toContain('<b>x');
     expect(service._htmlLocatorLines(undefined)).toBe('');
+  });
+
+  // Review 6 and 7: a frame with no path, the Selenium context, and a drop target.
+  it('a missing frame path and a drop target are said in every text format', () => {
+    const steps = baseSteps();
+    const weak = { ...locators.items[0], confidence: 50, status: 'weak', flags: ['frame-path-missing'] };
+    steps[0].locators = { ...locators, status: 'weak', confidence: 50, frameNote: 'nested', items: [weak],
+      drop: { ...locators, seleniumContext: null, items: [{ ...locators.items[0], value: 'done-list' }] } };
+    steps[1].locators = { ...locators, seleniumContext: 'driver.switchTo().frame(0)' };
+    const md = service._exportMarkdown({ session, steps }, 'x').content;
+    expect(md).toContain('the frame path is missing');
+    expect(md).toContain('- Drop target: ID: `done-list` ');
+    const rows = csvRows(service._exportCSV({ session, steps }, 'x').content);
+    const r1 = rows.find(l => l.startsWith('"1",'));
+    expect(r1).toContain('"50%","Weak","Inside a nested frame; the frame path is missing');
+    expect(r1).toContain('Drop target: ID: done-list (92%, Verified)"');
+    expect(rows.find(l => l.startsWith('"2",'))).toContain('"driver.switchTo().frame(0)","By.id(');
   });
 });

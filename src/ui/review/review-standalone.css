@@ -504,6 +504,7 @@ button:disabled { cursor: default; }
 .step-locators > summary { cursor: pointer; color: var(--muted); font-weight: 600; width: max-content; border-radius: 6px; }
 .step-locators > summary:focus-visible { outline: none; box-shadow: var(--focus); }
 .locator-context, .locator-none { margin: 6px 0 0; color: var(--muted); }
+.locator-drop { margin: 10px 0 0; color: var(--ink); font-weight: 650; }
 .locator-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; }
 .locator-item { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); min-width: 0; }
 .locator-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }

@@ -137,16 +137,32 @@ select, check, Enter, Escape, drag and submit step. Rules:
   "Locator live check" workflow runs it on the locator branch; results go to `live-results/`.
 - **Confidence** starts from the kind (test id 95 … positional 25) and loses points for a
   generated-looking ID, digits in text, length, a disabled or hidden element. 70 and up is
-  Verified. Matching several elements caps it at 20.
+  Verified. Matching several elements caps it at 20, a missing frame path at 50.
+- **Generated IDs.** Every form of React's `useId` (`:r1a:`, `«r1a»`, `_r_1a_`, and the `R…` ones
+  from server rendering), common framework counters and random tails that mix letters and digits
+  are flagged and never used as an anchor. Limit: a random tail of letters only (`btn-jzirwf`)
+  can't be told from a word, so it can still read Verified and be gone after a reload.
+- **Element gone.** An element no longer on the page gets status none. Typing is saved 800 ms after
+  the last key, so the field is checked at the first key of a burst and that check is used when the
+  page has replaced the field by then.
+- **Form controls named like DOM properties** (`children`, `id`) hide those properties on their
+  form, so the checker reads them through the prototype getters (`childrenOf`, `idOf`, ...).
+- **Drag steps** are read at `dragstart`, before a sortable list moves the item; the drop target's
+  locators are in `locators.drop`, in the same shape.
 - **Budget** 8 ms, checked before each candidate; the positional fallback always runs.
 - **Shadow DOM and frames.** Uniqueness is checked in `element.getRootNode()`; the host chain goes in
   `shadow`, and only CSS is used there. A step inside an iframe gets the frame's own locator from the
-  top frame through the `getFrameLabel` relay (one level; nested or ambiguous frames are noted).
+  top frame through the `getFrameLabel` relay (one level). In a nested, unmatched or ambiguous frame
+  the locators are Weak and flagged `frame-path-missing`, and the review page and exports say so.
 - **Privacy.** A sensitive field (`Redactor.shouldIgnoreField`) gets test id, ID and name locators
-  only. A candidate whose text `Redactor.maskValue` would change is dropped. The worker repeats this
+  only. A candidate whose text `Redactor.maskValue` would change is dropped, and so is one with an
+  address (`href`, `src`, or a URL in text) that holds a secret parameter, a `user:password@` or a
+  long opaque token, by the rules of `sanitizeUrl` and `maskUrlPath`; escaped and URL-encoded forms
+  are checked too. That includes a readable slug of 20 or more characters with a digit in it. Frame,
+  shadow host and anchor locators fall back to the next safe one. The worker repeats all this
   with `maskGenericPII` in `sanitizeLocators()` (`src/core/locator-utils.js`), validates the shape,
   and deletes `locators` when the setting is off. Backups strip them (`stripStepForBackup`).
-- **Exports.** Word, PDF, Markdown and the review page use `locatorLines()`; CSV adds eight columns
+- **Exports.** Word, PDF, Markdown and the review page use `locatorLines()`; CSV adds nine columns
   only when a step has locators; JSON keeps the object. The shape is documented at the top of
   `locator-utils.js`.
 

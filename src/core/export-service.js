@@ -73,7 +73,7 @@ export function exportCancelledError() {
 
 export class ExportService {
   static CSV_LOCATOR_HEADERS = ['Locator Type', 'Locator Value', 'Confidence', 'Locator Status',
-    'Frame / Shadow', 'Selenium', 'Playwright', 'Other Locators'];
+    'Frame / Shadow', 'Selenium Context', 'Selenium', 'Playwright', 'Other Locators'];
 
   constructor(storage) {
     this.storage = storage;
@@ -577,24 +577,27 @@ export class ExportService {
   }
 
   /**
-   * 1.1.11: the eight locator cells for one CSV row (empty for a step without
+   * 1.1.11: the nine locator cells for one CSV row (empty for a step without
    * `locators`). Every cell still goes through _csvSafeCell in toLine.
    * @private
    */
   _csvLocatorCells(locators) {
-    if (!locators || typeof locators !== 'object') return ['', '', '', '', '', '', '', ''];
+    if (!locators || typeof locators !== 'object') return ['', '', '', '', '', '', '', '', ''];
     const items = Array.isArray(locators.items) ? locators.items : [];
     const best = items[0];
-    if (!best) return ['', '', '', statusLabel('none'), describeLocatorContext(locators), '', '', ''];
+    const others = items.slice(1).map(i => describeLocator(i));
+    if (locators.drop) others.push(...locatorLines({ ...locators, items: [], drop: locators.drop }).slice(1)); // drag steps
+    if (!best) return ['', '', '', statusLabel('none'), describeLocatorContext(locators), locators.seleniumContext || '', '', '', others.join(' | ')];
     return [
       best.type,
       best.value,
       `${best.confidence}%`,
       statusLabel(best.status),
       describeLocatorContext(locators),
+      locators.seleniumContext || '',
       best.selenium || '',
       best.playwright || '',
-      items.slice(1).map(describeLocator).join(' | ')
+      others.join(' | ')
     ];
   }
 
@@ -723,7 +726,8 @@ export class ExportService {
       if (verdict)        lines.push(`- **Result:** ${this._mdText(verdict)}`);
       const page = this._pageChange(step, pages);
       if (page)           lines.push(`- **Page:** ${this._mdCode(page)}`);
-      for (const l of locatorLines(step.locators)) lines.push(`- ${this._mdText(l)}`); // 1.1.11
+      // 1.1.11: the locator itself is in a code span, so it can be copied from the raw file.
+      for (const l of locatorLines(step.locators, { text: t => this._mdText(t), code: c => this._mdCode(c) })) lines.push(`- ${l}`);
       lines.push('');
     });
 
