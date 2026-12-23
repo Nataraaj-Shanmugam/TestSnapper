@@ -208,6 +208,7 @@ class LocatorChecker {
     };
     if (frame && frame.note) out.frameNote = frame.note;
     if (budgetHit) out.budgetHit = true;
+    out.ms = Math.round((nowMs() - started) * 10) / 10;
     return out;
   }
 
@@ -669,9 +670,12 @@ class LocatorChecker {
     // ExtJS ext-gen123, YUI yui_3_..., and random per-load suffixes such
     // as btn-k3j9x2 (letters and digits mixed, 5+ characters).
     if (/autoid|auto-id|^ui-id-\d+$|^gwt-uid-\d+$|^j_id|^ext-(?:gen|comp)\d+|^yui_|^uid[-_]?\d+$|^id\d{3,}$/i.test(v)) return true;
+    // A random tail mixes letters and digits inside it (h1dqtf, 3c10rx),
+    // unlike a word followed by a number (item123).
     var tail = v.split(/[-_:]/).pop();
-    if (tail && tail.length >= 5 && tail.length <= 16 && /\d.*\d/.test(tail) && /[a-z].*[a-z]/i.test(tail) &&
-        /^[a-z0-9]+$/i.test(tail) && !/^[a-z]+\d+$/i.test(tail)) return true;
+    if (tail && tail.length >= 5 && tail.length <= 16 && /^[a-z0-9]+$/i.test(tail) &&
+        /\d/.test(tail) && /[a-z]/i.test(tail) && !/^[a-z]+\d+$/i.test(tail) && !/^\d+[a-z]+$/i.test(tail) &&
+        (/[a-z]\d+[a-z]/i.test(tail) || /\d[a-z]+\d/i.test(tail))) return true;
     if (this.engine && typeof this.engine._isGeneratedId === 'function') {
       try { return this.engine._isGeneratedId(v); } catch (e) { /* fall through */ }
     }

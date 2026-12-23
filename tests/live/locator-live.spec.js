@@ -60,8 +60,9 @@ const FIXTURE_TARGETS = [
   { label: 'link with a number in its text', sel: '#cart-count' },
   { label: 'search box with React useId id', sel: 'input[name="q"]', type: 'usb' },
   { label: 'SVG-only icon button', sel: 'button[aria-label="Search"]' },
-  { label: 'button replaced on mousedown', sel: '#account-menu' },
-  { label: 'chip label replaced on mousedown (press-time check)', sel: '#price-chip .chip-label' },
+  // Chrome fires no click when the page replaces the button on mousedown, so
+  // no step is recorded, with the setting on or off. Kept to show it.
+  { label: 'button replaced on mousedown (expect no step)', sel: '#account-menu' },
   { label: 'tab with a state class', sel: '[role=tab]:nth-of-type(2)' },
   { label: 'checkbox in a label', sel: '#in-stock' },
   { label: 'button enabled by the checkbox', sel: '#apply-filters' },
@@ -412,8 +413,22 @@ async function checkStep(page, step, target, fp0) {
 }
 
 async function reloadCheck(page, url, recorded) {
-  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45_000 });
-  await page.waitForTimeout(3000);
+  // Each element is checked on a fresh load of the URL it was on (an SPA
+  // may have changed the URL without a page load).
+  const byUrl = new Map();
+  for (const rec of recorded) {
+    const u = rec.urlAtAction || url;
+    if (!byUrl.has(u)) byUrl.set(u, []);
+    byUrl.get(u).push(rec);
+  }
+  for (const [u, group] of byUrl) {
+    await page.goto(u, { waitUntil: 'domcontentloaded', timeout: 45_000 });
+    await page.waitForTimeout(3000);
+    await reloadGroup(page, group);
+  }
+}
+
+async function reloadGroup(page, recorded) {
   for (const rec of recorded) {
     for (let i = 0; i < rec.items.length; i++) {
       const item = rec.locators.items[i];
@@ -475,6 +490,9 @@ async function runPage({ name, url, fixture = false, targets = null, captureLoca
       if (!targets) {
         await p.handle.scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => {});
         const onTop = await p.handle.evaluate((el) => {
+          // Instant scroll: pages with smooth scrolling were still moving
+          // when the point was tested, so almost everything read as covered.
+          el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
           const r = el.getBoundingClientRect();
           const x = r.left + r.width / 2; const y = r.top + r.height / 2;
           let hit = document.elementFromPoint(x, y);
@@ -492,6 +510,7 @@ async function runPage({ name, url, fixture = false, targets = null, captureLoca
         if (!onTop) { site.covered++; continue; }
       }
       acted++;
+      entry.urlAtAction = page.url();
       try {
         const a = await act(page, p.handle, p.spec);
         entry.action = a.action;
@@ -523,6 +542,7 @@ async function runPage({ name, url, fixture = false, targets = null, captureLoca
       }
       if (!step.locators) { entry.result = 'step has no locators'; site.steps.push(entry); continue; }
       entry.status = step.locators.status;
+      entry.checkMs = step.locators.ms;
       entry.confidence = step.locators.confidence;
       entry.checkedAt = step.locators.checkedAt;
       entry.frame = step.locators.frame || step.locators.frameNote || null;
@@ -566,22 +586,28 @@ function pct(n, d) { return d ? `${Math.round((100 * n) / d)}%` : 'n/a'; }
 function summarize() {
   const lines = ['# Locator capture: live check', '', `Run ${results.startedAt}`, ''];
   const totals = { steps: 0, items: 0, exactBoth: 0, wrong: 0, verified: 0, verifiedHolds: 0, weak: 0, weakHolds: 0, bestOk: 0 };
-  lines.push('| Page | Run | Steps checked | Locators | Resolve to the element (both forms) | Wrong element | Best locator OK | Verified hold after reload | Weak hold after reload | Median capture-phase ms |');
-  lines.push('|---|---|---|---|---|---|---|---|---|---|');
+  lines.push('| Page | Run | Steps checked | Locators | Resolve to the element (both forms) | Wrong element | Best locator OK | Verified hold after reload | Weak hold after reload | Median capture-phase ms | Locator check ms (median / max) |');
+  lines.push('|---|---|---|---|---|---|---|---|---|---|---|');
   for (const s of results.sites) {
     if (s.blocked || s.error) {
-      lines.push(`| ${s.name} | ${s.run} | ${s.blocked ? 'BLOCKED: ' + s.blocked : 'ERROR: ' + s.error} | | | | | | | |`);
+      lines.push(`| ${s.name} | ${s.run} | ${s.blocked ? 'BLOCKED: ' + s.blocked : 'ERROR: ' + s.error} | | | | | | | | |`);
       continue;
     }
     const checked = s.steps.filter((x) => x.result === 'checked');
-    let items = 0; let exactBoth = 0; let wrong = 0; let bestOk = 0;
+    let items = 0; let exactBoth = 0; let wrong = 0; let bestOk = 0; let changed = 0;
     let ver = 0; let verHold = 0; let weak = 0; let weakHold = 0;
     for (const st of checked) {
       const okGrades = ['exact', 'related', 'rerendered'];
-      if (st.items[0] && okGrades.includes(st.items[0].playwright) && okGrades.includes(st.items[0].selenium)) bestOk++;
+      // The click itself can change what it clicked (an "Open menu" button
+      // becomes "Close menu"). A locator that found nothing right after the
+      // click but finds the element on a fresh load counts as working.
+      const works = (it) => (okGrades.includes(it.playwright) && okGrades.includes(it.selenium)) ||
+        (it.playwright === 'no-match' && it.selenium === 'no-match' && it.afterReload === 'holds');
+      if (st.items[0] && works(st.items[0])) bestOk++;
       for (const it of st.items) {
         items++;
-        if (okGrades.includes(it.playwright) && okGrades.includes(it.selenium)) exactBoth++;
+        if (works(it)) exactBoth++;
+        if (works(it) && !(okGrades.includes(it.playwright) && okGrades.includes(it.selenium))) changed++;
         if (it.playwright === 'wrong' || it.selenium === 'wrong') wrong++;
         if (it.afterReload) {
           if (it.status === 'verified') { ver++; if (it.afterReload === 'holds') verHold++; }
@@ -591,12 +617,16 @@ function summarize() {
     }
     const t = [...s.timings].sort((a, b) => a - b);
     const med = t.length ? t[Math.floor(t.length / 2)].toFixed(1) : 'n/a';
+    const cm = checked.map((x) => x.checkMs).filter((x) => typeof x === 'number').sort((a, b) => a - b);
+    const cmMed = cm.length ? cm[Math.floor(cm.length / 2)].toFixed(1) : 'n/a';
+    const cmMax = cm.length ? cm[cm.length - 1].toFixed(1) : 'n/a';
+    totals.changed = (totals.changed || 0) + changed;
     totals.steps += checked.length; totals.items += items; totals.exactBoth += exactBoth; totals.wrong += wrong;
     totals.verified += ver; totals.verifiedHolds += verHold; totals.weak += weak; totals.weakHolds += weakHold; totals.bestOk += bestOk;
-    lines.push(`| ${s.name} | ${s.run} | ${checked.length}/${s.steps.length} | ${items} | ${exactBoth} (${pct(exactBoth, items)}) | ${wrong} | ${bestOk}/${checked.length} | ${verHold}/${ver} (${pct(verHold, ver)}) | ${weakHold}/${weak} (${pct(weakHold, weak)}) | ${med} |`);
+    lines.push(`| ${s.name} | ${s.run} | ${checked.length}/${s.steps.length} | ${items} | ${exactBoth} (${pct(exactBoth, items)})${changed ? `, ${changed} changed by the click` : ''} | ${wrong} | ${bestOk}/${checked.length} | ${verHold}/${ver} (${pct(verHold, ver)}) | ${weakHold}/${weak} (${pct(weakHold, weak)}) | ${med} | ${cmMed} / ${cmMax} |`);
   }
   lines.push('');
-  lines.push(`**Totals (capture on):** ${totals.steps} steps, ${totals.items} locators; ${totals.exactBoth} (${pct(totals.exactBoth, totals.items)}) resolve to the acted-on element in both Playwright and Selenium form; ${totals.wrong} point at a different element; best locator OK on ${totals.bestOk}/${totals.steps} steps. After reload: Verified hold ${pct(totals.verifiedHolds, totals.verified)} (${totals.verifiedHolds}/${totals.verified}), Weak hold ${pct(totals.weakHolds, totals.weak)} (${totals.weakHolds}/${totals.weak}).`);
+  lines.push(`**Totals (capture on):** ${totals.steps} steps, ${totals.items} locators; ${totals.exactBoth} (${pct(totals.exactBoth, totals.items)}) resolve to the acted-on element in both Playwright and Selenium form (${totals.changed || 0} of them only on a fresh load, because the click changed the element); ${totals.wrong} point at a different element; best locator OK on ${totals.bestOk}/${totals.steps} steps. After reload: Verified hold ${pct(totals.verifiedHolds, totals.verified)} (${totals.verifiedHolds}/${totals.verified}), Weak hold ${pct(totals.weakHolds, totals.weak)} (${totals.weakHolds}/${totals.weak}).`);
   if (results.offMode) lines.push('', `**Capture off:** ${results.offMode}`);
   if (results.timing) lines.push('', `**Timing on the fixture (median click, window capture to target):** ${results.timing}`);
   lines.push('', '## Pages', '');
@@ -609,7 +639,8 @@ function summarize() {
     for (const st of s.steps) {
       const bad = st.result !== 'checked' && !String(st.result).startsWith('ok') ? [`${st.result}`] : [];
       for (const it of st.items || []) {
-        if (!['exact', 'related', 'rerendered'].includes(it.playwright) || !['exact', 'related', 'rerendered'].includes(it.selenium)) {
+        const changedByClick = it.playwright === 'no-match' && it.selenium === 'no-match' && it.afterReload === 'holds';
+        if (!changedByClick && (!['exact', 'related', 'rerendered'].includes(it.playwright) || !['exact', 'related', 'rerendered'].includes(it.selenium))) {
           bad.push(`${it.type} \`${it.value}\` (${it.confidence}% ${it.status}): Playwright ${it.playwright} (${it.pwCount}), Selenium ${it.selenium} (${it.seCount})${it.error ? ' — ' + it.error : ''}`);
         }
         if (it.status === 'verified' && it.afterReload && it.afterReload !== 'holds') {

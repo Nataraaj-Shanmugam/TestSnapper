@@ -80,14 +80,14 @@ describe('LocatorChecker — types, values and confidence', () => {
   });
 
   it('ids that change per load are flagged: Amazon a-autoid, jQuery UI, random suffixes', () => {
-    for (const id of ['a-autoid-2', 'ui-id-3', 'gwt-uid-7', 'btn-3c10rx', 'menu_k3j9x2']) {
+    for (const id of ['a-autoid-2', 'ui-id-3', 'gwt-uid-7', 'btn-3c10rx', 'menu_k3j9x2', 'btn-h1dqtf']) {
       document.body.innerHTML = `<button id="${id}">Go</button>`;
       const r = checker.collect(document.querySelector('button'));
       const item = r.items.find((i) => i.type === 'ID');
       expect(item?.flags, id).toContain('generated-id');
       expect(item.status, id).toBe('weak');
     }
-    for (const id of ['email', 'submit-btn', 'item123', 'nav-link-accountList', 'h2-title']) {
+    for (const id of ['email', 'submit-btn', 'item123', 'nav-link-accountList', 'h2-title', 'step2', 'search-2024']) {
       document.body.innerHTML = `<button id="${id}">Go</button>`;
       const r = checker.collect(document.querySelector('button'));
       expect(r.items[0], id).toMatchObject({ type: 'ID', status: 'verified' });

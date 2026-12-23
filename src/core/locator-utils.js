@@ -7,7 +7,7 @@
  * step.locators (only present when the "Capture locators" setting was on):
  * {
  *   v: 1,
- *   checkedAt: 'click' | 'press' | 'key' | 'change' | 'submit' | 'drag' | 'rightclick',
+ *   checkedAt: 'click' | 'key' | 'change' | 'submit' | 'drag' | 'rightclick',
  *   status: 'verified' | 'weak' | 'none',   // the best item's label, or none
  *   confidence: 0-100,                      // the best item's confidence
  *   frame: string | null,                   // CSS of the <iframe> in the top page
@@ -15,6 +15,7 @@
  *   shadow: string[],                       // CSS of each shadow host, outermost first
  *   seleniumContext: string | null,         // Java to reach the frame or shadow root
  *   budgetHit: boolean | undefined,
+ *   ms: number | undefined,                 // time the check took, in milliseconds
  *   items: [{                               // best first, at most MAX_ITEMS
  *     type: 'ID' | 'Name' | 'CSS' | 'XPath' | 'Link text',
  *     value: string,                        // exactly what Selenium's By.<type> takes
@@ -34,7 +35,7 @@ export const MAX_ITEMS = 4;
 const MAX_VALUE = 500;
 const MAX_SNIPPET = 1200;
 const MAX_CONTEXT = 2000;
-const CHECKED_AT = ['click', 'press', 'key', 'change', 'submit', 'drag', 'rightclick'];
+const CHECKED_AT = ['click', 'key', 'change', 'submit', 'drag', 'rightclick'];
 const FRAME_NOTES = ['nested', 'unmatched', 'ambiguous'];
 const FLAG_RE = /^[a-z0-9-]{1,40}$/;
 
@@ -119,6 +120,7 @@ export function sanitizeLocators(raw, mask) {
   };
   if (FRAME_NOTES.includes(raw.frameNote)) out.frameNote = raw.frameNote;
   if (raw.budgetHit === true) out.budgetHit = true;
+  if (typeof raw.ms === 'number' && Number.isFinite(raw.ms) && raw.ms >= 0) out.ms = Math.round(raw.ms * 10) / 10;
   return out;
 }
 

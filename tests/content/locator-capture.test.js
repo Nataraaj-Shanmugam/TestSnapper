@@ -44,16 +44,13 @@ beforeEach(() => {
   cs.state.recordedValues = new WeakMap();
   cs.state.enterSubmit = null;
   cs.state.submitTrigger = null;
-  cs.state.locatorPress = null;
   cs.state.sessionSettings = { askFieldNames: false };
 });
 
 describe('locator capture — setting off', () => {
-  it('a click step has no locators and the pointerdown pre-check does nothing', async () => {
+  it('a click step has no locators', async () => {
     document.body.innerHTML = '<a id="next" href="/step-2">Next</a>';
     const el = document.getElementById('next');
-    cs.handleLocatorPress(trusted(el));
-    expect(cs.state.locatorPress).toBe(null);
     await cs.handleClick(trusted(el));
     await tick();
     const [step] = sentSteps();
@@ -106,20 +103,6 @@ describe('locator capture — setting on', () => {
     const [step] = sentSteps();
     expect(step.locators.items.map((i) => i.type).sort()).toEqual(['ID', 'Name']);
     expect(JSON.stringify(step.locators)).not.toContain('hunter2');
-  });
-
-  it('uses the press-time check when the page replaced the element before the click', async () => {
-    document.body.innerHTML = '<div id="menu"><button data-testid="open-menu">Menu</button></div>';
-    const pressed = document.querySelector('button');
-    cs.handleLocatorPress(trusted(pressed));
-    expect(cs.state.locatorPress.result.items[0].value).toBe('[data-testid="open-menu"]');
-    // An SPA re-renders on mousedown: the pressed button is gone, a new one is clicked.
-    document.getElementById('menu').innerHTML = '<button>Menu</button>';
-    await cs.handleClick(trusted(document.querySelector('button')));
-    await tick(30);
-    const [step] = sentSteps();
-    expect(step.locators.checkedAt).toBe('press');
-    expect(step.locators.items[0].value).toBe('[data-testid="open-menu"]');
   });
 
   it('a submit step gets the form\'s locators', async () => {

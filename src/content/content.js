@@ -56,7 +56,6 @@ var enterSubmit;
 var submitTrigger;
 // 1.1.11: live locator capture (only with the Capture locators setting on).
 var locatorChecker;
-var locatorPress;
 
 if (!window.__testSnapperInitialized) {
   window.__testSnapperInitialized = true;
@@ -90,7 +89,6 @@ if (!window.__testSnapperInitialized) {
   recordedValues = new WeakMap();
   enterSubmit = null;
   submitTrigger = null;
-  locatorPress = null;
 }
 
 // Initialize modules
@@ -877,6 +875,8 @@ function resolveInteractiveTarget(node) {
 // candidates checked on the live page (see locator-checker.js). The check
 // runs synchronously inside the capture-phase listeners, so it sees the
 // element before the page's own handlers run and before a click navigates.
+// (A press-time pre-check was tried and removed: in real Chrome a page that
+// replaces the element on mousedown gets no click at all, so it never ran.)
 // With the setting off none of this runs and steps are exactly as before.
 
 function locatorCaptureOn() {
@@ -937,36 +937,10 @@ function attachLocators(stepData, element, checkedAt) {
   if (!stepData || !locatorCaptureOn() || !element || element.nodeType !== 1) return;
   element = locatorTarget(element);
   try {
-    var result = null;
-    if (checkedAt === 'click') {
-      var pressed = locatorPress;
-      locatorPress = null;
-      // The page replaced the pressed element before the click landed (an SPA
-      // re-rendering on mousedown): only the press-time check saw it.
-      if (pressed && pressed.result && Date.now() - pressed.at < 2000 &&
-          pressed.element !== element && !pressed.element.isConnected) {
-        result = pressed.result;
-      }
-    }
-    if (!result) result = collectLocators(element, checkedAt);
+    var result = collectLocators(element, checkedAt);
     if (result) stepData.locators = result;
   } catch (e) {
     window.Logger?.debug('Locator capture skipped:', e);
-  }
-}
-
-/** Press-time check, for pages that change the element before the click. */
-function handleLocatorPress(event) {
-  if (!isRecording || isModalOpen || !event.isTrusted || event.button !== 0 || !locatorCaptureOn()) return;
-  try {
-    var element = resolveInteractiveTarget(deepTarget(event));
-    if (!element || element.nodeType !== 1) return;
-    if (element.id && element.id.indexOf('testsnapper-') === 0) return;
-    if (element === document.documentElement || element === document.body) return;
-    element = locatorTarget(element);
-    locatorPress = { element: element, at: Date.now(), result: collectLocators(element, 'press') };
-  } catch (e) {
-    locatorPress = null;
   }
 }
 
@@ -1853,8 +1827,6 @@ function _finishStartRecording(sessionId, isRestoring, startTime) {
   var signal = eventListenerController.signal;
 
   document.addEventListener('click', handleClick, { capture: true, signal: signal });
-  // 1.1.11: press-time locator check (a no-op unless Capture locators is on).
-  document.addEventListener('pointerdown', handleLocatorPress, { capture: true, signal: signal });
   document.addEventListener('input', handleInput, { capture: true, signal: signal });
   document.addEventListener('change', handleChange, { capture: true, signal: signal });
   document.addEventListener('submit', handleSubmit, { capture: true, signal: signal });
@@ -2632,7 +2604,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     commitInput, flushPendingInputs, handleClick, handleKeydown, handleChange, handleSubmit, handleInput, testSnapperFocusState,
     handleContextMenu, handleDragStart, handleDrop, coverSensitiveFields,
-    attachLocators, handleLocatorPress,
+    attachLocators,
     placePanel, processStepWithManualEntry, getEnhancedFieldName,
     state: {
       get isRecording() { return isRecording; }, set isRecording(v) { isRecording = v; },
@@ -2643,7 +2615,6 @@ if (typeof module !== 'undefined' && module.exports) {
       get isPaused() { return isPaused; }, set isPaused(v) { isPaused = v; },
       get recordedValues() { return recordedValues; }, set recordedValues(v) { recordedValues = v; },
       set enterSubmit(v) { enterSubmit = v; }, set submitTrigger(v) { submitTrigger = v; },
-      get locatorPress() { return locatorPress; }, set locatorPress(v) { locatorPress = v; },
       get locatorChecker() { return locatorChecker; }, set locatorChecker(v) { locatorChecker = v; },
       get sessionSettings() { return sessionSettings; }, set sessionSettings(v) { sessionSettings = v; }
     }

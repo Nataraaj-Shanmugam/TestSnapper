@@ -122,13 +122,19 @@ With *Capture locators* on (`settings.captureLocators`, off by default), `attach
 select, check, Enter, Escape, drag and submit step. Rules:
 
 - **Before the first `await`.** The listeners are capture-phase on `document`, so the check sees
-  the element before the page's own handlers run and before a link is followed. A `pointerdown`
-  pre-check is used only when the page replaced the pressed element before the click
-  (`checkedAt: 'press'`).
+  the element before the page's own handlers run and before a link is followed. A click inside
+  a web component points the locators at the nearest interactive ancestor across shadow roots
+  (`locatorTarget`); the step itself is recorded as before.
 - **Candidates**, best first, at most four: test id, ID, name, aria-label, placeholder, link text,
   `normalize-space(.)` text XPath, attribute CSS, stable classes, heading-scoped text XPath, CSS
   anchored on a stable-ID ancestor, then a positional path. Each records its match count; only
-  locators matching exactly the acted-on element are kept, unless none does.
+  locators matching exactly the acted-on element are kept, unless none does. Both forms are
+  checked: Selenium's `By` lookup, and Playwright's, whose CSS engine pierces open shadow roots
+  (so a value must be unique across the page, or under the last shadow host). Link text's
+  Playwright form is the equivalent XPath, since `getByRole`'s accessible name can differ.
+- **Live check.** `npm run test:live` (after `npm run build`) records on real public sites and a
+  complex fixture, and resolves every saved locator in both forms, then again after a reload. The
+  "Locator live check" workflow runs it on the locator branch; results go to `live-results/`.
 - **Confidence** starts from the kind (test id 95 … positional 25) and loses points for a
   generated-looking ID, digits in text, length, a disabled or hidden element. 70 and up is
   Verified. Matching several elements caps it at 20.
