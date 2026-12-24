@@ -101,6 +101,7 @@ async function recordOne(j) {
         await settle();
         await noteField(page.locator(sel).first());
       },
+      async drag(a, b) { await page.locator(a).dragTo(page.locator(b)); await settle(); },
       async hover(sel) {
         const loc = page.locator(sel).first();
         notes.push({ kind: 'hover', after: await last(), locators: await locatorsOf(loc) });

@@ -33,6 +33,11 @@ export const PRACTICE = [
     await t.click('main a[href$="/Elements/input"] >> visible=true');
     await t.verifyText('main h1', 'after');
   } },
+  // The plan's side experiment, not counted: a drag that uses HTML5 drag events.
+  { id: 'P3', name: 'HTML5 drag', url: `${SHOP}/practice`, async run(t) {
+    await t.drag('#src', '#dst');
+    await t.verifyText('#dst', 'after');
+  } },
 ];
 
 export const JOURNEYS = [
