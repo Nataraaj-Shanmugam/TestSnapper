@@ -136,9 +136,11 @@ test('RV19 Naming a "Needs a name" step', async () => {
   expect((await kit.sentences(review))[2], 'the name is saved').toBe('Type "blue" in Colour');
 });
 
-test('RV19 A named step no longer asks for a name after a reload', async () => {
-  test.fail(true, 'BUG 3 in JOURNEYS.md: "Needs a name" is back after a reload');
+test('RV19 A step that was marked Pass and then named no longer asks for a name after a reload', async () => {
+  test.fail(true, 'BUG 1 in JOURNEYS.md: "Needs a name" is back after a reload');
   const { review } = await withUnnamedField('/rv19b');
+  await card(review, 3).getByRole('button', { name: 'Pass', exact: true }).click();
+  await review.waitForTimeout(400);
   await nameField(review);
   await reload(review);
   await expect(review.locator('.step-needs-name')).toHaveCount(0);

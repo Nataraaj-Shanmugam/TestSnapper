@@ -7,7 +7,7 @@
  * that is the extension's own code writing and reading real files.
  */
 const { test, expect } = require('@playwright/test');
-const { JourneyKit } = require('./helpers/journey-kit');
+const { JourneyKit, PANEL } = require('./helpers/journey-kit');
 
 const kit = new JourneyKit();
 test.beforeAll(async () => {
@@ -78,8 +78,13 @@ test('BK05 BK07 BK08 A save folder takes the existing sessions, follows edits an
   await expect(review.locator('.step-card')).toHaveCount(3);
   await review.close();
 
-  const second = await kit.fourSteps('/bk-second');
-  await second.review.close();
+  // The second session is stopped with the panel, with no popup open (see the next test for why).
+  const second = await kit.start('/bk-second', '<button type="button">Only step</button>');
+  await second.target.getByRole('button', { name: 'Only step' }).click();
+  await second.target.waitForTimeout(400);
+  await second.ctl.close();
+  await second.target.locator(PANEL).locator('#btn-stop').click();
+  await (await kit.reviewFor(second.sessionId)).close();
   popup = await kit.popup('export'); // opening the popup moves the new recording into the folder
   await expect.poll(async () => Object.keys(await folder(popup)).sort()).toEqual([first.sessionId, second.sessionId].sort());
   popup.on('dialog', (d) => d.accept());
@@ -100,4 +105,30 @@ test('BK05 BK07 BK08 A save folder takes the existing sessions, follows edits an
   await expect(popup.locator('#message')).toContainText('Folder access restored');
   await expect(popup.locator('#storageReauthBanner')).toBeHidden();
   await expect(popup.locator(`#sessionDropdown option[value="${first.sessionId}"]`)).toContainText('Renamed in the folder (3 steps)');
+});
+
+test('BK06 With a save folder, stopping in the popup opens the review page with the steps', async () => {
+  test.setTimeout(180_000);
+  let popup = await kit.popup('settings');
+  if (await popup.locator('#syncFolderName').innerText() === 'No folder linked') {
+    await popup.locator('#setStorageFolderBtn').click();
+    await expect(popup.locator('#syncFolderName')).toHaveText('.TestSnapper (in My recordings)');
+  }
+  await popup.close();
+  const seen = [];
+  for (let i = 0; i < 6; i++) {
+    const rec = await kit.start(`/bk06-${i}`, '<button type="button">Pay now</button>');
+    await rec.target.getByRole('button', { name: 'Pay now' }).click();
+    await rec.target.waitForTimeout(400);
+    await rec.ctl.close();
+    popup = await kit.popup();
+    await popup.locator('#stopBtn').click();
+    const review = await kit.reviewFor(rec.sessionId, { ready: false });
+    await review.waitForTimeout(2_500);
+    seen.push((await kit.sentences(review)).at(-1) || await review.locator('#message').innerText());
+    await review.close();
+    await rec.target.close();
+  }
+  console.log(`stopped in the popup with a save folder: ${JSON.stringify(seen)}`);
+  expect(seen).toEqual(Array(6).fill('Click "Pay now"'));
 });

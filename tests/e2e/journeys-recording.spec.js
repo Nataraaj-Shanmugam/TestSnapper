@@ -361,8 +361,6 @@ test('Not in the list: typing in a rich-text editor is recorded', async () => {
   test.fail(true, 'BUG 4 in JOURNEYS.md: nothing is recorded for a contenteditable editor');
   const { review } = await kit.record('/rich-text', '<div id="ed" contenteditable="true" role="textbox" aria-label="Message" style="min-height:60px;border:1px solid"></div>', async (page) => {
     await kit.type(page, '#ed', 'Hello team');
-    await page.locator('body').click({ position: { x: 5, y: 600 } }).catch(() => {});
-    await page.waitForTimeout(1_000);
   });
   const said = await kit.sentences(review);
   console.log(`rich-text steps: ${JSON.stringify(said)}`);
