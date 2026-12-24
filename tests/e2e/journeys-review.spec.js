@@ -87,6 +87,7 @@ test('RV08 Pressing Pass again clears it for good', async () => {
   await review.waitForTimeout(500);
   const file = readable('markdown', await kit.exportReview(review, 'markdown'));
   await reload(review);
+  console.log(`after clearing Pass: export says ${file.match(/PASS\w*/)?.[0] || 'nothing'}, page says "${await review.locator('#sessionResult').innerText()}"`);
   expect.soft(file, 'the export').not.toContain('PASS');
   await expect(review.locator('#sessionResult'), 'the page after a reload').toHaveText('Not checked');
 });
