@@ -116,6 +116,7 @@ test('BK06 With a save folder, stopping in the popup opens the review page with 
   }
   await popup.close();
   const seen = [];
+  const stored = [];
   for (let i = 0; i < 6; i++) {
     const rec = await kit.start(`/bk06-${i}`, '<button type="button">Pay now</button>');
     await rec.target.getByRole('button', { name: 'Pay now' }).click();
@@ -124,11 +125,19 @@ test('BK06 With a save folder, stopping in the popup opens the review page with 
     popup = await kit.popup();
     await popup.locator('#stopBtn').click();
     const review = await kit.reviewFor(rec.sessionId, { ready: false });
+    const shows = async () => (await kit.sentences(review)).at(-1) || (await review.locator('#message').innerText()) || 'nothing';
+    await review.locator('.step-card').first().waitFor({ timeout: 10_000 }).catch(() => {});
+    const first = await shows();
+    await review.reload();
     await review.waitForTimeout(2_500);
-    seen.push((await kit.sentences(review)).at(-1) || await review.locator('#message').innerText());
+    seen.push([first, await shows()]);
     await review.close();
     await rec.target.close();
+    popup = await kit.popup(); // opening the popup finishes any move to the folder that was cut short
+    stored.push((await folder(popup))[rec.sessionId]?.steps.at(-1));
+    await popup.close();
   }
-  console.log(`stopped in the popup with a save folder: ${JSON.stringify(seen)}`);
-  expect(seen).toEqual(Array(6).fill('Click "Pay now"'));
+  console.log(`stopped in the popup with a save folder, [at once, after a reload]: ${JSON.stringify(seen)}; in the folder: ${JSON.stringify(stored)}`);
+  expect(stored, 'no recording is lost').toEqual(Array(6).fill('Pay now'));
+  expect(seen.map(([first]) => first)).toEqual(Array(6).fill('Click "Pay now"'));
 });
