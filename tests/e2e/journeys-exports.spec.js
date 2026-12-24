@@ -36,7 +36,7 @@ test('EX06 Every format has the same steps, in order, with the review page\'s nu
     await page.waitForTimeout(400);
   });
   const said = await kit.sentences(review);
-  expect(said).toEqual(['Type "Leeds" in City', 'Check "Gift wrap"', 'Manual screenshot', 'Click "Basket"', `Navigate to ${next}`, 'Click "Place order"']);
+  expect(said).toEqual([kit.opens('/ex06'), 'Type "Leeds" in City', 'Check "Gift wrap"', 'Manual screenshot', 'Click "Basket"', `Navigate to ${next}`, 'Click "Place order"']);
 
   for (const f of DOCUMENTS) {
     const text = readable(f, await kit.exportReview(review, f));
@@ -49,11 +49,11 @@ test('EX06 Every format has the same steps, in order, with the review page\'s nu
   }
   const rows = csvSteps(await kit.exportReview(review, 'csv'));
   expect(rows.map((r) => [r.Step, r.Action, r['Field Name'], r.Value])).toEqual([
-    ['1', 'type', 'City', 'Leeds'], ['2', 'check', 'Gift wrap', 'checked'], ['4', 'click', 'Basket', ''],
-    ['5', 'navigate', 'Page Navigation', next], ['6', 'click', 'Place order', ''],
+    ['1', 'navigate', 'Page Navigation', `${kit.base}/ex06`], ['2', 'type', 'City', 'Leeds'], ['3', 'check', 'Gift wrap', 'checked'],
+    ['5', 'click', 'Basket', ''], ['6', 'navigate', 'Page Navigation', next], ['7', 'click', 'Place order', ''],
   ]);
   const json = JSON.parse((await kit.exportReview(review, 'json')).toString('utf8'));
-  expect(json.steps.map((s) => [s.sequence, s.action])).toEqual([[1, 'type'], [2, 'check'], [3, 'screenshot'], [4, 'click'], [5, 'navigate'], [6, 'click']]);
+  expect(json.steps.map((s) => [s.sequence, s.action])).toEqual([[1, 'navigate'], [2, 'type'], [3, 'check'], [4, 'screenshot'], [5, 'click'], [6, 'navigate'], [7, 'click']]);
   expect(JSON.stringify(json)).not.toContain('"selector"');
 });
 
@@ -76,7 +76,7 @@ test('EX07 Report details and Pass/Fail results are in every format', async () =
     expect(text, `${f}: actual result`).toContain('The list stayed empty');
   }
   for (const f of [...DOCUMENTS, 'csv']) {
-    expect(files[f], `${f}: summary`).toMatch(/FAILED — 1 passed, 1 failed, 2 not checked|FAILED \S+ 1 passed, 1 failed, 2 not checked/);
+    expect(files[f], `${f}: summary`).toMatch(/FAILED \S 1 passed, 1 failed, 2 not checked/);
     expect(files[f], `${f}: start time`).toMatch(/0[34]\/0[34]\/2026,? 0?9:15\s?AM/i);
     expect(files[f], `${f}: pass`).toMatch(/PASS\b/);
   }
@@ -94,7 +94,7 @@ test('EX08 Special characters come out as typed', async () => {
       await page.waitForTimeout(1_100);
     }
   });
-  expect(await kit.sentences(review)).toEqual(typed.map((v, i) => `Type "${v}" in Field ${i}`));
+  expect(await kit.sentences(review)).toEqual([kit.opens('/ex08'), ...typed.map((v, i) => `Type "${v}" in Field ${i}`)]);
   const files = await kit.exportAll(review);
   for (const f of ['docx', 'csv', 'markdown', 'json']) for (const v of typed) expect(files[f], `${f}: ${v}`).toContain(v);
   // The PDF's built-in font has no Arabic, Japanese or emoji (TODO T-75): it shows "?" and says so.
@@ -106,7 +106,7 @@ test('EX08 Special characters come out as typed', async () => {
 test('EX09 A value starting with "=" can\'t run as a formula in the spreadsheet', async () => {
   const formula = '=HYPERLINK("http://127.0.0.1/x","Open")';
   const { review } = await kit.record('/ex09', '<label for="n">Remark</label> <input id="n" size="60">', async (page) => { await kit.type(page, '#n', formula); });
-  const [row] = csvSteps(await kit.exportReview(review, 'csv'));
+  const [, row] = csvSteps(await kit.exportReview(review, 'csv'));
   expect(row.Value).toBe(`'${formula}`);
 });
 
@@ -126,12 +126,12 @@ test('EX10 EX11 Leaving screenshots out, or making them smaller', async () => {
   await review.locator('#ecIncludeScreenshots').uncheck();
   const without = await kit.exportReview(review, 'docx');
   expect(docxPictures(without)).toHaveLength(0);
-  expect(readable('docx', without)).toContain('1. Manual screenshot');
+  expect(readable('docx', without)).toContain('2. Manual screenshot');
   expect(pdfPictures(await kit.exportReview(review, 'pdf'))).toBe(0);
 });
 
 test('EX12 Preview shows the first five steps', async () => {
-  const names = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7'];
+  const names = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6'];
   const { review } = await kit.record('/ex12', names.map((n) => `<p><button type="button">${n}</button></p>`).join(''), async (page) => {
     for (const n of names) { await page.getByRole('button', { name: n }).click(); await page.waitForTimeout(150); }
   });
@@ -139,7 +139,7 @@ test('EX12 Preview shows the first five steps', async () => {
   await review.locator('#previewExportBtn').click();
   const dialog = review.locator('#exportPreviewModal');
   await expect(dialog.locator('.preview-note')).toContainText('7 steps in the full export');
-  expect(await dialog.locator('tbody tr td:nth-child(3)').allInnerTexts()).toEqual(names.slice(0, 5).map((n) => `Click "${n}"`));
+  expect(await dialog.locator('tbody tr td:nth-child(3)').allInnerTexts()).toEqual([kit.opens('/ex12'), ...names.slice(0, 4).map((n) => `Click "${n}"`)]);
   await review.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 });
@@ -204,7 +204,7 @@ test('EX17 Ctrl+Enter exports the selected session', async () => {
   await review.close();
   const popup = await popupOn(sessionId, 'csv');
   const bytes = await kit.savedFile(popup, () => popup.keyboard.press('ControlOrMeta+Enter'));
-  expect(csvSteps(bytes).map((r) => r['Field Name'])).toEqual(['Step one', 'Step two', 'Step three', 'Step four']);
+  expect(csvSteps(bytes).map((r) => r['Field Name'])).toEqual(['Page Navigation', 'Step two', 'Step three', 'Step four']);
 });
 
 test('EX18 Export image quality', async () => {
@@ -270,7 +270,7 @@ async function turnOnLocators() {
 test('LC01 The popup\'s switch turns it on for the next recording, and the review page shows confidence, Selenium and Playwright', async () => {
   await turnOnLocators();
   const { review } = await kit.record('/lc01', SHOP, useShop);
-  const first = review.locator('.step-card').first();
+  const first = review.locator('.step-card').nth(1); // the first step opens the page
   await expect(first.locator('.step-meta .step-locator-badge')).toHaveText(/^Locator \d+% · Verified$/);
   await first.locator('.step-locators > summary').click();
   const best = first.locator('.locator-item').first();
@@ -278,13 +278,13 @@ test('LC01 The popup\'s switch turns it on for the next recording, and the revie
   await expect(best.locator('.locator-value')).toHaveText('save-order');
   await expect(best.locator('.locator-snippet').nth(0)).toHaveText(/Selenium\s*By\.id\("save-order"\)/);
   await expect(best.locator('.locator-snippet').nth(1)).toHaveText(/Playwright\s*page\.locator\('#save-order'\)/);
-  await expect(review.locator('.step-meta .step-locator-badge')).toHaveCount(await review.locator('.step-card').count());
+  await expect(review.locator('.step-meta .step-locator-badge')).toHaveCount(await review.locator('.step-card').count() - 1);
 });
 
 test('LC03 Switched off, steps, review page and CSV have no locators', async () => {
   const { review, sessionId } = await kit.record('/lc03', SHOP, useShop);
   expect((await kit.steps(sessionId)).some((s) => 'locators' in s)).toBe(false);
-  await expect(review.locator('.step-card')).toHaveCount(4);
+  await expect(review.locator('.step-card')).toHaveCount(5);
   await expect(review.locator('.step-locator-badge, .step-locators')).toHaveCount(0);
   const rows = csvRows(await kit.exportReview(review, 'csv'));
   expect(rows.find((r) => r[0] === 'Step')).toEqual(['Step', 'Action', 'Field Name', 'Value', 'URL', 'Result', 'Actual Result']);
@@ -293,7 +293,7 @@ test('LC03 Switched off, steps, review page and CSV have no locators', async () 
 test('LC04 Saved locators find the right element when the page is opened again', async () => {
   await turnOnLocators();
   const { sessionId } = await kit.record('/lc04', SHOP, useShop);
-  const steps = await kit.steps(sessionId);
+  const steps = (await kit.steps(sessionId)).slice(1); // the first step opens the page
   const wanted = ['#save-order', '#email', '[data-testid="apply-coupon"]', '.x'];
   expect(steps).toHaveLength(wanted.length);
   const page = await kit.context.newPage();

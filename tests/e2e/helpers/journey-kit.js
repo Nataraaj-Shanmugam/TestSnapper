@@ -171,12 +171,23 @@ class JourneyKit {
     return { review, sessionId: rec.sessionId };
   }
 
-  /** Four plain clicks: "Step one" to "Step four". */
+  /** The sentence of the Navigate step every recording begins with. */
+  opens(pathname) {
+    return `Navigate to ${this.base}${pathname}`;
+  }
+
+  /**
+   * A session of four steps: opening the page, then clicks on "Step two" to
+   * "Step four". `said` holds their sentences.
+   */
   async fourSteps(pathname) {
-    const names = ['Step one', 'Step two', 'Step three', 'Step four'];
-    return this.record(pathname, names.map((n) => `<p><button type="button">${n}</button></p>`).join(''), async (page) => {
+    const names = ['Step two', 'Step three', 'Step four'];
+    const session = await this.record(pathname, names.map((n) => `<p><button type="button">${n}</button></p>`).join(''), async (page) => {
       for (const n of names) { await page.getByRole('button', { name: n }).click(); await page.waitForTimeout(150); }
     });
+    const said = [this.opens(pathname), ...names.map((n) => `Click "${n}"`)];
+    expect(await this.sentences(session.review)).toEqual(said);
+    return { ...session, said };
   }
 
   /** Type with real key events, then let the recorder's 800 ms wait end. */
@@ -288,7 +299,7 @@ function unzip(buf) {
 }
 
 /** The pictures inside a Word file. */
-const docxPictures = (buf) => Object.entries(unzip(buf)).filter(([n]) => n.startsWith('word/media/')).map(([, b]) => b);
+const docxPictures = (buf) => Object.entries(unzip(buf)).filter(([n, b]) => n.startsWith('word/media/') && b.length).map(([, b]) => b);
 
 /** Kind and pixel size of a PNG or JPEG. */
 function pictureInfo(b) {

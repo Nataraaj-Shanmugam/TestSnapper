@@ -51,7 +51,7 @@ test('RC04 Pause and Resume with the popup\'s buttons', async () => {
   await rec.target.getByRole('button', { name: 'After' }).click();
   await rec.target.waitForTimeout(400);
   const review = await kit.stop(rec);
-  expect(await kit.sentences(review)).toEqual(['Click "Before"', 'Click "After"']);
+  expect(await kit.sentences(review)).toEqual([kit.opens('/rc04'), 'Click "Before"', 'Click "After"']);
 });
 
 test('RC07 RC08 The popup\'s Screenshot button works, and its counters follow the recording', async () => {
@@ -60,17 +60,18 @@ test('RC07 RC08 The popup\'s Screenshot button works, and its counters follow th
   await rec.target.getByRole('button', { name: 'Two' }).click();
   await rec.target.waitForTimeout(600);
   const popup = await kit.popup();
-  await expect(popup.locator('#stepCount')).toHaveText('2');
+  await popup.waitForTimeout(800); // the numbers count up when the popup opens
+  await expect(popup.locator('#stepCount')).toHaveText('3'); // opening the page, and two clicks
   await expect(popup.locator('#screenshotCount')).toHaveText('0');
   await popup.locator('#screenshotBtn').click();
   await expect(popup.locator('#message')).toContainText('Screenshot captured');
-  await expect(popup.locator('#stepCount')).toHaveText('3', { timeout: 8_000 });
+  await expect(popup.locator('#stepCount')).toHaveText('4', { timeout: 8_000 });
   await expect(popup.locator('#screenshotCount')).toHaveText('1');
   await expect(popup.locator('#screenshotCount + .stat-label')).toHaveText('screenshot');
   const seconds = (await popup.locator('#sessionDuration').innerText()).split(':').reduce((m, s) => m * 60 + Number(s), 0);
   expect(seconds, 'the time runs').toBeGreaterThan(0);
   const review = await kit.stop(rec);
-  await expect(review.locator('.step-card').nth(2).locator('.step-thumb img')).toBeVisible();
+  await expect(review.locator('.step-card').nth(3).locator('.step-thumb img')).toBeVisible();
 });
 
 test('RC10 The floating panel appears with a running timer and goes away on Stop', async () => {
@@ -103,7 +104,7 @@ test('RC11 RC13 Pause, resume and stop with the floating panel', async () => {
   await rec.target.waitForTimeout(400);
   await panel.locator('#btn-stop').click();
   const review = await kit.reviewFor(rec.sessionId);
-  expect(await kit.sentences(review)).toEqual(['Click "Before"', 'Click "After"']);
+  expect(await kit.sentences(review)).toEqual([kit.opens('/rc11'), 'Click "Before"', 'Click "After"']);
   await expect(panel).toHaveCount(0);
 });
 
@@ -171,7 +172,7 @@ test('RC15 RC16 RC17 Keyboard shortcuts take a screenshot, pause, resume and sto
   await rec.target.getByRole('button', { name: 'Before' }).click();
   await shortcut(rec, 'capture_screenshot', 'Ctrl+Shift+S');
   await expect.poll(async () => actions((await kit.send(rec.ctl, { action: 'getSessionSteps', sessionId: rec.sessionId })).steps), { timeout: 8_000 })
-    .toEqual(['click', 'screenshot']);
+    .toEqual(['navigate', 'click', 'screenshot']);
   await shortcut(rec, 'toggle_recording', 'Ctrl+Shift+U');
   await expect(panel.locator('#btn-resume')).toBeVisible();
   await rec.target.getByRole('button', { name: 'During' }).click();
@@ -181,7 +182,7 @@ test('RC15 RC16 RC17 Keyboard shortcuts take a screenshot, pause, resume and sto
   await rec.target.waitForTimeout(400);
   await shortcut(rec, 'stop_recording', 'Ctrl+Shift+E');
   const review = await kit.reviewFor(rec.sessionId);
-  expect(await kit.sentences(review)).toEqual(['Click "Before"', 'Manual screenshot', 'Click "After"']);
+  expect(await kit.sentences(review)).toEqual([kit.opens('/rc15'), 'Click "Before"', 'Manual screenshot', 'Click "After"']);
 });
 
 test('RC18 The toolbar badge shows recording, paused and off', async () => {
@@ -232,7 +233,7 @@ test('RC21 Nothing done in other tabs is recorded', async () => {
   await rec.target.getByRole('button', { name: 'Recorded tab' }).click();
   await rec.target.waitForTimeout(400);
   const review = await kit.stop(rec);
-  expect(await kit.sentences(review)).toEqual(['Click "Recorded tab"']);
+  expect(await kit.sentences(review)).toEqual([kit.opens('/rc21'), 'Click "Recorded tab"']);
 });
 
 test('RC23 A recording carries on after Chrome restarts the background worker', async () => {
@@ -249,7 +250,7 @@ test('RC23 A recording carries on after Chrome restarts the background worker', 
   await expect(popup.locator('#stateText')).toHaveText('Recording');
   await popup.close();
   const review = await kit.stop(rec);
-  expect(await kit.sentences(review)).toEqual(['Click "Before restart"', 'Click "After restart"']);
+  expect(await kit.sentences(review)).toEqual([kit.opens('/rc23'), 'Click "Before restart"', 'Click "After restart"']);
 });
 
 test('RC24 After a browser crash the steps are kept and marked "Ended unexpectedly"', async () => {
@@ -277,7 +278,7 @@ test('RC24 After a browser crash the steps are kept and marked "Ended unexpected
     await expect(popup.locator('#sessionSummary')).toContainText('Ended unexpectedly');
     const review = await crash.review(sessionId);
     await expect(review.locator('#message')).toContainText('ended unexpectedly');
-    expect(await crash.sentences(review)).toEqual(['Click "Before the crash"']);
+    expect(await crash.sentences(review)).toEqual([crash.opens('/rc24'), 'Click "Before the crash"']);
   } finally {
     await crash.close();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -307,7 +308,7 @@ test('AC05 AC06 AC07 Dropdowns, checkboxes and radio buttons read as a person wo
   });
   const said = await kit.sentences(review);
   expect(said).toEqual([
-    'Select "United Arab Emirates" from Country', 'Check "Send me updates"', 'Uncheck "Send me updates"', 'Select "Express delivery"',
+    kit.opens('/ac05'), 'Select "United Arab Emirates" from Country', 'Check "Send me updates"', 'Uncheck "Send me updates"', 'Select "Express delivery"',
   ]);
 });
 
@@ -320,8 +321,8 @@ test('AC09 Several lines typed in a text box are one step, line breaks included'
     await page.waitForTimeout(1_200);
   });
   const steps = await kit.steps(sessionId);
-  expect(steps.map((s) => [s.action, s.fieldName, s.value])).toEqual([['type', 'Comment', 'First line\nSecond line']]);
-  const said = (await kit.sentences(review))[0];
+  expect(steps.slice(1).map((s) => [s.action, s.fieldName, s.value])).toEqual([['type', 'Comment', 'First line\nSecond line']]);
+  const said = (await kit.sentences(review))[1];
   expect(said).toContain('First line');
   expect(said).toContain('Second line');
 });
@@ -335,7 +336,7 @@ test('AC10 Choosing a file to upload is a step that names the file and the field
     await (await chooser).setFiles(file);
     await page.waitForTimeout(1_200);
   });
-  const said = await kit.sentences(review);
+  const said = (await kit.sentences(review)).slice(1);
   expect(said).toHaveLength(1);
   expect(said[0]).toContain('invoice-march.pdf');
   expect(said[0]).toContain('Attachment');
@@ -351,7 +352,7 @@ test('AC15 Following a link adds a Navigate step', async () => {
     await page.getByRole('button', { name: 'Continue' }).click();
     await page.waitForTimeout(400);
   });
-  expect(await kit.sentences(review)).toEqual(['Click "Open the next page"', `Navigate to ${next}`, 'Click "Continue"']);
+  expect(await kit.sentences(review)).toEqual([kit.opens('/ac15'), 'Click "Open the next page"', `Navigate to ${next}`, 'Click "Continue"']);
 });
 
 test('AC16 Route changes in a single-page app, and Back, add Navigate steps', async () => {
@@ -365,6 +366,6 @@ test('AC16 Route changes in a single-page app, and Back, add Navigate steps', as
     await page.waitForTimeout(1_500);
   });
   expect(await kit.sentences(review)).toEqual([
-    'Click "Orders"', `Navigate to ${kit.base}/ac16/orders`, `Navigate to ${kit.base}/ac16`,
+    kit.opens('/ac16'), 'Click "Orders"', `Navigate to ${kit.base}/ac16/orders`, `Navigate to ${kit.base}/ac16`,
   ]);
 });

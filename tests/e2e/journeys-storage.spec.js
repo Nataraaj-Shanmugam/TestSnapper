@@ -54,6 +54,6 @@ test('SE10 SE11 A warning above 85%, and a full store pauses the recording and s
   await rec.target.waitForTimeout(800);
   const review = await kit.stop(rec);
   const said = await kit.sentences(review);
-  expect(said[0]).toBe('Click "Before"');
+  expect(said.slice(0, 2)).toEqual([kit.opens('/se11'), 'Click "Before"']);
   expect(said[said.length - 1]).toBe('Click "After"');
 });

@@ -38,7 +38,7 @@ const folder = (p) => p.evaluate(async () => {
   return out;
 });
 
-const NAMES = ['Step one', 'Step two', 'Step three', 'Step four'];
+const NAMES = ['Page Navigation', 'Step two', 'Step three', 'Step four'];
 
 test('BK05 BK07 BK08 A save folder takes the existing sessions, follows edits and deletes, and can be re-authorized', async () => {
   test.setTimeout(120_000);
@@ -65,7 +65,7 @@ test('BK05 BK07 BK08 A save folder takes the existing sessions, follows edits an
   await expect.poll(async () => (await folder(review))[first.sessionId]?.name).toBe('Renamed in the folder');
   await review.locator('.step-card').nth(1).locator('.delete-btn').click();
   await expect(review.locator('.step-card')).toHaveCount(3);
-  await expect.poll(async () => (await folder(review))[first.sessionId]?.steps).toEqual(['Step one', 'Step three', 'Step four']);
+  await expect.poll(async () => (await folder(review))[first.sessionId]?.steps).toEqual(['Page Navigation', 'Step three', 'Step four']);
   await review.reload();
   await kit.reviewReady(review);
   await expect(review.locator('#sessionName')).toHaveValue('Renamed in the folder');

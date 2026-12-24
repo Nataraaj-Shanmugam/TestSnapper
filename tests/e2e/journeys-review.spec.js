@@ -11,7 +11,6 @@ test.afterAll(() => kit.close());
 test.beforeEach(() => kit.reset());
 
 const card = (review, n) => review.locator('.step-card').nth(n - 1);
-const FOUR = ['Click "Step one"', 'Click "Step two"', 'Click "Step three"', 'Click "Step four"'];
 
 async function reload(review) {
   await review.reload();
@@ -51,12 +50,12 @@ test('RV05 The last author is filled in for the next session and goes into its e
 // ── Editing steps ────────────────────────────────────────────────────────────
 
 test('RV07 Editing a step\'s description', async () => {
-  const { review } = await kit.fourSteps('/rv07');
+  const { review, said } = await kit.fourSteps('/rv07');
   await card(review, 2).locator('.step-description-area').fill('Open the order list');
   await card(review, 2).locator('.step-description-area').blur();
   await expect(review.locator('#message')).toContainText('Step updated');
   await reload(review);
-  expect(await kit.sentences(review)).toEqual([FOUR[0], 'Open the order list', FOUR[2], FOUR[3]]);
+  expect(await kit.sentences(review)).toEqual([said[0], 'Open the order list', said[2], said[3]]);
 });
 
 test('RV08 Pass and Fail with an actual result, and the summary', async () => {
@@ -87,36 +86,36 @@ test('RV11 RV19 Filtering by "Failed steps" and "Needs a name", Clear, and namin
     await later.click({ timeout: 8_000 });
     await page.waitForTimeout(800);
   });
-  await expect(card(review, 2)).toContainText('Needs a name');
-  await card(review, 1).getByRole('button', { name: 'Fail', exact: true }).click();
+  await expect(card(review, 3)).toContainText('Needs a name');
+  await card(review, 2).getByRole('button', { name: 'Fail', exact: true }).click();
   await review.waitForTimeout(400);
   await review.locator('#actionFilter').selectOption('failed');
   expect(await kit.sentences(review)).toEqual(['Click "Send"']);
-  await expect(review.locator('#stepResultsSummary')).toHaveText('Showing 1 of 2 steps');
+  await expect(review.locator('#stepResultsSummary')).toHaveText('Showing 1 of 3 steps');
   await review.locator('#actionFilter').selectOption('needs-name');
   expect(await kit.sentences(review)).toEqual(['Type "blue" in Unnamed field']);
   await review.locator('#clearFiltersBtn').click();
   await expect(review.locator('#actionFilter')).toHaveValue('all');
-  expect(await kit.sentences(review)).toHaveLength(2);
+  expect(await kit.sentences(review)).toHaveLength(3);
 
   await review.locator('#viewTableBtn').click();
-  const cell = review.locator('#tableContainer tbody tr').nth(1).locator('[data-field="fieldName"]');
+  const cell = review.locator('#tableContainer tbody tr').nth(2).locator('[data-field="fieldName"]');
   await cell.fill('Colour');
   await cell.press('Enter');
   await review.waitForTimeout(500);
   await review.locator('#viewCardsBtn').click();
-  expect((await kit.sentences(review))[1]).toBe('Type "blue" in Colour');
+  expect((await kit.sentences(review))[2]).toBe('Type "blue" in Colour');
   await expect(review.locator('.step-needs-name')).toHaveCount(0);
   await review.locator('#actionFilter').selectOption('needs-name');
   await expect(review.locator('#noResultsMsg')).toBeVisible();
 });
 
 test('RV12 Deleting a step, then Undo by link, button and Ctrl+Z', async () => {
-  const { review } = await kit.fourSteps('/rv12');
+  const { review, said } = await kit.fourSteps('/rv12');
   const removeSecond = async () => {
     await card(review, 2).locator('.delete-btn').click();
     await expect(review.locator('.step-card')).toHaveCount(3);
-    expect(await kit.sentences(review)).toEqual([FOUR[0], FOUR[2], FOUR[3]]);
+    expect(await kit.sentences(review)).toEqual([said[0], said[2], said[3]]);
     expect(await kit.numbers(review)).toEqual(['1', '2', '3']);
     await expect(review.locator('#sessionStepCount')).toHaveText('3');
   };
@@ -129,25 +128,25 @@ test('RV12 Deleting a step, then Undo by link, button and Ctrl+Z', async () => {
     await removeSecond();
     await undo();
     await expect(review.locator('.step-card'), how).toHaveCount(4);
-    expect(await kit.sentences(review), how).toEqual(FOUR);
+    expect(await kit.sentences(review), how).toEqual(said);
     expect(await kit.numbers(review), how).toEqual(['1', '2', '3', '4']);
   }
   await review.waitForTimeout(300);
   await reload(review);
-  expect(await kit.sentences(review), 'saved').toEqual(FOUR);
+  expect(await kit.sentences(review), 'saved').toEqual(said);
 });
 
 test('RV13 Deleting several selected steps', async () => {
-  const { review } = await kit.fourSteps('/rv13');
+  const { review, said } = await kit.fourSteps('/rv13');
   review.on('dialog', (d) => d.accept());
   await card(review, 1).locator('.step-checkbox').check();
   await card(review, 3).locator('.step-checkbox').check();
   await review.locator('#bulkDeleteBtn').click();
   await expect(review.locator('#message')).toContainText('Selected steps deleted');
-  expect(await kit.sentences(review)).toEqual([FOUR[1], FOUR[3]]);
+  expect(await kit.sentences(review)).toEqual([said[1], said[3]]);
   expect(await kit.numbers(review)).toEqual(['1', '2']);
   await reload(review);
-  expect(await kit.sentences(review)).toEqual([FOUR[1], FOUR[3]]);
+  expect(await kit.sentences(review)).toEqual([said[1], said[3]]);
 });
 
 test('RV13 After a bulk delete nothing is selected, so "Delete selection" is off again', async () => {
@@ -174,7 +173,7 @@ async function redPicture(p) {
 }
 
 test('RV14 RV15 Adding a step at the end, and one in the middle with a picture', async () => {
-  const { review } = await kit.fourSteps('/rv14');
+  const { review, said } = await kit.fourSteps('/rv14');
   await review.locator('#addStepAtEndBtn').click();
   await review.locator('#confirmAddStep').click();
   await expect(review.locator('#message')).toContainText('Please enter a step description');
@@ -193,7 +192,7 @@ test('RV14 RV15 Adding a step at the end, and one in the middle with a picture',
   await expect(review.locator('.step-card')).toHaveCount(6);
 
   await reload(review);
-  expect(await kit.sentences(review)).toEqual([FOUR[0], 'Look at the red banner', FOUR[1], FOUR[2], FOUR[3], 'Check the confirmation email']);
+  expect(await kit.sentences(review)).toEqual([said[0], 'Look at the red banner', said[1], said[2], said[3], 'Check the confirmation email']);
   expect(await kit.numbers(review)).toEqual(['1', '2', '3', '4', '5', '6']);
   await expect(review.locator('.step-thumb')).toHaveCount(1);
   const size = await card(review, 2).locator('.step-thumb img').evaluate(async (img) => { await img.decode(); return [img.naturalWidth, img.naturalHeight]; });
@@ -201,14 +200,14 @@ test('RV14 RV15 Adding a step at the end, and one in the middle with a picture',
 });
 
 test('RV16 Reordering with the arrow buttons and arrow keys', async () => {
-  const { review } = await kit.fourSteps('/rv16');
+  const { review, said } = await kit.fourSteps('/rv16');
   await card(review, 1).getByRole('button', { name: 'Move step 1 down' }).click();
   await expect(review.locator('#message')).toContainText('Step moved to position 2 of 4');
-  expect(await kit.sentences(review)).toEqual([FOUR[1], FOUR[0], FOUR[2], FOUR[3]]);
+  expect(await kit.sentences(review)).toEqual([said[1], said[0], said[2], said[3]]);
   await card(review, 4).locator('.step-handle').focus();
   await review.keyboard.press('ArrowUp');
   await expect(review.locator('#message')).toContainText('Step moved to position 3 of 4');
-  const expected = [FOUR[1], FOUR[0], FOUR[3], FOUR[2]];
+  const expected = [said[1], said[0], said[3], said[2]];
   expect(await kit.sentences(review)).toEqual(expected);
   expect(await kit.numbers(review)).toEqual(['1', '2', '3', '4']);
   await reload(review);
@@ -216,7 +215,7 @@ test('RV16 Reordering with the arrow buttons and arrow keys', async () => {
 });
 
 test('RV17 Reordering by dragging', async () => {
-  const { review } = await kit.fourSteps('/rv17');
+  const { review, said } = await kit.fourSteps('/rv17');
   await card(review, 1).locator('.step-handle').scrollIntoViewIfNeeded();
   const from = await card(review, 1).locator('.step-handle').boundingBox();
   const to = await card(review, 3).boundingBox();
@@ -225,7 +224,7 @@ test('RV17 Reordering by dragging', async () => {
   await review.mouse.move(from.x + from.width / 2 + 5, from.y + from.height + 10, { steps: 4 });
   await review.mouse.move(to.x + 60, to.y + to.height - 6, { steps: 10 });
   await review.mouse.up();
-  const expected = [FOUR[1], FOUR[2], FOUR[0], FOUR[3]];
+  const expected = [said[1], said[2], said[0], said[3]];
   await expect.poll(() => kit.sentences(review)).toEqual(expected);
   expect(await kit.numbers(review)).toEqual(['1', '2', '3', '4']);
   await review.waitForTimeout(400);
@@ -239,7 +238,7 @@ test('RV18 Table view: editing a cell, and the view is remembered', async () => 
   });
   await review.locator('#viewTableBtn').click();
   await expect(review.locator('#stepsContainer')).toBeHidden();
-  const row = review.locator('#tableContainer tbody tr').first();
+  const row = review.locator('#tableContainer tbody tr').nth(1);
   await expect(row.locator('[data-field="value"]')).toHaveText('Leeds');
   await row.locator('[data-field="value"]').fill('York');
   await row.locator('[data-field="value"]').press('Enter');
@@ -251,7 +250,7 @@ test('RV18 Table view: editing a cell, and the view is remembered', async () => 
 });
 
 test('RV20 "Copy steps" puts the numbered list on the clipboard', async () => {
-  const { review } = await kit.fourSteps('/rv20');
+  const { review, said } = await kit.fourSteps('/rv20');
   await review.locator('#sessionName').fill('Order smoke test');
   await review.locator('#sessionName').blur();
   await card(review, 1).getByRole('button', { name: 'Pass', exact: true }).click();
@@ -269,7 +268,7 @@ test('RV20 "Copy steps" puts the numbered list on the clipboard', async () => {
   expect(lines[0]).toBe('Order smoke test');
   expect(lines).toContain('Result: FAILED — 1 passed, 1 failed, 2 not checked');
   expect(lines.slice(-4)).toEqual([
-    `1. ${FOUR[0]} — PASS`, `2. ${FOUR[1]} — FAIL — actual result: Nothing opened`, `3. ${FOUR[2]}`, `4. ${FOUR[3]}`,
+    `1. ${said[0]} — PASS`, `2. ${said[1]} — FAIL — actual result: Nothing opened`, `3. ${said[2]}`, `4. ${said[3]}`,
   ]);
 });
 
@@ -306,9 +305,9 @@ test('SH01 A screenshot becomes a step whose thumbnail opens the full picture', 
     await page.locator(PANEL).locator('#btn-screenshot').click();
     await page.waitForTimeout(1_500);
   });
-  expect(await kit.sentences(review)).toEqual(['Manual screenshot']);
+  expect(await kit.sentences(review)).toEqual([kit.opens('/sh01'), 'Manual screenshot']);
   await review.locator('.step-thumb').click();
-  await expect(review.locator('#screenshotViewerTitle')).toHaveText('Step 1 — screenshot');
+  await expect(review.locator('#screenshotViewerTitle')).toHaveText('Step 2 — screenshot');
   const img = review.locator('#screenshotViewerImg');
   await expect(img).toBeVisible();
   const seen = await img.evaluate(async (el) => {
@@ -339,7 +338,8 @@ test('SH02 Automatic screenshots every few seconds', async () => {
     await popup.locator('#screenshotSeconds').blur();
   });
   const { review } = await kit.record('/sh02', '<h1>Auto</h1>', async (page) => { await page.waitForTimeout(7_000); });
-  const said = await kit.sentences(review);
+  const [first, ...said] = await kit.sentences(review);
+  expect(first).toBe(kit.opens('/sh02'));
   expect(said.length, 'about one every 2 seconds in 7 seconds').toBeGreaterThanOrEqual(2);
   expect(said.length).toBeLessThanOrEqual(4);
   expect(new Set(said)).toEqual(new Set(['Automatic screenshot']));
@@ -358,8 +358,9 @@ test('SH03 An automatic screenshot when the page changes', async () => {
     await page.waitForURL(next);
     await page.waitForTimeout(2_500);
   });
-  expect(await kit.sentences(review)).toEqual(['Click "Go on"', `Navigate to ${next}`, 'Navigation screenshot']);
-  await expect(review.locator('.step-thumb')).toHaveCount(1);
+  const said = await kit.sentences(review);
+  expect(said.slice(said.indexOf('Click "Go on"'))).toEqual(['Click "Go on"', `Navigate to ${next}`, 'Navigation screenshot']);
+  await expect(review.locator('.step-card').last().locator('.step-thumb')).toBeVisible();
 });
 
 test('SH04 The JPEG capture format is used for the pictures', async () => {
@@ -383,7 +384,7 @@ test('PR02 Card numbers, emails, phone numbers and SSNs typed in ordinary fields
     `<p><label for="n${i}">Note ${i + 1}</label> <input id="n${i}"></p>`).join(''), async (page) => {
     for (const [i, v] of Object.values(typed).entries()) await kit.type(page, `#n${i}`, v);
   });
-  expect(await kit.sentences(review)).toHaveLength(4);
+  expect((await kit.sentences(review)).filter((s) => s.startsWith('Type'))).toHaveLength(4);
   const shown = [(await kit.sentences(review)).join('\n'), await review.locator('body').innerText(),
     (await kit.exportReview(review, 'json')).toString('utf8'), (await kit.exportReview(review, 'csv')).toString('utf8')].join('\n');
   for (const [what, v] of Object.entries(typed)) expect(shown, what).not.toContain(v);

@@ -235,9 +235,9 @@ test('ST09 "Include timestamps" off', async () => {
 test('ST10 "Smart duplicate detection" on and off', async () => {
   const twice = async (pathname) => {
     const { review } = await kit.record(pathname, '<button type="button" oncontextmenu="event.preventDefault()">Row actions</button>', async (page) => {
-      for (let i = 0; i < 2; i++) { await page.getByRole('button').click({ button: 'right' }); await page.waitForTimeout(900); }
+      for (let i = 0; i < 2; i++) { await page.getByRole('button', { name: 'Row actions' }).click({ button: 'right' }); await page.waitForTimeout(900); }
     });
-    return kit.sentences(review);
+    return (await kit.sentences(review)).slice(1);
   };
   expect(await twice('/st10-on')).toEqual(['Right-click "Row actions"']);
   const popup = await kit.popup('settings');
