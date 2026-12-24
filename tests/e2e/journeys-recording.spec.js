@@ -1,0 +1,370 @@
+/**
+ * Journeys: recording control (RC) and what the recorder captures (AC).
+ * IDs are those in JOURNEYS.md.
+ */
+const { test, expect } = require('@playwright/test');
+const { execFileSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { JourneyKit, PANEL } = require('./helpers/journey-kit');
+const { HEADLESS } = require('./launch-options');
+
+const kit = new JourneyKit();
+test.beforeAll(() => kit.open());
+test.afterAll(() => kit.close());
+test.beforeEach(() => kit.reset());
+
+const button = (name) => `<p><button type="button">${name}</button></p>`;
+const actions = (steps) => steps.map((s) => s.action);
+
+// ── Recording control ────────────────────────────────────────────────────────
+
+test('RC02 Start on a Chrome page is refused with a message', async () => {
+  const internal = await kit.context.newPage();
+  await internal.goto('chrome://version');
+  const popup = await kit.popup();
+  await internal.bringToFront();
+  await popup.evaluate(() => document.getElementById('startBtn').click()); // the tab in front is the Chrome page
+  await expect(popup.locator('#message')).toContainText('Cannot record on Chrome internal pages');
+  await expect(popup.locator('#stateText')).toHaveText('Ready');
+  await expect(popup.locator('#startBtn')).toBeVisible();
+});
+
+test('RC04 Pause and Resume with the popup\'s buttons', async () => {
+  const rec = await kit.start('/rc04', button('Before') + button('During') + button('After'));
+  await rec.target.getByRole('button', { name: 'Before' }).click();
+  const popup = await kit.popup();
+  await popup.locator('#pauseBtn').click();
+  await expect(popup.locator('#message')).toContainText('Recording paused');
+  await expect(popup.locator('#stateText')).toHaveText('Paused');
+  await expect(popup.locator('#pauseBtn')).toBeHidden();
+  await expect(popup.locator('#resumeBtn')).toBeVisible();
+  await expect(popup.locator('#screenshotBtn')).toBeDisabled();
+  await rec.target.bringToFront();
+  await rec.target.getByRole('button', { name: 'During' }).click();
+  await popup.bringToFront();
+  await popup.locator('#resumeBtn').click();
+  await expect(popup.locator('#stateText')).toHaveText('Recording');
+  await expect(popup.locator('#pauseBtn')).toBeVisible();
+  await rec.target.bringToFront();
+  await rec.target.getByRole('button', { name: 'After' }).click();
+  await rec.target.waitForTimeout(400);
+  const review = await kit.stop(rec);
+  expect(await kit.sentences(review)).toEqual(['Click "Before"', 'Click "After"']);
+});
+
+test('RC07 RC08 The popup\'s Screenshot button works, and its counters follow the recording', async () => {
+  const rec = await kit.start('/rc08', button('One') + button('Two'));
+  await rec.target.getByRole('button', { name: 'One' }).click();
+  await rec.target.getByRole('button', { name: 'Two' }).click();
+  await rec.target.waitForTimeout(600);
+  const popup = await kit.popup();
+  await expect(popup.locator('#stepCount')).toHaveText('2');
+  await expect(popup.locator('#screenshotCount')).toHaveText('0');
+  await popup.locator('#screenshotBtn').click();
+  await expect(popup.locator('#message')).toContainText('Screenshot captured');
+  await expect(popup.locator('#stepCount')).toHaveText('3', { timeout: 8_000 });
+  await expect(popup.locator('#screenshotCount')).toHaveText('1');
+  await expect(popup.locator('#screenshotCount + .stat-label')).toHaveText('screenshot');
+  const seconds = (await popup.locator('#sessionDuration').innerText()).split(':').reduce((m, s) => m * 60 + Number(s), 0);
+  expect(seconds, 'the time runs').toBeGreaterThan(0);
+  const review = await kit.stop(rec);
+  await expect(review.locator('.step-card').nth(2).locator('.step-thumb img')).toBeVisible();
+});
+
+test('RC10 The floating panel appears with a running timer and goes away on Stop', async () => {
+  const rec = await kit.start('/rc10', button('One'));
+  const panel = rec.target.locator(PANEL);
+  await expect(panel.locator('.panel')).toBeVisible();
+  for (const id of ['btn-pause', 'btn-screenshot', 'btn-stop']) await expect(panel.locator(`#${id}`)).toBeVisible();
+  const first = await panel.locator('#time-display').innerText();
+  expect(first).toMatch(/^\d\d:\d\d$/);
+  await expect(panel.locator('#time-display')).not.toHaveText(first, { timeout: 4_000 });
+  await rec.target.getByRole('button', { name: 'One' }).click();
+  await kit.send(rec.ctl, { action: 'stopRecording' });
+  await expect(panel).toHaveCount(0);
+});
+
+test('RC11 RC13 Pause, resume and stop with the floating panel', async () => {
+  const rec = await kit.start('/rc11', button('Before') + button('During') + button('After'));
+  const panel = rec.target.locator(PANEL);
+  await rec.target.getByRole('button', { name: 'Before' }).click();
+  await panel.locator('#btn-pause').click();
+  await expect(panel.locator('#btn-resume')).toBeVisible();
+  await expect(panel.locator('#btn-pause')).toBeHidden();
+  const frozen = await panel.locator('#time-display').innerText();
+  await rec.target.getByRole('button', { name: 'During' }).click();
+  await rec.target.waitForTimeout(2_200);
+  await expect(panel.locator('#time-display'), 'the timer stands still while paused').toHaveText(frozen);
+  await panel.locator('#btn-resume').click();
+  await expect(panel.locator('#btn-pause')).toBeVisible();
+  await rec.target.getByRole('button', { name: 'After' }).click();
+  await rec.target.waitForTimeout(400);
+  await panel.locator('#btn-stop').click();
+  const review = await kit.reviewFor(rec.sessionId);
+  expect(await kit.sentences(review)).toEqual(['Click "Before"', 'Click "After"']);
+  await expect(panel).toHaveCount(0);
+});
+
+test('RC14 The panel moves by mouse and arrow keys, and stays there on the next page', async () => {
+  const next = kit.serve('/rc14-next', button('Next page button'));
+  const rec = await kit.start('/rc14', `<a id="go" href="${next}">Go on</a>`);
+  const page = rec.target;
+  const box = () => page.locator(PANEL).boundingBox();
+  const start = await box();
+  const grip = await page.locator(PANEL).locator('#time-display').boundingBox();
+  await page.mouse.move(grip.x + 5, grip.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(grip.x - 295, grip.y + 405, { steps: 8 });
+  await page.mouse.up();
+  const dragged = await box();
+  expect(dragged.x).toBeCloseTo(start.x - 300, -1);
+  expect(dragged.y).toBeCloseTo(start.y + 400, -1);
+
+  await page.locator(PANEL).locator('.panel').focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Shift+ArrowDown');
+  const nudged = await box();
+  expect(Math.round(nudged.x - dragged.x)).toBe(10);
+  expect(Math.round(nudged.y - dragged.y)).toBe(50);
+  await page.waitForTimeout(300);
+
+  await page.click('#go');
+  await page.waitForURL(next);
+  await page.waitForSelector(PANEL, { state: 'attached' });
+  await expect.poll(async () => Math.round((await box()).x)).toBe(Math.round(nudged.x));
+  expect(Math.round((await box()).y)).toBe(Math.round(nudged.y));
+});
+
+/**
+ * Press a Chrome keyboard shortcut. Playwright's own key events go to the page
+ * and never reach Chrome's shortcuts, so on a Linux display with xdotool the
+ * keys are pressed for real. Elsewhere the command is delivered to the
+ * background, after checking that Chrome has the keys bound to it.
+ */
+let realKeys = null;
+async function shortcut(rec, command, keys) {
+  if (realKeys === null) {
+    realKeys = false;
+    if (!HEADLESS && process.platform === 'linux') {
+      try { execFileSync('xdotool', ['version'], { stdio: 'ignore' }); realKeys = true; } catch { /* not installed */ }
+    }
+    console.log(`keyboard shortcuts: ${realKeys ? 'real key presses (xdotool)' : 'command delivered to the background'}`);
+  }
+  if (realKeys) {
+    await rec.target.bringToFront();
+    const windows = execFileSync('xdotool', ['search', '--onlyvisible', '--class', 'chrom']).toString().trim().split('\n');
+    execFileSync('xdotool', ['windowfocus', '--sync', windows[windows.length - 1]]);
+    execFileSync('xdotool', ['key', '--clearmodifiers', keys.toLowerCase()]);
+    return;
+  }
+  const bound = await rec.ctl.evaluate((c) => chrome.commands.getAll().then((all) => all.find((x) => x.name === c)?.shortcut), command);
+  expect(bound.replace(/\s/g, ''), `${command} is bound`).toMatch(/Ctrl\+Shift\+|⇧⌘|⌘⇧/);
+  const sw = kit.context.serviceWorkers()[0] || await kit.context.waitForEvent('serviceworker');
+  await sw.evaluate((c) => chrome.commands.onCommand.dispatch(c), command);
+}
+
+test('RC15 RC16 RC17 Keyboard shortcuts take a screenshot, pause, resume and stop', async () => {
+  const rec = await kit.start('/rc15', button('Before') + button('During') + button('After'));
+  const panel = rec.target.locator(PANEL);
+  await rec.target.getByRole('button', { name: 'Before' }).click();
+  await shortcut(rec, 'capture_screenshot', 'Ctrl+Shift+S');
+  await expect.poll(async () => actions((await kit.send(rec.ctl, { action: 'getSessionSteps', sessionId: rec.sessionId })).steps), { timeout: 8_000 })
+    .toEqual(['click', 'screenshot']);
+  await shortcut(rec, 'toggle_recording', 'Ctrl+Shift+U');
+  await expect(panel.locator('#btn-resume')).toBeVisible();
+  await rec.target.getByRole('button', { name: 'During' }).click();
+  await shortcut(rec, 'toggle_recording', 'Ctrl+Shift+U');
+  await expect(panel.locator('#btn-pause')).toBeVisible();
+  await rec.target.getByRole('button', { name: 'After' }).click();
+  await rec.target.waitForTimeout(400);
+  await shortcut(rec, 'stop_recording', 'Ctrl+Shift+E');
+  const review = await kit.reviewFor(rec.sessionId);
+  expect(await kit.sentences(review)).toEqual(['Click "Before"', 'Manual screenshot', 'Click "After"']);
+});
+
+test('RC18 The toolbar badge shows recording, paused and off', async () => {
+  const rec = await kit.start('/rc18', button('One'));
+  const badge = () => rec.ctl.evaluate(async (tabId) => ({
+    text: await chrome.action.getBadgeText({ tabId }), title: await chrome.action.getTitle({ tabId }),
+  }), rec.tabId);
+  expect(await badge()).toEqual({ text: '●', title: 'TestSnapper - Recording' });
+  await kit.send(rec.ctl, { action: 'pauseRecording' });
+  expect(await badge()).toEqual({ text: '❚❚', title: 'TestSnapper - Paused' });
+  await kit.send(rec.ctl, { action: 'resumeRecording' });
+  expect((await badge()).text).toBe('●');
+  await kit.send(rec.ctl, { action: 'stopRecording' });
+  expect(await badge()).toEqual({ text: '', title: 'TestSnapper - Record UI Tests' });
+});
+
+test('RC20 A paused recording stays paused after the page changes', async () => {
+  const next = kit.serve('/rc20-next', button('Paused click') + button('Resumed click'));
+  const rec = await kit.start('/rc20', `${button('First')}<a id="go" href="${next}">Go on</a>`);
+  const panel = rec.target.locator(PANEL);
+  await rec.target.getByRole('button', { name: 'First' }).click();
+  await panel.locator('#btn-pause').click();
+  await expect(panel.locator('#btn-resume')).toBeVisible();
+  await rec.target.click('#go');
+  await rec.target.waitForURL(next);
+  await expect(panel.locator('#btn-resume')).toBeVisible({ timeout: 8_000 });
+  await rec.target.getByRole('button', { name: 'Paused click' }).click();
+  await panel.locator('#btn-resume').click();
+  await expect(panel.locator('#btn-pause')).toBeVisible();
+  await rec.target.getByRole('button', { name: 'Resumed click' }).click();
+  await rec.target.waitForTimeout(400);
+  const review = await kit.stop(rec);
+  const said = await kit.sentences(review);
+  expect(said).toContain('Click "First"');
+  expect(said).toContain('Click "Resumed click"');
+  expect(said.join('\n')).not.toMatch(/Paused click|Go on/);
+});
+
+test('RC21 Nothing done in other tabs is recorded', async () => {
+  const rec = await kit.start('/rc21', button('Recorded tab'));
+  const other = await kit.context.newPage();
+  await other.goto(kit.serve('/rc21-other', button('Other tab')));
+  await other.waitForTimeout(500);
+  await expect(other.locator(PANEL), 'no panel in the other tab').toHaveCount(0);
+  await other.getByRole('button', { name: 'Other tab' }).click();
+  await other.waitForTimeout(500);
+  await rec.target.bringToFront();
+  await rec.target.getByRole('button', { name: 'Recorded tab' }).click();
+  await rec.target.waitForTimeout(400);
+  const review = await kit.stop(rec);
+  expect(await kit.sentences(review)).toEqual(['Click "Recorded tab"']);
+});
+
+test('RC23 A recording carries on after Chrome restarts the background worker', async () => {
+  const rec = await kit.start('/rc23', button('Before restart') + button('After restart'));
+  await rec.target.getByRole('button', { name: 'Before restart' }).click();
+  await rec.target.waitForTimeout(500);
+  const cdp = await kit.context.newCDPSession(rec.ctl);
+  await cdp.send('ServiceWorker.enable');
+  await cdp.send('ServiceWorker.stopAllWorkers');
+  await rec.target.waitForTimeout(500);
+  await rec.target.getByRole('button', { name: 'After restart' }).click();
+  await rec.target.waitForTimeout(1_500);
+  const popup = await kit.popup();
+  await expect(popup.locator('#stateText')).toHaveText('Recording');
+  await popup.close();
+  const review = await kit.stop(rec);
+  expect(await kit.sentences(review)).toEqual(['Click "Before restart"', 'Click "After restart"']);
+});
+
+test('RC24 After a browser crash the steps are kept and marked "Ended unexpectedly"', async () => {
+  test.skip(process.platform === 'win32', 'ends the browser with a POSIX signal');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ts-crash-'));
+  const crash = new JourneyKit();
+  await crash.open({ userDataDir: dir });
+  let sessionId;
+  try {
+    const rec = await crash.start('/rc24', button('Before the crash'));
+    sessionId = rec.sessionId;
+    await rec.target.getByRole('button', { name: 'Before the crash' }).click();
+    await rec.target.waitForTimeout(1_000);
+    const closed = crash.context.waitForEvent('close', { timeout: 15_000 });
+    const pids = execFileSync('ps', ['-axww', '-o', 'pid=,args=']).toString().split('\n')
+      .filter((l) => l.includes(`--user-data-dir=${dir}`) && !l.includes('--type=')).map((l) => parseInt(l, 10));
+    expect(pids.length, 'the browser process is found').toBeGreaterThan(0);
+    for (const pid of pids) process.kill(pid, 'SIGKILL');
+    await closed;
+
+    fs.rmSync(path.join(dir, 'SingletonLock'), { force: true });
+    await crash.open({ userDataDir: dir });
+    const popup = await crash.popup('export');
+    await popup.locator('#sessionDropdown').selectOption(sessionId);
+    await expect(popup.locator('#sessionSummary')).toContainText('Ended unexpectedly');
+    const review = await crash.review(sessionId);
+    await expect(review.locator('#message')).toContainText('ended unexpectedly');
+    expect(await crash.sentences(review)).toEqual(['Click "Before the crash"']);
+  } finally {
+    await crash.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ── Capturing actions ────────────────────────────────────────────────────────
+
+test('AC05 AC06 AC07 Dropdowns, checkboxes and radio buttons read as a person would say them', async () => {
+  const { review } = await kit.record('/ac05', `
+    <p><label for="country">Country</label> <select id="country"><option value="">Choose</option><option value="in">India</option><option value="ae">United Arab Emirates</option></select></p>
+    <p><label><input type="checkbox" id="terms"> Send me updates</label></p>
+    <p><label><input type="radio" name="ship" value="std"> Standard delivery</label>
+       <label><input type="radio" name="ship" value="exp" id="exp"> Express delivery</label></p>`,
+  async (page) => {
+    // Picked by typing its first letter: selectOption() sends events the recorder rightly ignores.
+    await page.locator('#country').focus();
+    await page.keyboard.press('u');
+    await expect(page.locator('#country')).toHaveValue('ae');
+    await page.waitForTimeout(1_000);
+    await page.locator('#terms').click();
+    await page.waitForTimeout(700);
+    await page.locator('#terms').click();
+    await page.waitForTimeout(700);
+    await page.locator('#exp').click();
+    await page.waitForTimeout(700);
+  });
+  const said = await kit.sentences(review);
+  expect(said).toEqual([
+    'Select "United Arab Emirates" from Country', 'Check "Send me updates"', 'Uncheck "Send me updates"', 'Select "Express delivery"',
+  ]);
+});
+
+test('AC09 Several lines typed in a text box are one step, line breaks included', async () => {
+  const { review, sessionId } = await kit.record('/ac09', '<label for="c">Comment</label><br><textarea id="c" rows="4"></textarea>', async (page) => {
+    await page.locator('#c').click();
+    await page.keyboard.type('First line', { delay: 12 });
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Second line', { delay: 12 });
+    await page.waitForTimeout(1_200);
+  });
+  const steps = await kit.steps(sessionId);
+  expect(steps.map((s) => [s.action, s.fieldName, s.value])).toEqual([['type', 'Comment', 'First line\nSecond line']]);
+  const said = (await kit.sentences(review))[0];
+  expect(said).toContain('First line');
+  expect(said).toContain('Second line');
+});
+
+test('AC10 Choosing a file to upload is a step that names the file and the field', async ({}, info) => {
+  const file = info.outputPath('invoice-march.pdf');
+  fs.writeFileSync(file, 'test');
+  const { review } = await kit.record('/ac10', '<label for="f">Attachment</label> <input type="file" id="f">', async (page) => {
+    const chooser = page.waitForEvent('filechooser');
+    await page.locator('#f').click();
+    await (await chooser).setFiles(file);
+    await page.waitForTimeout(1_200);
+  });
+  const said = await kit.sentences(review);
+  expect(said).toHaveLength(1);
+  expect(said[0]).toContain('invoice-march.pdf');
+  expect(said[0]).toContain('Attachment');
+});
+
+test('AC15 Following a link adds a Navigate step', async () => {
+  const next = kit.serve('/ac15-next', button('Continue'));
+  const { review } = await kit.record('/ac15', `<a href="${next}">Open the next page</a>`, async (page) => {
+    await page.getByRole('link', { name: 'Open the next page' }).click();
+    await page.waitForURL(next);
+    await page.waitForSelector(PANEL, { state: 'attached' });
+    await page.waitForTimeout(500);
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.waitForTimeout(400);
+  });
+  expect(await kit.sentences(review)).toEqual(['Click "Open the next page"', `Navigate to ${next}`, 'Click "Continue"']);
+});
+
+test('AC16 Route changes in a single-page app, and Back, add Navigate steps', async () => {
+  const { review } = await kit.record('/ac16', `${button('Orders')}<p id="view">Home</p><script>
+    document.querySelector('button').addEventListener('click', () => { history.pushState({}, '', '/ac16/orders'); view.textContent = 'Orders'; });
+    addEventListener('popstate', () => { view.textContent = 'Home'; });</script>`, async (page) => {
+    await page.getByRole('button', { name: 'Orders' }).click();
+    await page.waitForTimeout(1_500); // the address is checked once a second
+    await page.goBack();
+    await expect(page.locator('#view')).toHaveText('Home');
+    await page.waitForTimeout(1_500);
+  });
+  expect(await kit.sentences(review)).toEqual([
+    'Click "Orders"', `Navigate to ${kit.base}/ac16/orders`, `Navigate to ${kit.base}/ac16`,
+  ]);
+});

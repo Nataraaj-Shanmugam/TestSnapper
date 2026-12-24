@@ -1,0 +1,47 @@
+# The user journeys in tests/e2e/JOURNEYS.md: unit tests, build and the whole
+# end-to-end suite in a real Chromium, without touching ci.yml. Runs on the
+# journeys branch and by hand. While tests are being written, "[only: words]"
+# in the last commit message runs just the tests whose file or title matches,
+# and "[repeat: n]" runs each test n times.
+name: End-to-end journeys
+
+on:
+  push:
+    branches: ['test/e2e-journeys-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  journeys:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run setup-libs
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      # Presses Chrome's own keyboard shortcuts, which Playwright can't.
+      - run: sudo apt-get install -y xdotool
+      - name: End-to-end tests
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          only=$(printf '%s' "$MESSAGE" | sed -n 's/.*\[only: \([^]]*\)\].*/\1/p' | head -1)
+          repeat=$(printf '%s' "$MESSAGE" | sed -n 's/.*\[repeat: \([0-9]*\)\].*/\1/p' | head -1)
+          args=(--repeat-each="${repeat:-1}")
+          if [ -n "$only" ]; then args+=(-g "$only"); fi
+          xvfb-run --auto-servernum --server-args='-screen 0 1400x1000x24' npx playwright test "${args[@]}"
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
