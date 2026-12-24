@@ -208,7 +208,7 @@ test('EX17 Ctrl+Enter exports the selected session', async () => {
 });
 
 test('EX18 Export image quality', async () => {
-  const { review } = await kit.record('/ex18', '<div style="height:400px;background:#fff">Plain text page</div>', async (page) => { await shot(page); });
+  const { review } = await kit.record('/ex18', `<style>body{padding:0!important;margin:0}</style><div style="font:11px/11px monospace;font-weight:bold">${'WWMM#### '.repeat(900)}</div>`, async (page) => { await shot(page); });
   const kind = async () => pictureInfo(docxPictures(await kit.exportReview(review, 'docx'))[0]).type;
   expect(await kind(), 'Auto keeps text sharp').toBe('png');
   const popup = await kit.popup('settings');

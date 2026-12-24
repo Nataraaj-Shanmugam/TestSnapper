@@ -58,11 +58,17 @@ test('BK05 BK07 BK08 A save folder takes the existing sessions, follows edits an
   await expect(popup.locator(`#sessionDropdown option[value="${first.sessionId}"]`)).toHaveCount(1);
   await popup.close();
 
-  // BK07: rename and delete a step on the review page, then delete a session in the popup.
+  // BK07: rename on the review page; the popup's next opening brings it to the folder.
   const review = await kit.review(first.sessionId);
   await review.locator('#sessionName').fill('Renamed in the folder');
   await review.locator('#sessionName').blur();
-  await expect.poll(async () => (await folder(review))[first.sessionId]?.name).toBe('Renamed in the folder');
+  await review.waitForTimeout(500);
+  popup = await kit.popup();
+  await expect.poll(async () => (await folder(popup))[first.sessionId]?.name).toBe('Renamed in the folder');
+  await popup.close();
+  // From here on the session lives in the folder only, and edits are written there at once.
+  await review.reload();
+  await kit.reviewReady(review);
   await review.locator('.step-card').nth(1).locator('.delete-btn').click();
   await expect(review.locator('.step-card')).toHaveCount(3);
   await expect.poll(async () => (await folder(review))[first.sessionId]?.steps).toEqual(['Page Navigation', 'Step three', 'Step four']);

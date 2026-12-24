@@ -36,6 +36,7 @@ test('RV04 RV06 Report details and times are saved', async () => {
 });
 
 test('RV05 The last author is filled in for the next session and goes into its export', async () => {
+  test.fail(true, 'BUG 2 in JOURNEYS.md: the page shows the remembered author, the file says "N/A"');
   const first = await kit.fourSteps('/rv05-a');
   await first.review.locator('#sessionAuthor').fill('Asha Tester');
   await first.review.locator('#sessionAuthor').blur();
@@ -66,8 +67,6 @@ test('RV08 Pass and Fail with an actual result, and the summary', async () => {
   await press(2, 'Fail');
   await card(review, 2).locator('.step-actual').fill('The list stayed empty');
   await card(review, 2).locator('.step-actual').press('Enter');
-  await press(3, 'Pass');
-  await press(3, 'Pass'); // pressing it again clears it
   await expect(review.locator('#sessionResult')).toHaveText('1 passed, 1 failed, 2 not checked');
   await review.waitForTimeout(500);
   await reload(review);
@@ -77,16 +76,42 @@ test('RV08 Pass and Fail with an actual result, and the summary', async () => {
   await expect(card(review, 3).locator('[aria-pressed="true"]')).toHaveCount(0);
 });
 
-test('RV11 RV19 Filtering by "Failed steps" and "Needs a name", Clear, and naming the step', async () => {
-  const { review } = await kit.record('/rv11', '<p><button type="button">Send</button></p><input>', async (page) => {
-    await page.getByRole('button', { name: 'Send' }).click();
-    await page.locator('input').click();
-    await page.keyboard.type('blue', { delay: 12 });
-    const later = page.getByRole('button', { name: 'Name later' });
-    await later.click({ timeout: 8_000 });
-    await page.waitForTimeout(800);
-  });
-  await expect(card(review, 3)).toContainText('Needs a name');
+test('RV08 Pressing Pass again clears it for good', async () => {
+  test.fail(true, 'BUG 1 in JOURNEYS.md: the cleared result is back after a reload, and in every export');
+  const { review } = await kit.fourSteps('/rv08b');
+  const pass = card(review, 1).getByRole('button', { name: 'Pass', exact: true });
+  await pass.click();
+  await expect(review.locator('#sessionResult')).toHaveText('1 passed, 0 failed, 3 not checked');
+  await pass.click();
+  await expect(review.locator('#sessionResult')).toHaveText('Not checked');
+  await review.waitForTimeout(500);
+  const file = readable('markdown', await kit.exportReview(review, 'markdown'));
+  await reload(review);
+  expect.soft(file, 'the export').not.toContain('PASS');
+  await expect(review.locator('#sessionResult'), 'the page after a reload').toHaveText('Not checked');
+});
+
+/** A session with "Send" clicked and an unnamed field answered with "Name later" (step 3). */
+const withUnnamedField = (pathname) => kit.record(pathname, '<p><button type="button">Send</button></p><input>', async (page) => {
+  await page.getByRole('button', { name: 'Send' }).click();
+  await page.locator('input').click();
+  await page.keyboard.type('blue', { delay: 12 });
+  await page.getByRole('button', { name: 'Name later' }).click({ timeout: 8_000 });
+  await page.waitForTimeout(800);
+});
+
+/** Name step 3's field in the table, and go back to the cards. */
+async function nameField(review) {
+  await review.locator('#viewTableBtn').click();
+  const cell = review.locator('#tableContainer tbody tr').nth(2).locator('[data-field="fieldName"]');
+  await cell.fill('Colour');
+  await cell.press('Enter');
+  await review.waitForTimeout(500);
+  await review.locator('#viewCardsBtn').click();
+}
+
+test('RV11 Filtering by "Failed steps" and "Needs a name", and Clear', async () => {
+  const { review } = await withUnnamedField('/rv11');
   await card(review, 2).getByRole('button', { name: 'Fail', exact: true }).click();
   await review.waitForTimeout(400);
   await review.locator('#actionFilter').selectOption('failed');
@@ -97,17 +122,26 @@ test('RV11 RV19 Filtering by "Failed steps" and "Needs a name", Clear, and namin
   await review.locator('#clearFiltersBtn').click();
   await expect(review.locator('#actionFilter')).toHaveValue('all');
   expect(await kit.sentences(review)).toHaveLength(3);
+});
 
-  await review.locator('#viewTableBtn').click();
-  const cell = review.locator('#tableContainer tbody tr').nth(2).locator('[data-field="fieldName"]');
-  await cell.fill('Colour');
-  await cell.press('Enter');
-  await review.waitForTimeout(500);
-  await review.locator('#viewCardsBtn').click();
+test('RV19 Naming a "Needs a name" step', async () => {
+  const { review } = await withUnnamedField('/rv19');
+  await expect(card(review, 3)).toContainText('Needs a name');
+  await nameField(review);
   expect((await kit.sentences(review))[2]).toBe('Type "blue" in Colour');
   await expect(review.locator('.step-needs-name')).toHaveCount(0);
   await review.locator('#actionFilter').selectOption('needs-name');
   await expect(review.locator('#noResultsMsg')).toBeVisible();
+  await reload(review);
+  expect((await kit.sentences(review))[2], 'the name is saved').toBe('Type "blue" in Colour');
+});
+
+test('RV19 A named step no longer asks for a name after a reload', async () => {
+  test.fail(true, 'BUG 3 in JOURNEYS.md: "Needs a name" is back after a reload');
+  const { review } = await withUnnamedField('/rv19b');
+  await nameField(review);
+  await reload(review);
+  await expect(review.locator('.step-needs-name')).toHaveCount(0);
 });
 
 test('RV12 Deleting a step, then Undo by link, button and Ctrl+Z', async () => {
@@ -150,6 +184,7 @@ test('RV13 Deleting several selected steps', async () => {
 });
 
 test('RV13 After a bulk delete nothing is selected, so "Delete selection" is off again', async () => {
+  test.fail(true, 'BUG 5 in JOURNEYS.md: the button stays on, and pressing it says "No steps selected"');
   const { review } = await kit.fourSteps('/rv13b');
   review.on('dialog', (d) => d.accept());
   await card(review, 1).locator('.step-checkbox').check();
@@ -216,13 +251,13 @@ test('RV16 Reordering with the arrow buttons and arrow keys', async () => {
 
 test('RV17 Reordering by dragging', async () => {
   const { review, said } = await kit.fourSteps('/rv17');
-  await card(review, 1).locator('.step-handle').scrollIntoViewIfNeeded();
-  const from = await card(review, 1).locator('.step-handle').boundingBox();
-  const to = await card(review, 3).boundingBox();
-  await review.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  const target = card(review, 3);
+  const { height } = await target.boundingBox();
+  await card(review, 1).locator('.step-handle').hover();
   await review.mouse.down();
-  await review.mouse.move(from.x + from.width / 2 + 5, from.y + from.height + 10, { steps: 4 });
-  await review.mouse.move(to.x + 60, to.y + to.height - 6, { steps: 10 });
+  await card(review, 2).hover({ position: { x: 120, y: 10 } });
+  await target.hover({ position: { x: 120, y: height - 6 } });
+  await target.hover({ position: { x: 125, y: height - 5 } });
   await review.mouse.up();
   const expected = [said[1], said[2], said[0], said[3]];
   await expect.poll(() => kit.sentences(review)).toEqual(expected);

@@ -87,7 +87,10 @@ class JourneyKit {
   async popup(tab) {
     const p = await this.ext(POPUP);
     await expect(p.locator('#versionFooter')).toContainText(/v\d/, { timeout: 15_000 });
-    if (tab) await p.locator(`#tab-${tab}`).click();
+    if (tab) {
+      await p.locator(`#tab-${tab}`).click();
+      await p.waitForTimeout(400); // opening Export reads the session list again
+    }
     return p;
   }
 

@@ -342,6 +342,33 @@ test('AC10 Choosing a file to upload is a step that names the file and the field
   expect(said[0]).toContain('Attachment');
 });
 
+test('AC10 The file step shows the file\'s name, not Chrome\'s made-up folder', async ({}, info) => {
+  test.fail(true, 'BUG 6 in JOURNEYS.md: it reads Type "C:\\fakepath\\photo.png" in Photo');
+  const file = info.outputPath('photo.png');
+  fs.writeFileSync(file, 'test');
+  const { review } = await kit.record('/ac10b', '<label for="f">Photo</label> <input type="file" id="f">', async (page) => {
+    const chooser = page.waitForEvent('filechooser');
+    await page.locator('#f').click();
+    await (await chooser).setFiles(file);
+    await page.waitForTimeout(1_200);
+  });
+  const said = (await kit.sentences(review)).slice(1);
+  console.log(`file step: ${said}`);
+  expect(said[0]).not.toContain('fakepath');
+});
+
+test('Not in the list: typing in a rich-text editor is recorded', async () => {
+  test.fail(true, 'BUG 4 in JOURNEYS.md: nothing is recorded for a contenteditable editor');
+  const { review } = await kit.record('/rich-text', '<div id="ed" contenteditable="true" role="textbox" aria-label="Message" style="min-height:60px;border:1px solid"></div>', async (page) => {
+    await kit.type(page, '#ed', 'Hello team');
+    await page.locator('body').click({ position: { x: 5, y: 600 } }).catch(() => {});
+    await page.waitForTimeout(1_000);
+  });
+  const said = await kit.sentences(review);
+  console.log(`rich-text steps: ${JSON.stringify(said)}`);
+  expect(said.join('\n')).toContain('Hello team');
+});
+
 test('AC15 Following a link adds a Navigate step', async () => {
   const next = kit.serve('/ac15-next', button('Continue'));
   const { review } = await kit.record('/ac15', `<a href="${next}">Open the next page</a>`, async (page) => {
