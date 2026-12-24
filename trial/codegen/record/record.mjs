@@ -58,6 +58,12 @@ async function recordOne(j) {
       await f.evaluate((code) => { if (!window.LocatorChecker) (0, eval)(code); }, CHECKER);
       return h.evaluate((el) => new window.LocatorChecker(new window.SelectorEngine()).collect(el, { checkedAt: 'click', budgetMs: 200 }));
     };
+    /** The plan's F7 stores each field's kind with the step; 1.1.11 doesn't, so it is noted for every field. */
+    const noteField = async (loc) => {
+      const f = await loc.evaluate((el) => ({ tag: el.localName, type: el.getAttribute('type') || '' }));
+      const s = (await steps()).filter((x) => ['type', 'select', 'check', 'select_radio'].includes(x.action)).at(-1);
+      notes.push({ kind: 'field', onStep: s?.sequence, ...f });
+    };
     const verify = async (where, sel, on, kind) => {
       const loc = on.locator(sel).first();
       await loc.waitFor({ state: 'visible', timeout: 15000 });
@@ -72,6 +78,7 @@ async function recordOne(j) {
         await page.waitForTimeout(600);
         await page.keyboard.type(text, { delay: 60 });
         await page.waitForTimeout(1300);
+        await noteField(page.locator(sel).first());
         if (opts.enter) { await page.keyboard.press('Enter'); await page.waitForTimeout(1500); }
         await settle();
       },
@@ -79,6 +86,7 @@ async function recordOne(j) {
         await page.frameLocator(frame).locator(sel).click();
         await page.keyboard.type(text, { delay: 40 });
         await page.waitForTimeout(1300);
+        await noteField(page.frameLocator(frame).locator(sel));
         await settle();
       },
       // Arrow keys, as a keyboard user does: selectOption() fires script events, which the recorder ignores.
@@ -91,6 +99,7 @@ async function recordOne(j) {
         const now = await loc.evaluate((el) => el.options[el.selectedIndex].text.trim());
         if (now !== label) throw new Error(`select ${sel}: wanted ${label}, got ${now}`);
         await settle();
+        await noteField(page.locator(sel).first());
       },
       async hover(sel) {
         const loc = page.locator(sel).first();

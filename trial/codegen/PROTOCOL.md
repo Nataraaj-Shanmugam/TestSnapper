@@ -9,7 +9,8 @@ the expected value of its check is changed.
 
 1. Recordings come from the built extension (master c19fe18) driven by real mouse and keyboard input
    in Chromium, exported with the product's own JSON export, with *Capture locators* on.
-2. What 1.1.11 cannot record (checks, dialogs, new tabs, hovers, whether an address was typed) is
+2. What 1.1.11 cannot record (checks, dialogs, new tabs, hovers, whether an address was typed, what kind of field a
+   value went into) is
    noted by the recording script in `notes`. Locators in notes come from the product's own
    `LocatorChecker`, run on the element. Nobody types a locator by hand.
 3. Tests are written by `translate/`, a small script holding the plan's rules, so no single test can

@@ -59,7 +59,7 @@ export const JOURNEYS = [
   { id: 'J2', name: 'Wikipedia article search', url: 'https://en.wikipedia.org/wiki/Main_Page', async run(t) {
     await t.type('input[name=search] >> visible=true', 'Acceptance testing', { enter: true });
     await t.verifyText('h1', 'after');
-    await t.click('#mw-content-text p a[href^="/wiki/"]:not([href*=":"]) >> visible=true >> nth=1');
+    await t.click('#mw-content-text p a[title]:not([title*=":"]) >> visible=true >> nth=1');
     await t.verifyText('h1', 'after');
     await t.click('#ca-talk a');
     await t.click('#ca-history a');
