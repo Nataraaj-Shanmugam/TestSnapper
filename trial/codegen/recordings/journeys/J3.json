@@ -1,0 +1,513 @@
+{
+  "journey": {
+    "id": "J3",
+    "name": "GitHub repository browsing"
+  },
+  "start": "https://github.com/SeleniumHQ/selenium",
+  "viewport": {
+    "width": 1366,
+    "height": 900
+  },
+  "locale": "en-US",
+  "recording": {
+    "session": {
+      "id": "9108bba8-24e0-40cf-9cd7-f66494340e90",
+      "name": "Untitled Session",
+      "createdAt": "2026-12-24T00:23:27.952Z",
+      "author": "",
+      "startTime": "2026-12-24T00:23:27.952Z",
+      "endTime": "2026-12-24T00:23:39.505Z",
+      "environment": {
+        "title": "GitHub - SeleniumHQ/selenium: A browser automation framework and ecosystem. · GitHub",
+        "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36",
+        "url": "https://github.com/SeleniumHQ/selenium",
+        "viewport": {
+          "height": 900,
+          "width": 1366
+        }
+      },
+      "testCaseId": "",
+      "buildVersion": "",
+      "testEnvironment": "",
+      "ticketRef": "",
+      "stepCount": 13,
+      "results": {
+        "passed": 0,
+        "failed": 0,
+        "notChecked": 13
+      }
+    },
+    "steps": [
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "GitHub - SeleniumHQ/selenium: A browser automation framework and ecosystem. · GitHub",
+        "url": "https://github.com/SeleniumHQ/selenium",
+        "value": "https://github.com/SeleniumHQ/selenium",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "db81eae2-bb54-4d16-bba2-a80e6134856d",
+        "sessionId": "9108bba8-24e0-40cf-9cd7-f66494340e90",
+        "sequence": 1,
+        "timestamp": "2026-12-24T00:23:27.971Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "java, (Directory)",
+        "targetLabel": "java",
+        "url": "https://github.com/SeleniumHQ/selenium",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "weak",
+          "confidence": 15,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "XPath",
+              "value": "/html/body/div[1]/div[5]/div/main/turbo-frame/div/react-app/div/div[2]/div[1]/div/div/div/div/div/div/div/div/div[1]/div/div/div[3]/div[1]/div[3]/table/tbody/tr[9]/td[2]/div/div/div/div/a",
+              "confidence": 15,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional",
+                "long"
+              ],
+              "selenium": "By.xpath(\"/html/body/div[1]/div[5]/div/main/turbo-frame/div/react-app/div/div[2]/div[1]/div/div/div/div/div/div/div/div/div[1]/div/div/div[3]/div[1]/div[3]/table/tbody/tr[9]/td[2]/div/div/div/div/a\")",
+              "playwright": "page.locator('xpath=/html/body/div[1]/div[5]/div/main/turbo-frame/div/react-app/div/div[2]/div[1]/div/div/div/div/div/div/div/div/div[1]/div/div/div[3]/div[1]/div[3]/table/tbody/tr[9]/td[2]/div/div/div/div/a')"
+            }
+          ],
+          "ms": 5.1
+        },
+        "id": "632be8e9-f238-43a5-ae6a-49251212882d",
+        "sessionId": "9108bba8-24e0-40cf-9cd7-f66494340e90",
+        "sequence": 2,
+        "timestamp": "2026-12-24T00:23:28.946Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "selenium/java at trunk · SeleniumHQ/selenium · GitHub",
+        "url": "https://github.com/SeleniumHQ/selenium/tree/trunk/java",
+        "value": "https://github.com/SeleniumHQ/selenium/tree/trunk/java",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "b76e7a78-27bc-4988-8d57-d8ec5bedb3b9",
+        "sessionId": "9108bba8-24e0-40cf-9cd7-f66494340e90",
+        "sequence": 3,
+        "timestamp": "2026-12-24T00:23:29.971Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "CHANGELOG, (File)",
+        "targetLabel": "CHANGELOG",
+        "url": "https://github.com/SeleniumHQ/selenium/tree/trunk/java",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "weak",
+          "confidence": 15,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "XPath",
+              "value": "/html/body/div[1]/div[5]/div/main/turbo-frame/div/react-app/div/div[2]/div[1]/div[2]/div/div[2]/div/div/div[2]/div[4]/div[1]/div[2]/table/tbody/tr[8]/td[2]/div/div/div/div/a",
+              "confidence": 15,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional",
+                "long"
+              ],
+              "selenium": "By.xpath(\"/html/body/div[1]/div[5]/div/main/turbo-frame/div/react-app/div/div[2]/div[1]/div[2]/div/div[2]/div/div/div[2]/div[4]/div[1]/div[2]/table/tbody/tr[8]/td[2]/div/div/div/div/a\")",
+              "playwright": "page.locator('xpath=/html/body/div[1]/div[5]/div/main/turbo-frame/div/react-app/div/div[2]/div[1]/div[2]/div/div[2]/div/div/div[2]/div[4]/div[1]/div[2]/table/tbody/tr[8]/td[2]/div/div/div/div/a')"
+            }
+          ],
+          "ms": 2.1
+        },
+        "id": "c0951e1c-626b-4141-b9ce-5aa8649ae52e",
+        "sessionId": "9108bba8-24e0-40cf-9cd7-f66494340e90",
+        "sequence": 4,
+        "timestamp": "2026-12-24T00:23:30.540Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "selenium/java/CHANGELOG at trunk · SeleniumHQ/selenium · GitHub",
+        "url": "https://github.com/SeleniumHQ/selenium/blob/trunk/java/CHANGELOG",
+        "value": "https://github.com/SeleniumHQ/selenium/blob/trunk/java/CHANGELOG",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "46e381cb-8d71-4d45-a409-faf1363362f3",
+        "sessionId": "9108bba8-24e0-40cf-9cd7-f66494340e90",
+        "sequence": 5,
+        "timestamp": "2026-12-24T00:23:30.971Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "Pull requests 83 (83)",
+        "targetLabel": "Pull requests\n83\n (83)",
+        "url": "https://github.com/SeleniumHQ/selenium/blob/trunk/java/CHANGELOG",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 70,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "CSS",
+              "value": "a[href=\"/SeleniumHQ/selenium/pulls\"]",
+              "confidence": 70,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"a[href=\\\"/SeleniumHQ/selenium/pulls\\\"]\")",
+              "playwright": "page.locator('a[href=\"/SeleniumHQ/selenium/pulls\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "//a[normalize-space(.)=\"Pull requests83 (83)\"]",
+              "confidence": 55,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "has-digits"
+              ],
+              "selenium": "By.xpath(\"//a[normalize-space(.)=\\\"Pull requests83 (83)\\\"]\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"Pull requests83 (83)\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/div[1]/div[5]/div/main/react-partial/div/header/nav/ul/li[4]/a",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/div[1]/div[5]/div/main/react-partial/div/header/nav/ul/li[4]/a\")",
+              "playwright": "page.locator('xpath=/html/body/div[1]/div[5]/div/main/react-partial/div/header/nav/ul/li[4]/a')"
+            }
+          ],
+          "ms": 1.8
+        },
+        "id": "963fab06-e6dd-4e3c-81cd-982bc7551ca9",
+        "sessionId": "9108bba8-24e0-40cf-9cd7-f66494340e90",
+        "sequence": 6,
+        "timestamp": "2026-12-24T00:23:32.136Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "selenium/java/CHANGELOG at trunk · SeleniumHQ/selenium · GitHub",
+        "url": "https://github.com/SeleniumHQ/selenium/pulls",
+        "value": "https://github.com/SeleniumHQ/selenium/pulls",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "00998e29-63d1-426a-971a-6a29bc269e1f",
+        "sessionId": "9108bba8-24e0-40cf-9cd7-f66494340e90",
+        "sequence": 7,
+        "timestamp": "2026-12-24T00:23:33.084Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "Issues 113 (113)",
+        "targetLabel": "Issues\n113\n (113)",
+        "url": "https://github.com/SeleniumHQ/selenium/pulls",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 70,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "CSS",
+              "value": "a[href=\"/SeleniumHQ/selenium/issues\"]",
+              "confidence": 70,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"a[href=\\\"/SeleniumHQ/selenium/issues\\\"]\")",
+              "playwright": "page.locator('a[href=\"/SeleniumHQ/selenium/issues\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "//a[normalize-space(.)=\"Issues113 (113)\"]",
+              "confidence": 55,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "has-digits"
+              ],
+              "selenium": "By.xpath(\"//a[normalize-space(.)=\\\"Issues113 (113)\\\"]\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"Issues113 (113)\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/div[1]/div[5]/div/main/react-partial/div/header/nav/ul/li[3]/a",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/div[1]/div[5]/div/main/react-partial/div/header/nav/ul/li[3]/a\")",
+              "playwright": "page.locator('xpath=/html/body/div[1]/div[5]/div/main/react-partial/div/header/nav/ul/li[3]/a')"
+            }
+          ],
+          "ms": 4.4
+        },
+        "id": "280b9799-a035-420b-a565-e422f22238d4",
+        "sessionId": "9108bba8-24e0-40cf-9cd7-f66494340e90",
+        "sequence": 8,
+        "timestamp": "2026-12-24T00:23:34.035Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "Issues · SeleniumHQ/selenium · GitHub",
+        "url": "https://github.com/SeleniumHQ/selenium/issues",
+        "value": "https://github.com/SeleniumHQ/selenium/issues",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "828ac150-bae3-4643-ae65-603fac42802b",
+        "sessionId": "9108bba8-24e0-40cf-9cd7-f66494340e90",
+        "sequence": 9,
+        "timestamp": "2026-12-24T00:23:34.971Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "Code",
+        "targetLabel": "Code",
+        "url": "https://github.com/SeleniumHQ/selenium/issues",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 80,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "Link text",
+              "value": "Code",
+              "confidence": 80,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.linkText(\"Code\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"Code\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "//a[normalize-space(.)=\"Code\"]",
+              "confidence": 75,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.xpath(\"//a[normalize-space(.)=\\\"Code\\\"]\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"Code\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/div[1]/div[5]/div/main/react-partial/div/header/nav/ul/li[2]/a",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/div[1]/div[5]/div/main/react-partial/div/header/nav/ul/li[2]/a\")",
+              "playwright": "page.locator('xpath=/html/body/div[1]/div[5]/div/main/react-partial/div/header/nav/ul/li[2]/a')"
+            }
+          ],
+          "ms": 1.8
+        },
+        "id": "808ae676-8f15-4d1a-8568-370ccf784058",
+        "sessionId": "9108bba8-24e0-40cf-9cd7-f66494340e90",
+        "sequence": 10,
+        "timestamp": "2026-12-24T00:23:35.633Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "GitHub - SeleniumHQ/selenium: A browser automation framework and ecosystem. · GitHub",
+        "url": "https://github.com/SeleniumHQ/selenium",
+        "value": "https://github.com/SeleniumHQ/selenium",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "53e44441-1fea-40dc-9f7b-5fa355a36aad",
+        "sessionId": "9108bba8-24e0-40cf-9cd7-f66494340e90",
+        "sequence": 11,
+        "timestamp": "2026-12-24T00:23:36.971Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "Releases",
+        "targetLabel": "Releases",
+        "url": "https://github.com/SeleniumHQ/selenium",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 80,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "Link text",
+              "value": "Releases",
+              "confidence": 80,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.linkText(\"Releases\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"Releases\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "//a[normalize-space(.)=\"Releases\"]",
+              "confidence": 75,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.xpath(\"//a[normalize-space(.)=\\\"Releases\\\"]\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"Releases\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/div[1]/div[5]/div/main/turbo-frame/react-app/div/div[2]/div[1]/div/div/div/div/div/div/div/div/div[2]/div[2]/div/div[2]/h2/span/a",
+              "confidence": 15,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional",
+                "long"
+              ],
+              "selenium": "By.xpath(\"/html/body/div[1]/div[5]/div/main/turbo-frame/react-app/div/div[2]/div[1]/div/div/div/div/div/div/div/div/div[2]/div[2]/div/div[2]/h2/span/a\")",
+              "playwright": "page.locator('xpath=/html/body/div[1]/div[5]/div/main/turbo-frame/react-app/div/div[2]/div[1]/div/div/div/div/div/div/div/div/div[2]/div[2]/div/div[2]/h2/span/a')"
+            }
+          ],
+          "ms": 6.9
+        },
+        "id": "330cf038-7402-4ed0-a7fa-5e63b6def596",
+        "sessionId": "9108bba8-24e0-40cf-9cd7-f66494340e90",
+        "sequence": 12,
+        "timestamp": "2026-12-24T00:23:37.203Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "Releases · SeleniumHQ/selenium · GitHub",
+        "url": "https://github.com/SeleniumHQ/selenium/releases",
+        "value": "https://github.com/SeleniumHQ/selenium/releases",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "34338ebb-0909-4c9e-bf8c-43ffa2ed4c82",
+        "sessionId": "9108bba8-24e0-40cf-9cd7-f66494340e90",
+        "sequence": 13,
+        "timestamp": "2026-12-24T00:23:38.979Z"
+      }
+    ]
+  },
+  "notes": [
+    {
+      "kind": "verify",
+      "check": "address",
+      "after": 5,
+      "tab": "main",
+      "expected": "https://github.com/SeleniumHQ/selenium/blob/trunk/java/CHANGELOG"
+    },
+    {
+      "kind": "verify",
+      "check": "text",
+      "after": 13,
+      "tab": "main",
+      "expected": "Releases",
+      "source": "Releases",
+      "locators": {
+        "v": 1,
+        "checkedAt": "click",
+        "status": "verified",
+        "confidence": 75,
+        "frame": null,
+        "shadow": [],
+        "seleniumContext": null,
+        "items": [
+          {
+            "type": "XPath",
+            "value": "//h1[normalize-space(.)=\"Releases\"]",
+            "confidence": 75,
+            "status": "verified",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.xpath(\"//h1[normalize-space(.)=\\\"Releases\\\"]\")",
+            "playwright": "page.locator('xpath=//h1[normalize-space(.)=\"Releases\"]')"
+          },
+          {
+            "type": "CSS",
+            "value": "h1.prc-PageHeader-Title-p0Mgh",
+            "confidence": 62,
+            "status": "weak",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.cssSelector(\"h1.prc-PageHeader-Title-p0Mgh\")",
+            "playwright": "page.locator('h1.prc-PageHeader-Title-p0Mgh')"
+          },
+          {
+            "type": "CSS",
+            "value": "h1.prc-Heading-Heading-MtWFE",
+            "confidence": 62,
+            "status": "weak",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.cssSelector(\"h1.prc-Heading-Heading-MtWFE\")",
+            "playwright": "page.locator('h1.prc-Heading-Heading-MtWFE')"
+          },
+          {
+            "type": "CSS",
+            "value": "h1.prc-PageHeader-Title-p0Mgh.prc-Heading-Heading-MtWFE",
+            "confidence": 62,
+            "status": "weak",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.cssSelector(\"h1.prc-PageHeader-Title-p0Mgh.prc-Heading-Heading-MtWFE\")",
+            "playwright": "page.locator('h1.prc-PageHeader-Title-p0Mgh.prc-Heading-Heading-MtWFE')"
+          }
+        ],
+        "ms": 4.3
+      }
+    }
+  ]
+}

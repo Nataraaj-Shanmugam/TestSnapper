@@ -1,0 +1,741 @@
+{
+  "journey": {
+    "id": "J4",
+    "name": "Dropdown, dialog, tab and hover"
+  },
+  "start": "https://the-internet.herokuapp.com/",
+  "viewport": {
+    "width": 1366,
+    "height": 900
+  },
+  "locale": "en-US",
+  "recording": {
+    "session": {
+      "id": "987d5c7f-6ff8-4bbb-bbbc-4cafa1169c00",
+      "name": "Untitled Session",
+      "createdAt": "2026-12-24T00:23:43.428Z",
+      "author": "",
+      "startTime": "2026-12-24T00:23:43.428Z",
+      "endTime": "2026-12-24T00:23:59.600Z",
+      "environment": {
+        "title": "The Internet",
+        "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36",
+        "url": "https://the-internet.herokuapp.com/",
+        "viewport": {
+          "height": 900,
+          "width": 1366
+        }
+      },
+      "testCaseId": "",
+      "buildVersion": "",
+      "testEnvironment": "",
+      "ticketRef": "",
+      "stepCount": 12,
+      "results": {
+        "passed": 0,
+        "failed": 0,
+        "notChecked": 12
+      }
+    },
+    "steps": [
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "The Internet",
+        "url": "https://the-internet.herokuapp.com/",
+        "value": "https://the-internet.herokuapp.com/",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "42b7890a-8649-4d26-adbc-5b0543bed31c",
+        "sessionId": "987d5c7f-6ff8-4bbb-bbbc-4cafa1169c00",
+        "sequence": 1,
+        "timestamp": "2026-12-24T00:23:43.446Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "Dropdown",
+        "targetLabel": "Dropdown",
+        "url": "https://the-internet.herokuapp.com/",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 80,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "Link text",
+              "value": "Dropdown",
+              "confidence": 80,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.linkText(\"Dropdown\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"Dropdown\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "//a[normalize-space(.)=\"Dropdown\"]",
+              "confidence": 75,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.xpath(\"//a[normalize-space(.)=\\\"Dropdown\\\"]\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"Dropdown\"]')"
+            },
+            {
+              "type": "CSS",
+              "value": "a[href=\"/dropdown\"]",
+              "confidence": 70,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"a[href=\\\"/dropdown\\\"]\")",
+              "playwright": "page.locator('a[href=\"/dropdown\"]')"
+            },
+            {
+              "type": "CSS",
+              "value": "#content ul > li:nth-of-type(21) > a",
+              "confidence": 38,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.cssSelector(\"#content ul > li:nth-of-type(21) > a\")",
+              "playwright": "page.locator('#content ul > li:nth-of-type(21) > a')"
+            }
+          ],
+          "ms": 4
+        },
+        "id": "54515d6f-3f5e-4305-b2b3-b0c7dcaf98ae",
+        "sessionId": "987d5c7f-6ff8-4bbb-bbbc-4cafa1169c00",
+        "sequence": 2,
+        "timestamp": "2026-12-24T00:23:44.403Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "The Internet",
+        "url": "https://the-internet.herokuapp.com/dropdown",
+        "value": "https://the-internet.herokuapp.com/dropdown",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "8f3594cc-9c73-441a-a124-b91879a0aa65",
+        "sessionId": "987d5c7f-6ff8-4bbb-bbbc-4cafa1169c00",
+        "sequence": 3,
+        "timestamp": "2026-12-24T00:23:44.451Z"
+      },
+      {
+        "action": "select",
+        "fieldName": "Dropdown",
+        "targetLabel": "Please select an option\nOption 1\nOption 2",
+        "url": "https://the-internet.herokuapp.com/dropdown",
+        "value": "Option 1",
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "change",
+          "status": "verified",
+          "confidence": 92,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "ID",
+              "value": "dropdown",
+              "confidence": 92,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.id(\"dropdown\")",
+              "playwright": "page.locator('#dropdown')"
+            },
+            {
+              "type": "CSS",
+              "value": "#content div > select",
+              "confidence": 58,
+              "status": "weak",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"#content div > select\")",
+              "playwright": "page.locator('#content div > select')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/div[2]/div/div/select",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/div[2]/div/div/select\")",
+              "playwright": "page.locator('xpath=/html/body/div[2]/div/div/select')"
+            }
+          ],
+          "ms": 0.2
+        },
+        "id": "21bc95a0-7943-47c0-8e5a-7b9f67b27173",
+        "sessionId": "987d5c7f-6ff8-4bbb-bbbc-4cafa1169c00",
+        "sequence": 4,
+        "timestamp": "2026-12-24T00:23:45.964Z"
+      },
+      {
+        "action": "select",
+        "fieldName": "Dropdown",
+        "targetLabel": "Please select an option\nOption 1\nOption 2",
+        "url": "https://the-internet.herokuapp.com/dropdown",
+        "value": "Option 2",
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "change",
+          "status": "verified",
+          "confidence": 92,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "ID",
+              "value": "dropdown",
+              "confidence": 92,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.id(\"dropdown\")",
+              "playwright": "page.locator('#dropdown')"
+            },
+            {
+              "type": "CSS",
+              "value": "#content div > select",
+              "confidence": 58,
+              "status": "weak",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"#content div > select\")",
+              "playwright": "page.locator('#content div > select')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/div[2]/div/div/select",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/div[2]/div/div/select\")",
+              "playwright": "page.locator('xpath=/html/body/div[2]/div/div/select')"
+            }
+          ],
+          "ms": 0.2
+        },
+        "id": "0ad82f23-0160-4887-a72a-82ce5f268b5b",
+        "sessionId": "987d5c7f-6ff8-4bbb-bbbc-4cafa1169c00",
+        "sequence": 5,
+        "timestamp": "2026-12-24T00:23:46.968Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "The Internet",
+        "url": "https://the-internet.herokuapp.com/javascript_alerts",
+        "value": "https://the-internet.herokuapp.com/javascript_alerts",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "13251f56-348e-4341-b51d-1d8a8f6b1f60",
+        "sessionId": "987d5c7f-6ff8-4bbb-bbbc-4cafa1169c00",
+        "sequence": 6,
+        "timestamp": "2026-12-24T00:23:49.556Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "Click for JS Confirm",
+        "targetLabel": "Click for JS Confirm",
+        "url": "https://the-internet.herokuapp.com/javascript_alerts",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 75,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "XPath",
+              "value": "//button[normalize-space(.)=\"Click for JS Confirm\"]",
+              "confidence": 75,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.xpath(\"//button[normalize-space(.)=\\\"Click for JS Confirm\\\"]\")",
+              "playwright": "page.locator('xpath=//button[normalize-space(.)=\"Click for JS Confirm\"]')"
+            },
+            {
+              "type": "CSS",
+              "value": "#content div > ul > li:nth-of-type(2) > button",
+              "confidence": 38,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.cssSelector(\"#content div > ul > li:nth-of-type(2) > button\")",
+              "playwright": "page.locator('#content div > ul > li:nth-of-type(2) > button')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/div[2]/div/div/ul/li[2]/button",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/div[2]/div/div/ul/li[2]/button\")",
+              "playwright": "page.locator('xpath=/html/body/div[2]/div/div/ul/li[2]/button')"
+            }
+          ],
+          "ms": 0.6
+        },
+        "id": "e97a79fb-5ada-4b94-9fce-09dbceafc37c",
+        "sessionId": "987d5c7f-6ff8-4bbb-bbbc-4cafa1169c00",
+        "sequence": 7,
+        "timestamp": "2026-12-24T00:23:51.094Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "The Internet",
+        "url": "https://the-internet.herokuapp.com/windows",
+        "value": "https://the-internet.herokuapp.com/windows",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "58f5ba72-9528-4957-ac86-c3d5c5d403e1",
+        "sessionId": "987d5c7f-6ff8-4bbb-bbbc-4cafa1169c00",
+        "sequence": 8,
+        "timestamp": "2026-12-24T00:23:52.684Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "Click Here",
+        "targetLabel": "Click Here",
+        "url": "https://the-internet.herokuapp.com/windows",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 80,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "Link text",
+              "value": "Click Here",
+              "confidence": 80,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.linkText(\"Click Here\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"Click Here\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "//a[normalize-space(.)=\"Click Here\"]",
+              "confidence": 75,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.xpath(\"//a[normalize-space(.)=\\\"Click Here\\\"]\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"Click Here\"]')"
+            },
+            {
+              "type": "CSS",
+              "value": "a[href=\"/windows/new\"]",
+              "confidence": 70,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"a[href=\\\"/windows/new\\\"]\")",
+              "playwright": "page.locator('a[href=\"/windows/new\"]')"
+            },
+            {
+              "type": "CSS",
+              "value": "#content div > a",
+              "confidence": 58,
+              "status": "weak",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"#content div > a\")",
+              "playwright": "page.locator('#content div > a')"
+            }
+          ],
+          "ms": 0.8
+        },
+        "id": "9ef7e88f-3d65-4d20-a807-dd465fcc21a7",
+        "sessionId": "987d5c7f-6ff8-4bbb-bbbc-4cafa1169c00",
+        "sequence": 9,
+        "timestamp": "2026-12-24T00:23:54.228Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "The Internet",
+        "url": "https://the-internet.herokuapp.com/hovers",
+        "value": "https://the-internet.herokuapp.com/hovers",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "d0fb1e80-f493-4d15-8c3f-db7418186bbc",
+        "sessionId": "987d5c7f-6ff8-4bbb-bbbc-4cafa1169c00",
+        "sequence": 10,
+        "timestamp": "2026-12-24T00:23:55.903Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "View profile",
+        "targetLabel": "View profile",
+        "url": "https://the-internet.herokuapp.com/hovers",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 70,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "CSS",
+              "value": "a[href=\"/users/2\"]",
+              "confidence": 70,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"a[href=\\\"/users/2\\\"]\")",
+              "playwright": "page.locator('a[href=\"/users/2\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "//div[h5[normalize-space(.)=\"name: user2\"]]//a[normalize-space(.)=\"View profile\"]",
+              "confidence": 52,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "has-digits"
+              ],
+              "selenium": "By.xpath(\"//div[h5[normalize-space(.)=\\\"name: user2\\\"]]//a[normalize-space(.)=\\\"View profile\\\"]\")",
+              "playwright": "page.locator('xpath=//div[h5[normalize-space(.)=\"name: user2\"]]//a[normalize-space(.)=\"View profile\"]')"
+            },
+            {
+              "type": "CSS",
+              "value": "#content div > div:nth-of-type(2) > div > a",
+              "confidence": 38,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.cssSelector(\"#content div > div:nth-of-type(2) > div > a\")",
+              "playwright": "page.locator('#content div > div:nth-of-type(2) > div > a')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/div[2]/div/div/div[2]/div/a",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/div[2]/div/div/div[2]/div/a\")",
+              "playwright": "page.locator('xpath=/html/body/div[2]/div/div/div[2]/div/a')"
+            }
+          ],
+          "ms": 0.7
+        },
+        "id": "91d791dd-262a-4109-9a73-5b2f0f3f8a73",
+        "sessionId": "987d5c7f-6ff8-4bbb-bbbc-4cafa1169c00",
+        "sequence": 11,
+        "timestamp": "2026-12-24T00:23:58.027Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "",
+        "url": "https://the-internet.herokuapp.com/users/2",
+        "value": "https://the-internet.herokuapp.com/users/2",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "33439544-b6f3-40f4-874e-e5ced3f3b477",
+        "sessionId": "987d5c7f-6ff8-4bbb-bbbc-4cafa1169c00",
+        "sequence": 12,
+        "timestamp": "2026-12-24T00:23:58.052Z"
+      }
+    ]
+  },
+  "notes": [
+    {
+      "kind": "field",
+      "onStep": 5,
+      "tag": "select",
+      "type": ""
+    },
+    {
+      "kind": "verify",
+      "check": "value",
+      "after": 5,
+      "tab": "main",
+      "expected": "Option 2",
+      "source": "Please select an option Option 1 Option 2",
+      "locators": {
+        "v": 1,
+        "checkedAt": "click",
+        "status": "verified",
+        "confidence": 92,
+        "frame": null,
+        "shadow": [],
+        "seleniumContext": null,
+        "items": [
+          {
+            "type": "ID",
+            "value": "dropdown",
+            "confidence": 92,
+            "status": "verified",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.id(\"dropdown\")",
+            "playwright": "page.locator('#dropdown')"
+          },
+          {
+            "type": "CSS",
+            "value": "#content div > select",
+            "confidence": 58,
+            "status": "weak",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.cssSelector(\"#content div > select\")",
+            "playwright": "page.locator('#content div > select')"
+          },
+          {
+            "type": "XPath",
+            "value": "/html/body/div[2]/div/div/select",
+            "confidence": 25,
+            "status": "weak",
+            "matches": 1,
+            "flags": [
+              "positional"
+            ],
+            "selenium": "By.xpath(\"/html/body/div[2]/div/div/select\")",
+            "playwright": "page.locator('xpath=/html/body/div[2]/div/div/select')"
+          }
+        ],
+        "ms": 1.9
+      }
+    },
+    {
+      "kind": "typedAddress",
+      "after": 5,
+      "url": "https://the-internet.herokuapp.com/javascript_alerts"
+    },
+    {
+      "kind": "dialog",
+      "onStep": 7,
+      "answer": "accept",
+      "type": "confirm",
+      "message": "I am a JS Confirm"
+    },
+    {
+      "kind": "verify",
+      "check": "text",
+      "after": 7,
+      "tab": "main",
+      "expected": "You clicked: Ok",
+      "source": "You clicked: Ok",
+      "locators": {
+        "v": 1,
+        "checkedAt": "click",
+        "status": "verified",
+        "confidence": 92,
+        "frame": null,
+        "shadow": [],
+        "seleniumContext": null,
+        "items": [
+          {
+            "type": "ID",
+            "value": "result",
+            "confidence": 92,
+            "status": "verified",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.id(\"result\")",
+            "playwright": "page.locator('#result')"
+          },
+          {
+            "type": "XPath",
+            "value": "//p[normalize-space(.)=\"You clicked: Ok\"]",
+            "confidence": 75,
+            "status": "verified",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.xpath(\"//p[normalize-space(.)=\\\"You clicked: Ok\\\"]\")",
+            "playwright": "page.locator('xpath=//p[normalize-space(.)=\"You clicked: Ok\"]')"
+          },
+          {
+            "type": "CSS",
+            "value": "#content div > p:nth-of-type(2)",
+            "confidence": 38,
+            "status": "weak",
+            "matches": 1,
+            "flags": [
+              "positional"
+            ],
+            "selenium": "By.cssSelector(\"#content div > p:nth-of-type(2)\")",
+            "playwright": "page.locator('#content div > p:nth-of-type(2)')"
+          },
+          {
+            "type": "XPath",
+            "value": "/html/body/div[2]/div/div/p[2]",
+            "confidence": 25,
+            "status": "weak",
+            "matches": 1,
+            "flags": [
+              "positional"
+            ],
+            "selenium": "By.xpath(\"/html/body/div[2]/div/div/p[2]\")",
+            "playwright": "page.locator('xpath=/html/body/div[2]/div/div/p[2]')"
+          }
+        ],
+        "ms": 1
+      }
+    },
+    {
+      "kind": "typedAddress",
+      "after": 7,
+      "url": "https://the-internet.herokuapp.com/windows"
+    },
+    {
+      "kind": "opensTab",
+      "onStep": 9,
+      "url": "https://the-internet.herokuapp.com/windows/new"
+    },
+    {
+      "kind": "verify",
+      "check": "text",
+      "after": 9,
+      "tab": "opened",
+      "expected": "New Window",
+      "source": "New Window",
+      "locators": {
+        "v": 1,
+        "checkedAt": "click",
+        "status": "verified",
+        "confidence": 75,
+        "frame": null,
+        "shadow": [],
+        "seleniumContext": null,
+        "items": [
+          {
+            "type": "XPath",
+            "value": "//h3[normalize-space(.)=\"New Window\"]",
+            "confidence": 75,
+            "status": "verified",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.xpath(\"//h3[normalize-space(.)=\\\"New Window\\\"]\")",
+            "playwright": "page.locator('xpath=//h3[normalize-space(.)=\"New Window\"]')"
+          },
+          {
+            "type": "XPath",
+            "value": "/html/body/div/h3",
+            "confidence": 25,
+            "status": "weak",
+            "matches": 1,
+            "flags": [
+              "positional"
+            ],
+            "selenium": "By.xpath(\"/html/body/div/h3\")",
+            "playwright": "page.locator('xpath=/html/body/div/h3')"
+          }
+        ],
+        "ms": 2.3
+      }
+    },
+    {
+      "kind": "closeTab",
+      "after": 9
+    },
+    {
+      "kind": "typedAddress",
+      "after": 9,
+      "url": "https://the-internet.herokuapp.com/hovers"
+    },
+    {
+      "kind": "hover",
+      "after": 10,
+      "locators": {
+        "v": 1,
+        "checkedAt": "click",
+        "status": "weak",
+        "confidence": 38,
+        "frame": null,
+        "shadow": [],
+        "seleniumContext": null,
+        "items": [
+          {
+            "type": "CSS",
+            "value": "#content div > div:nth-of-type(2) > img",
+            "confidence": 38,
+            "status": "weak",
+            "matches": 1,
+            "flags": [
+              "positional"
+            ],
+            "selenium": "By.cssSelector(\"#content div > div:nth-of-type(2) > img\")",
+            "playwright": "page.locator('#content div > div:nth-of-type(2) > img')"
+          },
+          {
+            "type": "XPath",
+            "value": "/html/body/div[2]/div/div/div[2]/img",
+            "confidence": 25,
+            "status": "weak",
+            "matches": 1,
+            "flags": [
+              "positional"
+            ],
+            "selenium": "By.xpath(\"/html/body/div[2]/div/div/div[2]/img\")",
+            "playwright": "page.locator('xpath=/html/body/div[2]/div/div/div[2]/img')"
+          }
+        ],
+        "ms": 0.7
+      }
+    },
+    {
+      "kind": "verify",
+      "check": "address",
+      "after": 12,
+      "tab": "main",
+      "expected": "https://the-internet.herokuapp.com/users/2"
+    }
+  ]
+}

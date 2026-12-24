@@ -1,0 +1,1129 @@
+{
+  "journey": {
+    "id": "J1",
+    "name": "Shop order with a new card"
+  },
+  "start": "http://localhost:4173/",
+  "viewport": {
+    "width": 1366,
+    "height": 900
+  },
+  "locale": "en-US",
+  "recording": {
+    "session": {
+      "id": "aac45cc8-a973-401b-b74f-f8d742743efe",
+      "name": "Untitled Session",
+      "createdAt": "2026-12-24T00:22:29.082Z",
+      "author": "",
+      "startTime": "2026-12-24T00:22:29.082Z",
+      "endTime": "2026-12-24T00:23:06.558Z",
+      "environment": {
+        "title": "Ridgeline",
+        "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36",
+        "url": "http://localhost:4173/",
+        "viewport": {
+          "height": 900,
+          "width": 1366
+        }
+      },
+      "testCaseId": "",
+      "buildVersion": "",
+      "testEnvironment": "",
+      "ticketRef": "",
+      "stepCount": 21,
+      "results": {
+        "passed": 0,
+        "failed": 0,
+        "notChecked": 21
+      }
+    },
+    "steps": [
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "Ridgeline",
+        "url": "http://localhost:4173/",
+        "value": "http://localhost:4173/",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "98e3b74c-ae7f-42b1-ac59-986a0ca793c5",
+        "sessionId": "aac45cc8-a973-401b-b74f-f8d742743efe",
+        "sequence": 1,
+        "timestamp": "2026-12-24T00:22:29.099Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "Sign in",
+        "targetLabel": "Sign in",
+        "url": "http://localhost:4173/",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 80,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "Link text",
+              "value": "Sign in",
+              "confidence": 80,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.linkText(\"Sign in\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"Sign in\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "//a[normalize-space(.)=\"Sign in\"]",
+              "confidence": 75,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.xpath(\"//a[normalize-space(.)=\\\"Sign in\\\"]\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"Sign in\"]')"
+            },
+            {
+              "type": "CSS",
+              "value": "a[href=\"/login\"]",
+              "confidence": 70,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"a[href=\\\"/login\\\"]\")",
+              "playwright": "page.locator('a[href=\"/login\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/header/span/a",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/header/span/a\")",
+              "playwright": "page.locator('xpath=/html/body/header/span/a')"
+            }
+          ],
+          "ms": 3.2
+        },
+        "id": "11fc488f-75da-4659-ad27-7917669ed73f",
+        "sessionId": "aac45cc8-a973-401b-b74f-f8d742743efe",
+        "sequence": 2,
+        "timestamp": "2026-12-24T00:22:30.069Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "Sign in",
+        "url": "http://localhost:4173/login",
+        "value": "http://localhost:4173/login",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "195f3343-a0ea-4c4f-95b5-97dd7f0dddf9",
+        "sessionId": "aac45cc8-a973-401b-b74f-f8d742743efe",
+        "sequence": 3,
+        "timestamp": "2026-12-24T00:22:30.090Z"
+      },
+      {
+        "action": "type",
+        "fieldName": "Email",
+        "targetLabel": "",
+        "url": "http://localhost:4173/login",
+        "value": "***@***.com",
+        "isSensitive": true,
+        "locators": {
+          "v": 1,
+          "checkedAt": "change",
+          "status": "verified",
+          "confidence": 88,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "Name",
+              "value": "email",
+              "confidence": 88,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.name(\"email\")",
+              "playwright": "page.locator('[name=\"email\"]')"
+            },
+            {
+              "type": "CSS",
+              "value": "input[type=\"email\"][name=\"email\"]",
+              "confidence": 70,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"input[type=\\\"email\\\"][name=\\\"email\\\"]\")",
+              "playwright": "page.locator('input[type=\"email\"][name=\"email\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/main/form/label[1]/input",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/main/form/label[1]/input\")",
+              "playwright": "page.locator('xpath=/html/body/main/form/label[1]/input')"
+            }
+          ],
+          "ms": 0.6
+        },
+        "id": "709e23ec-1920-449e-9530-c8bc9415519c",
+        "sessionId": "aac45cc8-a973-401b-b74f-f8d742743efe",
+        "sequence": 4,
+        "timestamp": "2026-12-24T00:22:33.964Z"
+      },
+      {
+        "action": "type",
+        "fieldName": "Password",
+        "targetLabel": "",
+        "url": "http://localhost:4173/login",
+        "value": "••••••••",
+        "isSensitive": true,
+        "locators": {
+          "v": 1,
+          "checkedAt": "change",
+          "status": "verified",
+          "confidence": 88,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "Name",
+              "value": "password",
+              "confidence": 88,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.name(\"password\")",
+              "playwright": "page.locator('[name=\"password\"]')"
+            }
+          ],
+          "ms": 0.1
+        },
+        "id": "53f692b8-312c-48eb-b6d9-60b99d77a67e",
+        "sessionId": "aac45cc8-a973-401b-b74f-f8d742743efe",
+        "sequence": 5,
+        "timestamp": "2026-12-24T00:22:38.410Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "Sign in",
+        "targetLabel": "Sign in",
+        "url": "http://localhost:4173/login",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 75,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "XPath",
+              "value": "//button[normalize-space(.)=\"Sign in\"]",
+              "confidence": 75,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.xpath(\"//button[normalize-space(.)=\\\"Sign in\\\"]\")",
+              "playwright": "page.locator('xpath=//button[normalize-space(.)=\"Sign in\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/main/form/button",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/main/form/button\")",
+              "playwright": "page.locator('xpath=/html/body/main/form/button')"
+            }
+          ],
+          "ms": 0.3
+        },
+        "id": "2bb0504c-3e1d-45c4-9f5a-271c8550044f",
+        "sessionId": "aac45cc8-a973-401b-b74f-f8d742743efe",
+        "sequence": 6,
+        "timestamp": "2026-12-24T00:22:40.512Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "Ridgeline",
+        "url": "http://localhost:4173/",
+        "value": "http://localhost:4173/",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "61317147-e768-4885-a361-ae5585d023f4",
+        "sessionId": "aac45cc8-a973-401b-b74f-f8d742743efe",
+        "sequence": 7,
+        "timestamp": "2026-12-24T00:22:40.545Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "Jackets",
+        "targetLabel": "Jackets",
+        "url": "http://localhost:4173/",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 80,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "Link text",
+              "value": "Jackets",
+              "confidence": 80,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.linkText(\"Jackets\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"Jackets\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "//a[normalize-space(.)=\"Jackets\"]",
+              "confidence": 75,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.xpath(\"//a[normalize-space(.)=\\\"Jackets\\\"]\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"Jackets\"]')"
+            },
+            {
+              "type": "CSS",
+              "value": "a[href=\"/c/jackets\"]",
+              "confidence": 70,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"a[href=\\\"/c/jackets\\\"]\")",
+              "playwright": "page.locator('a[href=\"/c/jackets\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/header/div/ul/li[2]/a",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/header/div/ul/li[2]/a\")",
+              "playwright": "page.locator('xpath=/html/body/header/div/ul/li[2]/a')"
+            }
+          ],
+          "ms": 0.9
+        },
+        "id": "665b488b-9a99-42c8-9757-c659d1528e8f",
+        "sessionId": "aac45cc8-a973-401b-b74f-f8d742743efe",
+        "sequence": 8,
+        "timestamp": "2026-12-24T00:22:42.662Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "jackets",
+        "url": "http://localhost:4173/c/jackets",
+        "value": "http://localhost:4173/c/jackets",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "a4819078-70df-4f6e-af06-6b7694837c0f",
+        "sessionId": "aac45cc8-a973-401b-b74f-f8d742743efe",
+        "sequence": 9,
+        "timestamp": "2026-12-24T00:22:42.680Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "Add to cart",
+        "targetLabel": "Add to cart",
+        "url": "http://localhost:4173/c/jackets",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 72,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "XPath",
+              "value": "//article[h3[normalize-space(.)=\"Down jacket\"]]//button[normalize-space(.)=\"Add to cart\"]",
+              "confidence": 72,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.xpath(\"//article[h3[normalize-space(.)=\\\"Down jacket\\\"]]//button[normalize-space(.)=\\\"Add to cart\\\"]\")",
+              "playwright": "page.locator('xpath=//article[h3[normalize-space(.)=\"Down jacket\"]]//button[normalize-space(.)=\"Add to cart\"]')"
+            },
+            {
+              "type": "ID",
+              "value": "bqb52t22",
+              "confidence": 52,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "generated-id"
+              ],
+              "selenium": "By.id(\"bqb52t22\")",
+              "playwright": "page.locator('#bqb52t22')"
+            },
+            {
+              "type": "CSS",
+              "value": "#list article:nth-of-type(2) > button",
+              "confidence": 38,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.cssSelector(\"#list article:nth-of-type(2) > button\")",
+              "playwright": "page.locator('#list article:nth-of-type(2) > button')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/main/div/article[2]/button",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/main/div/article[2]/button\")",
+              "playwright": "page.locator('xpath=/html/body/main/div/article[2]/button')"
+            }
+          ],
+          "ms": 0.9
+        },
+        "id": "cbe0bb8a-bdde-4c7d-89ee-07aa1ff5734a",
+        "sessionId": "aac45cc8-a973-401b-b74f-f8d742743efe",
+        "sequence": 10,
+        "timestamp": "2026-12-24T00:22:44.212Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "Cart",
+        "targetLabel": "Cart",
+        "url": "http://localhost:4173/c/jackets",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 80,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "Link text",
+              "value": "Cart",
+              "confidence": 80,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.linkText(\"Cart\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"Cart\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "//a[normalize-space(.)=\"Cart\"]",
+              "confidence": 75,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.xpath(\"//a[normalize-space(.)=\\\"Cart\\\"]\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"Cart\"]')"
+            },
+            {
+              "type": "CSS",
+              "value": "a[href=\"/cart\"]",
+              "confidence": 70,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"a[href=\\\"/cart\\\"]\")",
+              "playwright": "page.locator('a[href=\"/cart\"]')"
+            },
+            {
+              "type": "ID",
+              "value": "cart-9adzg9v",
+              "confidence": 52,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "generated-id"
+              ],
+              "selenium": "By.id(\"cart-9adzg9v\")",
+              "playwright": "page.locator('#cart-9adzg9v')"
+            }
+          ],
+          "ms": 0.5
+        },
+        "id": "525ee557-8fb0-41ae-aab8-e272f24d2143",
+        "sessionId": "aac45cc8-a973-401b-b74f-f8d742743efe",
+        "sequence": 11,
+        "timestamp": "2026-12-24T00:22:47.545Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "Cart",
+        "url": "http://localhost:4173/cart",
+        "value": "http://localhost:4173/cart",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "71d2acc7-a20c-4b3b-b75d-b8339912ea59",
+        "sessionId": "aac45cc8-a973-401b-b74f-f8d742743efe",
+        "sequence": 12,
+        "timestamp": "2026-12-24T00:22:47.564Z"
+      },
+      {
+        "action": "select",
+        "fieldName": "Quantity 1 2 3",
+        "targetLabel": "1\n2\n3",
+        "url": "http://localhost:4173/cart",
+        "value": "2",
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "change",
+          "status": "verified",
+          "confidence": 88,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "Name",
+              "value": "qty-down-jacket",
+              "confidence": 88,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.name(\"qty-down-jacket\")",
+              "playwright": "page.locator('[name=\"qty-down-jacket\"]')"
+            },
+            {
+              "type": "CSS",
+              "value": "#rows div > label > select",
+              "confidence": 58,
+              "status": "weak",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"#rows div > label > select\")",
+              "playwright": "page.locator('#rows div > label > select')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/main/div/div/label/select",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/main/div/div/label/select\")",
+              "playwright": "page.locator('xpath=/html/body/main/div/div/label/select')"
+            }
+          ],
+          "ms": 0.1
+        },
+        "id": "0d8f99a9-0846-440c-b418-043275a73d99",
+        "sessionId": "aac45cc8-a973-401b-b74f-f8d742743efe",
+        "sequence": 13,
+        "timestamp": "2026-12-24T00:22:49.086Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "Continue to payment",
+        "targetLabel": "Continue to payment",
+        "url": "http://localhost:4173/cart",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 92,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "ID",
+              "value": "go",
+              "confidence": 92,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.id(\"go\")",
+              "playwright": "page.locator('#go')"
+            },
+            {
+              "type": "XPath",
+              "value": "//button[normalize-space(.)=\"Continue to payment\"]",
+              "confidence": 75,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.xpath(\"//button[normalize-space(.)=\\\"Continue to payment\\\"]\")",
+              "playwright": "page.locator('xpath=//button[normalize-space(.)=\"Continue to payment\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/main/button",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/main/button\")",
+              "playwright": "page.locator('xpath=/html/body/main/button')"
+            }
+          ],
+          "ms": 0.3
+        },
+        "id": "fe7b46b9-b235-4a59-a5eb-e1606246bdaa",
+        "sessionId": "aac45cc8-a973-401b-b74f-f8d742743efe",
+        "sequence": 14,
+        "timestamp": "2026-12-24T00:22:51.677Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "Payment",
+        "url": "http://localhost:4173/checkout",
+        "value": "http://localhost:4173/checkout",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "b8d01c5a-0a0e-4130-b9ae-05094b91a9f8",
+        "sessionId": "aac45cc8-a973-401b-b74f-f8d742743efe",
+        "sequence": 15,
+        "timestamp": "2026-12-24T00:22:51.710Z"
+      },
+      {
+        "action": "type",
+        "fieldName": "Delivery note",
+        "targetLabel": "",
+        "url": "http://localhost:4173/checkout",
+        "value": "Leave it with the guard",
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "change",
+          "status": "verified",
+          "confidence": 88,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "Name",
+              "value": "note",
+              "confidence": 88,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.name(\"note\")",
+              "playwright": "page.locator('[name=\"note\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/main/label[1]/textarea",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/main/label[1]/textarea\")",
+              "playwright": "page.locator('xpath=/html/body/main/label[1]/textarea')"
+            }
+          ],
+          "ms": 0.2
+        },
+        "id": "1854a061-2aea-460a-806f-dbaca073c2e0",
+        "sessionId": "aac45cc8-a973-401b-b74f-f8d742743efe",
+        "sequence": 16,
+        "timestamp": "2026-12-24T00:22:56.009Z"
+      },
+      {
+        "action": "check",
+        "fieldName": "Wrap it as a gift",
+        "targetLabel": "",
+        "url": "http://localhost:4173/checkout",
+        "value": "checked",
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 88,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "Name",
+              "value": "gift",
+              "confidence": 88,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.name(\"gift\")",
+              "playwright": "page.locator('[name=\"gift\"]')"
+            },
+            {
+              "type": "CSS",
+              "value": "input[type=\"checkbox\"][name=\"gift\"]",
+              "confidence": 70,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"input[type=\\\"checkbox\\\"][name=\\\"gift\\\"]\")",
+              "playwright": "page.locator('input[type=\"checkbox\"][name=\"gift\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/main/label[2]/input",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/main/label[2]/input\")",
+              "playwright": "page.locator('xpath=/html/body/main/label[2]/input')"
+            }
+          ],
+          "ms": 0.3
+        },
+        "id": "6efcc3bc-c124-4c87-8c99-b2e9245ac0e3",
+        "sessionId": "aac45cc8-a973-401b-b74f-f8d742743efe",
+        "sequence": 17,
+        "timestamp": "2026-12-24T00:22:58.127Z"
+      },
+      {
+        "action": "type",
+        "fieldName": "Card number",
+        "targetLabel": "",
+        "url": "http://127.0.0.1:4174/frame",
+        "value": "••••••••",
+        "isSensitive": true,
+        "locators": {
+          "v": 1,
+          "checkedAt": "change",
+          "status": "verified",
+          "confidence": 88,
+          "frame": "iframe[title=\"Card details\"]",
+          "shadow": [],
+          "seleniumContext": "driver.switchTo().frame(driver.findElement(By.cssSelector(\"iframe[title=\\\"Card details\\\"]\")))",
+          "items": [
+            {
+              "type": "Name",
+              "value": "cardnumber",
+              "confidence": 88,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.name(\"cardnumber\")",
+              "playwright": "page.frameLocator('iframe[title=\"Card details\"]').locator('[name=\"cardnumber\"]')"
+            }
+          ],
+          "ms": 0.4
+        },
+        "id": "6e4502f7-b41a-410d-8646-98887f7dff23",
+        "sessionId": "aac45cc8-a973-401b-b74f-f8d742743efe",
+        "sequence": 18,
+        "timestamp": "2026-12-24T00:23:01.115Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "Place order",
+        "targetLabel": "Place order",
+        "url": "http://localhost:4173/checkout",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 92,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "ID",
+              "value": "place",
+              "confidence": 92,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.id(\"place\")",
+              "playwright": "page.locator('#place')"
+            },
+            {
+              "type": "XPath",
+              "value": "//button[normalize-space(.)=\"Place order\"]",
+              "confidence": 75,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.xpath(\"//button[normalize-space(.)=\\\"Place order\\\"]\")",
+              "playwright": "page.locator('xpath=//button[normalize-space(.)=\"Place order\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/main/p/button",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/main/p/button\")",
+              "playwright": "page.locator('xpath=/html/body/main/p/button')"
+            }
+          ],
+          "ms": 0.4
+        },
+        "id": "4eba29b8-f042-48ef-88bb-a8d027283116",
+        "sessionId": "aac45cc8-a973-401b-b74f-f8d742743efe",
+        "sequence": 19,
+        "timestamp": "2026-12-24T00:23:03.227Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "Order placed",
+        "url": "http://localhost:4173/order/R3800365",
+        "value": "http://localhost:4173/order/R3800365",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "5fcf7e80-fa91-41e6-888e-aca71e0e69ee",
+        "sessionId": "aac45cc8-a973-401b-b74f-f8d742743efe",
+        "sequence": 20,
+        "timestamp": "2026-12-24T00:23:03.277Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "Open invoice",
+        "targetLabel": "Open invoice",
+        "url": "http://localhost:4173/order/R3800365",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 80,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "Link text",
+              "value": "Open invoice",
+              "confidence": 80,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.linkText(\"Open invoice\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"Open invoice\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "//a[normalize-space(.)=\"Open invoice\"]",
+              "confidence": 75,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.xpath(\"//a[normalize-space(.)=\\\"Open invoice\\\"]\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"Open invoice\"]')"
+            },
+            {
+              "type": "CSS",
+              "value": "a[href=\"/invoice/R3800365\"]",
+              "confidence": 50,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "dynamic-value"
+              ],
+              "selenium": "By.cssSelector(\"a[href=\\\"/invoice/R3800365\\\"]\")",
+              "playwright": "page.locator('a[href=\"/invoice/R3800365\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/main/a",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/main/a\")",
+              "playwright": "page.locator('xpath=/html/body/main/a')"
+            }
+          ],
+          "ms": 1.4
+        },
+        "id": "6cc585dd-e313-401b-8592-77d5521bf7d4",
+        "sessionId": "aac45cc8-a973-401b-b74f-f8d742743efe",
+        "sequence": 21,
+        "timestamp": "2026-12-24T00:23:04.828Z"
+      }
+    ]
+  },
+  "notes": [
+    {
+      "kind": "field",
+      "onStep": 4,
+      "tag": "input",
+      "type": "email"
+    },
+    {
+      "kind": "field",
+      "onStep": 5,
+      "tag": "input",
+      "type": "password"
+    },
+    {
+      "kind": "hover",
+      "after": 7,
+      "locators": {
+        "v": 1,
+        "checkedAt": "click",
+        "status": "verified",
+        "confidence": 75,
+        "frame": null,
+        "shadow": [],
+        "seleniumContext": null,
+        "items": [
+          {
+            "type": "XPath",
+            "value": "//button[normalize-space(.)=\"Shop\"]",
+            "confidence": 75,
+            "status": "verified",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.xpath(\"//button[normalize-space(.)=\\\"Shop\\\"]\")",
+            "playwright": "page.locator('xpath=//button[normalize-space(.)=\"Shop\"]')"
+          },
+          {
+            "type": "XPath",
+            "value": "/html/body/header/div/button",
+            "confidence": 25,
+            "status": "weak",
+            "matches": 1,
+            "flags": [
+              "positional"
+            ],
+            "selenium": "By.xpath(\"/html/body/header/div/button\")",
+            "playwright": "page.locator('xpath=/html/body/header/div/button')"
+          }
+        ],
+        "ms": 1.5
+      }
+    },
+    {
+      "kind": "field",
+      "onStep": 13,
+      "tag": "select",
+      "type": ""
+    },
+    {
+      "kind": "verify",
+      "check": "text",
+      "after": 13,
+      "tab": "main",
+      "expected": "₹15,998.00",
+      "source": "₹15,998.00",
+      "locators": {
+        "v": 1,
+        "checkedAt": "click",
+        "status": "verified",
+        "confidence": 95,
+        "frame": null,
+        "shadow": [],
+        "seleniumContext": null,
+        "items": [
+          {
+            "type": "CSS",
+            "value": "[data-testid=\"cart-total\"]",
+            "confidence": 95,
+            "status": "verified",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.cssSelector(\"[data-testid=\\\"cart-total\\\"]\")",
+            "playwright": "page.locator('[data-testid=\"cart-total\"]')"
+          },
+          {
+            "type": "XPath",
+            "value": "/html/body/main/p/strong",
+            "confidence": 25,
+            "status": "weak",
+            "matches": 1,
+            "flags": [
+              "positional"
+            ],
+            "selenium": "By.xpath(\"/html/body/main/p/strong\")",
+            "playwright": "page.locator('xpath=/html/body/main/p/strong')"
+          }
+        ],
+        "ms": 1.2
+      }
+    },
+    {
+      "kind": "field",
+      "onStep": 16,
+      "tag": "textarea",
+      "type": ""
+    },
+    {
+      "kind": "field",
+      "onStep": 18,
+      "tag": "input",
+      "type": ""
+    },
+    {
+      "kind": "dialog",
+      "onStep": 19,
+      "answer": "accept",
+      "type": "confirm",
+      "message": "Place this order?"
+    },
+    {
+      "kind": "verify",
+      "check": "text",
+      "after": 20,
+      "tab": "main",
+      "expected": "₹15,998.00",
+      "source": "₹15,998.00",
+      "locators": {
+        "v": 1,
+        "checkedAt": "click",
+        "status": "verified",
+        "confidence": 95,
+        "frame": null,
+        "shadow": [],
+        "seleniumContext": null,
+        "items": [
+          {
+            "type": "CSS",
+            "value": "[data-testid=\"order-total\"]",
+            "confidence": 95,
+            "status": "verified",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.cssSelector(\"[data-testid=\\\"order-total\\\"]\")",
+            "playwright": "page.locator('[data-testid=\"order-total\"]')"
+          },
+          {
+            "type": "XPath",
+            "value": "/html/body/main/p[2]/strong",
+            "confidence": 25,
+            "status": "weak",
+            "matches": 1,
+            "flags": [
+              "positional"
+            ],
+            "selenium": "By.xpath(\"/html/body/main/p[2]/strong\")",
+            "playwright": "page.locator('xpath=/html/body/main/p[2]/strong')"
+          }
+        ],
+        "ms": 1.2
+      }
+    },
+    {
+      "kind": "opensTab",
+      "onStep": 21,
+      "url": "http://localhost:4173/invoice/R3800365"
+    },
+    {
+      "kind": "verify",
+      "check": "text",
+      "after": 21,
+      "tab": "opened",
+      "expected": "Tax invoice",
+      "source": "Tax invoice",
+      "locators": {
+        "v": 1,
+        "checkedAt": "click",
+        "status": "verified",
+        "confidence": 75,
+        "frame": null,
+        "shadow": [],
+        "seleniumContext": null,
+        "items": [
+          {
+            "type": "XPath",
+            "value": "//h1[normalize-space(.)=\"Tax invoice\"]",
+            "confidence": 75,
+            "status": "verified",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.xpath(\"//h1[normalize-space(.)=\\\"Tax invoice\\\"]\")",
+            "playwright": "page.locator('xpath=//h1[normalize-space(.)=\"Tax invoice\"]')"
+          },
+          {
+            "type": "XPath",
+            "value": "/html/body/main/h1",
+            "confidence": 25,
+            "status": "weak",
+            "matches": 1,
+            "flags": [
+              "positional"
+            ],
+            "selenium": "By.xpath(\"/html/body/main/h1\")",
+            "playwright": "page.locator('xpath=/html/body/main/h1')"
+          }
+        ],
+        "ms": 2.3
+      }
+    },
+    {
+      "kind": "closeTab",
+      "after": 21
+    }
+  ]
+}

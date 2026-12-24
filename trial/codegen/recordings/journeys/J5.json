@@ -1,0 +1,530 @@
+{
+  "journey": {
+    "id": "J5",
+    "name": "Polymer shop cart"
+  },
+  "start": "https://shop.polymer-project.org/",
+  "viewport": {
+    "width": 1366,
+    "height": 900
+  },
+  "locale": "en-US",
+  "recording": {
+    "session": {
+      "id": "873728b5-a86a-4ea1-b85e-586bdb01df59",
+      "name": "Untitled Session",
+      "createdAt": "2026-12-24T00:24:03.763Z",
+      "author": "",
+      "startTime": "2026-12-24T00:24:03.764Z",
+      "endTime": "2026-12-24T00:24:16.071Z",
+      "environment": {
+        "title": "Home - SHOP",
+        "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36",
+        "url": "https://shop.polymer-project.org/",
+        "viewport": {
+          "height": 900,
+          "width": 1366
+        }
+      },
+      "testCaseId": "",
+      "buildVersion": "",
+      "testEnvironment": "",
+      "ticketRef": "",
+      "stepCount": 10,
+      "results": {
+        "passed": 0,
+        "failed": 0,
+        "notChecked": 10
+      }
+    },
+    "steps": [
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "Home - SHOP",
+        "url": "https://shop.polymer-project.org/",
+        "value": "https://shop.polymer-project.org/",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "ca0d5f2d-a473-4b66-9354-0dc5370d8775",
+        "sessionId": "873728b5-a86a-4ea1-b85e-586bdb01df59",
+        "sequence": 1,
+        "timestamp": "2026-12-24T00:24:03.781Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "Men's Outerwear",
+        "targetLabel": "Men's Outerwear",
+        "url": "https://shop.polymer-project.org/",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "weak",
+          "confidence": 38,
+          "frame": null,
+          "shadow": [
+            "shop-app"
+          ],
+          "seleniumContext": "driver.findElement(By.cssSelector(\"shop-app\")).getShadowRoot()",
+          "items": [
+            {
+              "type": "CSS",
+              "value": "#tabContainer shop-tabs > shop-tab:nth-of-type(1) > a",
+              "confidence": 38,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.cssSelector(\"#tabContainer shop-tabs > shop-tab:nth-of-type(1) > a\")",
+              "playwright": "page.locator('shop-app').locator('#tabContainer shop-tabs > shop-tab:nth-of-type(1) > a')"
+            },
+            {
+              "type": "CSS",
+              "value": "app-header > div > shop-tabs > shop-tab:nth-of-type(1) > a",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.cssSelector(\"app-header > div > shop-tabs > shop-tab:nth-of-type(1) > a\")",
+              "playwright": "page.locator('shop-app').locator('app-header > div > shop-tabs > shop-tab:nth-of-type(1) > a')"
+            }
+          ],
+          "ms": 3.7
+        },
+        "id": "94aad48b-fe40-4da4-934f-19858759077e",
+        "sessionId": "873728b5-a86a-4ea1-b85e-586bdb01df59",
+        "sequence": 2,
+        "timestamp": "2026-12-24T00:24:04.752Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "Men's Outerwear - SHOP",
+        "url": "https://shop.polymer-project.org/list/mens_outerwear",
+        "value": "https://shop.polymer-project.org/list/mens_outerwear",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "7450f0b0-3f03-45b8-afd5-2a4845fbd95f",
+        "sessionId": "873728b5-a86a-4ea1-b85e-586bdb01df59",
+        "sequence": 3,
+        "timestamp": "2026-12-24T00:24:04.781Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "Anvil L/S Crew Neck - Grey",
+        "targetLabel": "",
+        "url": "https://shop.polymer-project.org/list/mens_outerwear",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 70,
+          "frame": null,
+          "shadow": [
+            "shop-app",
+            "shop-list[name=\"list\"]"
+          ],
+          "seleniumContext": "driver.findElement(By.cssSelector(\"shop-app\")).getShadowRoot().findElement(By.cssSelector(\"shop-list[name=\\\"list\\\"]\")).getShadowRoot()",
+          "items": [
+            {
+              "type": "CSS",
+              "value": "a[href=\"/detail/mens_outerwear/Anvil+L+S+Crew+Neck+-+Grey\"]",
+              "confidence": 70,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"a[href=\\\"/detail/mens_outerwear/Anvil+L+S+Crew+Neck+-+Grey\\\"]\")",
+              "playwright": "page.locator('shop-app').locator('shop-list[name=\"list\"]').locator('a[href=\"/detail/mens_outerwear/Anvil+L+S+Crew+Neck+-+Grey\"]')"
+            },
+            {
+              "type": "CSS",
+              "value": "ul > li:nth-of-type(2) > a",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.cssSelector(\"ul > li:nth-of-type(2) > a\")",
+              "playwright": "page.locator('shop-app').locator('shop-list[name=\"list\"]').locator('ul > li:nth-of-type(2) > a')"
+            }
+          ],
+          "ms": 1.7
+        },
+        "id": "51ba5d09-93de-43dd-a800-d6028d3c72c2",
+        "sessionId": "873728b5-a86a-4ea1-b85e-586bdb01df59",
+        "sequence": 4,
+        "timestamp": "2026-12-24T00:24:06.311Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "Anvil L/S Crew Neck - Grey - SHOP",
+        "url": "https://shop.polymer-project.org/detail/mens_outerwear/Anvil+L+S+Crew+Neck+-+Grey",
+        "value": "https://shop.polymer-project.org/detail/mens_outerwear/Anvil+L+S+Crew+Neck+-+Grey",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "a36b4419-d235-48d9-b89a-ca04556f76df",
+        "sessionId": "873728b5-a86a-4ea1-b85e-586bdb01df59",
+        "sequence": 5,
+        "timestamp": "2026-12-24T00:24:06.781Z"
+      },
+      {
+        "action": "type",
+        "fieldName": "Size",
+        "targetLabel": "XS\nS\nM\nL\nXL",
+        "url": "https://shop.polymer-project.org/detail/mens_outerwear/Anvil+L+S+Crew+Neck+-+Grey",
+        "value": "L",
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "change",
+          "status": "verified",
+          "confidence": 92,
+          "frame": null,
+          "shadow": [
+            "shop-app",
+            "shop-detail[name=\"detail\"]"
+          ],
+          "seleniumContext": "driver.findElement(By.cssSelector(\"shop-app\")).getShadowRoot().findElement(By.cssSelector(\"shop-detail[name=\\\"detail\\\"]\")).getShadowRoot()",
+          "items": [
+            {
+              "type": "CSS",
+              "value": "#sizeSelect",
+              "confidence": 92,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"#sizeSelect\")",
+              "playwright": "page.locator('shop-app').locator('shop-detail[name=\"detail\"]').locator('#sizeSelect')"
+            },
+            {
+              "type": "CSS",
+              "value": "#content div > div:nth-of-type(2) > shop-select:nth-of-type(1) > select",
+              "confidence": 38,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.cssSelector(\"#content div > div:nth-of-type(2) > shop-select:nth-of-type(1) > select\")",
+              "playwright": "page.locator('shop-app').locator('shop-detail[name=\"detail\"]').locator('#content div > div:nth-of-type(2) > shop-select:nth-of-type(1) > select')"
+            },
+            {
+              "type": "CSS",
+              "value": "div > div > div:nth-of-type(2) > shop-select:nth-of-type(1) > select",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.cssSelector(\"div > div > div:nth-of-type(2) > shop-select:nth-of-type(1) > select\")",
+              "playwright": "page.locator('shop-app').locator('shop-detail[name=\"detail\"]').locator('div > div > div:nth-of-type(2) > shop-select:nth-of-type(1) > select')"
+            }
+          ],
+          "ms": 0.8
+        },
+        "id": "6fd8141b-a216-425e-84e1-089b97d304fc",
+        "sessionId": "873728b5-a86a-4ea1-b85e-586bdb01df59",
+        "sequence": 6,
+        "timestamp": "2026-12-24T00:24:08.674Z"
+      },
+      {
+        "action": "type",
+        "fieldName": "Quantity",
+        "targetLabel": "1\n2\n3\n4\n5",
+        "url": "https://shop.polymer-project.org/detail/mens_outerwear/Anvil+L+S+Crew+Neck+-+Grey",
+        "value": "2",
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "change",
+          "status": "verified",
+          "confidence": 92,
+          "frame": null,
+          "shadow": [
+            "shop-app",
+            "shop-detail[name=\"detail\"]"
+          ],
+          "seleniumContext": "driver.findElement(By.cssSelector(\"shop-app\")).getShadowRoot().findElement(By.cssSelector(\"shop-detail[name=\\\"detail\\\"]\")).getShadowRoot()",
+          "items": [
+            {
+              "type": "CSS",
+              "value": "#quantitySelect",
+              "confidence": 92,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"#quantitySelect\")",
+              "playwright": "page.locator('shop-app').locator('shop-detail[name=\"detail\"]').locator('#quantitySelect')"
+            },
+            {
+              "type": "CSS",
+              "value": "#content div > div:nth-of-type(2) > shop-select:nth-of-type(2) > select",
+              "confidence": 38,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.cssSelector(\"#content div > div:nth-of-type(2) > shop-select:nth-of-type(2) > select\")",
+              "playwright": "page.locator('shop-app').locator('shop-detail[name=\"detail\"]').locator('#content div > div:nth-of-type(2) > shop-select:nth-of-type(2) > select')"
+            },
+            {
+              "type": "CSS",
+              "value": "div > div > div:nth-of-type(2) > shop-select:nth-of-type(2) > select",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.cssSelector(\"div > div > div:nth-of-type(2) > shop-select:nth-of-type(2) > select\")",
+              "playwright": "page.locator('shop-app').locator('shop-detail[name=\"detail\"]').locator('div > div > div:nth-of-type(2) > shop-select:nth-of-type(2) > select')"
+            }
+          ],
+          "ms": 0.5
+        },
+        "id": "fd1ab618-49fa-4606-adef-9bb467c94099",
+        "sessionId": "873728b5-a86a-4ea1-b85e-586bdb01df59",
+        "sequence": 7,
+        "timestamp": "2026-12-24T00:24:11.200Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "Add this item to cart",
+        "targetLabel": "ADD TO CART",
+        "url": "https://shop.polymer-project.org/detail/mens_outerwear/Anvil+L+S+Crew+Neck+-+Grey",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 85,
+          "frame": null,
+          "shadow": [
+            "shop-app",
+            "shop-detail[name=\"detail\"]"
+          ],
+          "seleniumContext": "driver.findElement(By.cssSelector(\"shop-app\")).getShadowRoot().findElement(By.cssSelector(\"shop-detail[name=\\\"detail\\\"]\")).getShadowRoot()",
+          "items": [
+            {
+              "type": "CSS",
+              "value": "button[aria-label=\"Add this item to cart\"]",
+              "confidence": 85,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"button[aria-label=\\\"Add this item to cart\\\"]\")",
+              "playwright": "page.locator('shop-app').locator('shop-detail[name=\"detail\"]').locator('button[aria-label=\"Add this item to cart\"]')"
+            },
+            {
+              "type": "CSS",
+              "value": "#content div > shop-button > button",
+              "confidence": 58,
+              "status": "weak",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"#content div > shop-button > button\")",
+              "playwright": "page.locator('shop-app').locator('shop-detail[name=\"detail\"]').locator('#content div > shop-button > button')"
+            },
+            {
+              "type": "CSS",
+              "value": "div > div > shop-button > button",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.cssSelector(\"div > div > shop-button > button\")",
+              "playwright": "page.locator('shop-app').locator('shop-detail[name=\"detail\"]').locator('div > div > shop-button > button')"
+            }
+          ],
+          "ms": 0.6
+        },
+        "id": "8c4e5260-b29c-4791-ac15-8fb0d553a2eb",
+        "sessionId": "873728b5-a86a-4ea1-b85e-586bdb01df59",
+        "sequence": 8,
+        "timestamp": "2026-12-24T00:24:12.941Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "View Cart",
+        "targetLabel": "VIEW CART",
+        "url": "https://shop.polymer-project.org/detail/mens_outerwear/Anvil+L+S+Crew+Neck+-+Grey",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 92,
+          "frame": null,
+          "shadow": [
+            "shop-app",
+            "shop-cart-modal[role=\"dialog\"]"
+          ],
+          "seleniumContext": "driver.findElement(By.cssSelector(\"shop-app\")).getShadowRoot().findElement(By.cssSelector(\"shop-cart-modal[role=\\\"dialog\\\"]\")).getShadowRoot()",
+          "items": [
+            {
+              "type": "CSS",
+              "value": "#viewCartAnchor",
+              "confidence": 92,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"#viewCartAnchor\")",
+              "playwright": "page.locator('shop-app').locator('shop-cart-modal[role=\"dialog\"]').locator('#viewCartAnchor')"
+            },
+            {
+              "type": "CSS",
+              "value": "a[href=\"/cart\"]",
+              "confidence": 70,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"a[href=\\\"/cart\\\"]\")",
+              "playwright": "page.locator('shop-app').locator('shop-cart-modal[role=\"dialog\"]').locator('a[href=\"/cart\"]')"
+            },
+            {
+              "type": "CSS",
+              "value": "div:nth-of-type(2) > shop-button:nth-of-type(1) > a",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.cssSelector(\"div:nth-of-type(2) > shop-button:nth-of-type(1) > a\")",
+              "playwright": "page.locator('shop-app').locator('shop-cart-modal[role=\"dialog\"]').locator('div:nth-of-type(2) > shop-button:nth-of-type(1) > a')"
+            }
+          ],
+          "ms": 0.7
+        },
+        "id": "f75748f4-e2ce-42de-b2e9-c28061877f52",
+        "sessionId": "873728b5-a86a-4ea1-b85e-586bdb01df59",
+        "sequence": 9,
+        "timestamp": "2026-12-24T00:24:14.492Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "Your cart - SHOP",
+        "url": "https://shop.polymer-project.org/cart",
+        "value": "https://shop.polymer-project.org/cart",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "bbb623f1-d3f2-43bd-8a30-579074cf9f22",
+        "sessionId": "873728b5-a86a-4ea1-b85e-586bdb01df59",
+        "sequence": 10,
+        "timestamp": "2026-12-24T00:24:14.781Z"
+      }
+    ]
+  },
+  "notes": [
+    {
+      "kind": "verify",
+      "check": "text",
+      "after": 5,
+      "tab": "main",
+      "expected": "Anvil L/S Crew Neck - Grey",
+      "source": "Anvil L/S Crew Neck - Grey",
+      "locators": {
+        "v": 1,
+        "checkedAt": "click",
+        "status": "weak",
+        "confidence": 58,
+        "frame": null,
+        "shadow": [
+          "shop-app",
+          "shop-detail[name=\"detail\"]"
+        ],
+        "seleniumContext": "driver.findElement(By.cssSelector(\"shop-app\")).getShadowRoot().findElement(By.cssSelector(\"shop-detail[name=\\\"detail\\\"]\")).getShadowRoot()",
+        "items": [
+          {
+            "type": "CSS",
+            "value": "#content div > h1",
+            "confidence": 58,
+            "status": "weak",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.cssSelector(\"#content div > h1\")",
+            "playwright": "page.locator('shop-app').locator('shop-detail[name=\"detail\"]').locator('#content div > h1')"
+          },
+          {
+            "type": "CSS",
+            "value": "div > div > h1",
+            "confidence": 25,
+            "status": "weak",
+            "matches": 1,
+            "flags": [
+              "positional"
+            ],
+            "selenium": "By.cssSelector(\"div > div > h1\")",
+            "playwright": "page.locator('shop-app').locator('shop-detail[name=\"detail\"]').locator('div > div > h1')"
+          }
+        ],
+        "ms": 2.8
+      }
+    },
+    {
+      "kind": "field",
+      "onStep": 6,
+      "tag": "select",
+      "type": ""
+    },
+    {
+      "kind": "field",
+      "onStep": 7,
+      "tag": "select",
+      "type": ""
+    },
+    {
+      "kind": "verify",
+      "check": "text",
+      "after": 10,
+      "tab": "main",
+      "expected": "$44.30",
+      "source": "$44.30",
+      "locators": {
+        "v": 1,
+        "checkedAt": "click",
+        "status": "weak",
+        "confidence": 62,
+        "frame": null,
+        "shadow": [
+          "shop-app",
+          "shop-cart[name=\"cart\"]"
+        ],
+        "seleniumContext": "driver.findElement(By.cssSelector(\"shop-app\")).getShadowRoot().findElement(By.cssSelector(\"shop-cart[name=\\\"cart\\\"]\")).getShadowRoot()",
+        "items": [
+          {
+            "type": "CSS",
+            "value": "span.subtotal",
+            "confidence": 62,
+            "status": "weak",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.cssSelector(\"span.subtotal\")",
+            "playwright": "page.locator('shop-app').locator('shop-cart[name=\"cart\"]').locator('span.subtotal')"
+          }
+        ],
+        "ms": 1
+      }
+    }
+  ]
+}

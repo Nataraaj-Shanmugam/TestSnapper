@@ -1,0 +1,588 @@
+{
+  "journey": {
+    "id": "J2",
+    "name": "Wikipedia article search"
+  },
+  "start": "https://en.wikipedia.org/wiki/Main_Page",
+  "viewport": {
+    "width": 1366,
+    "height": 900
+  },
+  "locale": "en-US",
+  "recording": {
+    "session": {
+      "id": "d587a9f0-7e21-41bc-b016-66b8bd7b2687",
+      "name": "Untitled Session",
+      "createdAt": "2026-12-24T00:23:10.555Z",
+      "author": "",
+      "startTime": "2026-12-24T00:23:10.555Z",
+      "endTime": "2026-12-24T00:23:23.317Z",
+      "environment": {
+        "title": "Wikipedia, the free encyclopedia",
+        "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36",
+        "url": "https://en.wikipedia.org/wiki/Main_Page",
+        "viewport": {
+          "height": 900,
+          "width": 1366
+        }
+      },
+      "testCaseId": "",
+      "buildVersion": "",
+      "testEnvironment": "",
+      "ticketRef": "",
+      "stepCount": 11,
+      "results": {
+        "passed": 0,
+        "failed": 0,
+        "notChecked": 11
+      }
+    },
+    "steps": [
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "Wikipedia, the free encyclopedia",
+        "url": "https://en.wikipedia.org/wiki/Main_Page",
+        "value": "https://en.wikipedia.org/wiki/Main_Page",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "a8d25bd7-35a4-4c54-b7ff-30c8c58e86b8",
+        "sessionId": "d587a9f0-7e21-41bc-b016-66b8bd7b2687",
+        "sequence": 1,
+        "timestamp": "2026-12-24T00:23:10.572Z"
+      },
+      {
+        "action": "type",
+        "fieldName": "Search Wikipedia",
+        "targetLabel": "Search Wikipedia",
+        "url": "https://en.wikipedia.org/wiki/Main_Page",
+        "value": "Acceptance testing",
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "change",
+          "status": "verified",
+          "confidence": 70,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "CSS",
+              "value": "input[role=\"combobox\"][title=\"Search Wikipedia [alt-f]\"]",
+              "confidence": 70,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"input[role=\\\"combobox\\\"][title=\\\"Search Wikipedia [alt-f]\\\"]\")",
+              "playwright": "page.locator('input[role=\"combobox\"][title=\"Search Wikipedia [alt-f]\"]')"
+            },
+            {
+              "type": "CSS",
+              "value": "#searchform div > div > div:nth-of-type(1) > input",
+              "confidence": 38,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.cssSelector(\"#searchform div > div > div:nth-of-type(1) > input\")",
+              "playwright": "page.locator('#searchform div > div > div:nth-of-type(1) > input')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/div[2]/header/div[2]/div/div/div/div/form/div/div/div[1]/input",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/div[2]/header/div[2]/div/div/div/div/form/div/div/div[1]/input\")",
+              "playwright": "page.locator('xpath=/html/body/div[2]/header/div[2]/div/div/div/div/form/div/div/div[1]/input')"
+            }
+          ],
+          "ms": 1.9
+        },
+        "id": "95497410-cd03-4094-aeb6-e82a71082dd9",
+        "sessionId": "d587a9f0-7e21-41bc-b016-66b8bd7b2687",
+        "sequence": 2,
+        "timestamp": "2026-12-24T00:23:14.019Z"
+      },
+      {
+        "action": "keypress",
+        "fieldName": "Search Wikipedia",
+        "targetLabel": "Search Wikipedia",
+        "url": "https://en.wikipedia.org/wiki/Main_Page",
+        "value": "Enter",
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "key",
+          "status": "verified",
+          "confidence": 70,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "CSS",
+              "value": "input[role=\"combobox\"][title=\"Search Wikipedia [alt-f]\"]",
+              "confidence": 70,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"input[role=\\\"combobox\\\"][title=\\\"Search Wikipedia [alt-f]\\\"]\")",
+              "playwright": "page.locator('input[role=\"combobox\"][title=\"Search Wikipedia [alt-f]\"]')"
+            },
+            {
+              "type": "CSS",
+              "value": "#searchform div > div > div:nth-of-type(1) > input",
+              "confidence": 38,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.cssSelector(\"#searchform div > div > div:nth-of-type(1) > input\")",
+              "playwright": "page.locator('#searchform div > div > div:nth-of-type(1) > input')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/div[2]/header/div[2]/div/div/div/div/form/div/div/div[1]/input",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/div[2]/header/div[2]/div/div/div/div/form/div/div/div[1]/input\")",
+              "playwright": "page.locator('xpath=/html/body/div[2]/header/div[2]/div/div/div/div/form/div/div/div[1]/input')"
+            }
+          ],
+          "ms": 1.3
+        },
+        "id": "bbcbc7c3-b8a8-4979-90d7-ed5543455145",
+        "sessionId": "d587a9f0-7e21-41bc-b016-66b8bd7b2687",
+        "sequence": 3,
+        "timestamp": "2026-12-24T00:23:14.599Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "Acceptance testing - Wikipedia",
+        "url": "https://en.wikipedia.org/wiki/Acceptance_testing",
+        "value": "https://en.wikipedia.org/wiki/Acceptance_testing",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "59266900-aca9-475f-9241-394729f0acd9",
+        "sessionId": "d587a9f0-7e21-41bc-b016-66b8bd7b2687",
+        "sequence": 4,
+        "timestamp": "2026-12-24T00:23:14.778Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "subdisciplines",
+        "targetLabel": "subdisciplines",
+        "url": "https://en.wikipedia.org/wiki/Acceptance_testing",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 92,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "ID",
+              "value": "mwEg",
+              "confidence": 92,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.id(\"mwEg\")",
+              "playwright": "page.locator('#mwEg')"
+            },
+            {
+              "type": "Link text",
+              "value": "subdisciplines",
+              "confidence": 80,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.linkText(\"subdisciplines\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"subdisciplines\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "//a[normalize-space(.)=\"subdisciplines\"]",
+              "confidence": 75,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.xpath(\"//a[normalize-space(.)=\\\"subdisciplines\\\"]\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"subdisciplines\"]')"
+            },
+            {
+              "type": "CSS",
+              "value": "a[href=\"https://en.wikipedia.org/wiki/Fields_of_engineering\"]",
+              "confidence": 70,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"a[href=\\\"https://en.wikipedia.org/wiki/Fields_of_engineering\\\"]\")",
+              "playwright": "page.locator('a[href=\"https://en.wikipedia.org/wiki/Fields_of_engineering\"]')"
+            }
+          ],
+          "ms": 6
+        },
+        "id": "a60d73bf-0b55-4d0d-b5a5-cb4653a41d47",
+        "sessionId": "d587a9f0-7e21-41bc-b016-66b8bd7b2687",
+        "sequence": 5,
+        "timestamp": "2026-12-24T00:23:17.703Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "List of engineering branches - Wikipedia",
+        "url": "https://en.wikipedia.org/wiki/Fields_of_engineering",
+        "value": "https://en.wikipedia.org/wiki/Fields_of_engineering",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "79349654-b037-4d1a-819e-077be8e02e2e",
+        "sessionId": "d587a9f0-7e21-41bc-b016-66b8bd7b2687",
+        "sequence": 6,
+        "timestamp": "2026-12-24T00:23:17.904Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "List of engineering branches - Wikipedia",
+        "url": "https://en.wikipedia.org/wiki/List_of_engineering_branches",
+        "value": "https://en.wikipedia.org/wiki/List_of_engineering_branches",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "abae70eb-8941-43e8-965a-877a4e89d801",
+        "sessionId": "d587a9f0-7e21-41bc-b016-66b8bd7b2687",
+        "sequence": 7,
+        "timestamp": "2026-12-24T00:23:18.904Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "Talk",
+        "targetLabel": "Talk",
+        "url": "https://en.wikipedia.org/wiki/List_of_engineering_branches",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 80,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "Link text",
+              "value": "Talk",
+              "confidence": 80,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.linkText(\"Talk\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"Talk\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/div[3]/div/div[3]/main/div[1]/div/div[1]/nav/div[1]/div/ul/li[2]/a",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/div[3]/div/div[3]/main/div[1]/div/div[1]/nav/div[1]/div/ul/li[2]/a\")",
+              "playwright": "page.locator('xpath=/html/body/div[3]/div/div[3]/main/div[1]/div/div[1]/nav/div[1]/div/ul/li[2]/a')"
+            }
+          ],
+          "budgetHit": true,
+          "ms": 11.4
+        },
+        "id": "e01a7357-6199-4b39-b868-70fd4e839977",
+        "sessionId": "d587a9f0-7e21-41bc-b016-66b8bd7b2687",
+        "sequence": 8,
+        "timestamp": "2026-12-24T00:23:19.425Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "Talk:List of engineering branches - Wikipedia",
+        "url": "https://en.wikipedia.org/wiki/Talk:List_of_engineering_branches",
+        "value": "https://en.wikipedia.org/wiki/Talk:List_of_engineering_branches",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "c518d61d-996c-48b6-8f91-42e61c38005a",
+        "sessionId": "d587a9f0-7e21-41bc-b016-66b8bd7b2687",
+        "sequence": 9,
+        "timestamp": "2026-12-24T00:23:19.601Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "View history",
+        "targetLabel": "View history",
+        "url": "https://en.wikipedia.org/wiki/Talk:List_of_engineering_branches",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "weak",
+          "confidence": 58,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "CSS",
+              "value": "#ca-history a",
+              "confidence": 58,
+              "status": "weak",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"#ca-history a\")",
+              "playwright": "page.locator('#ca-history a')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/div[3]/div/div[3]/main/div[1]/div/div[2]/nav[1]/div/div/ul/li[3]/a",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/div[3]/div/div[3]/main/div[1]/div/div[2]/nav[1]/div/div/ul/li[3]/a\")",
+              "playwright": "page.locator('xpath=/html/body/div[3]/div/div[3]/main/div[1]/div/div[2]/nav[1]/div/div/ul/li[3]/a')"
+            }
+          ],
+          "ms": 4.6
+        },
+        "id": "88c1228f-99e3-4c6c-8459-2bc2a0066315",
+        "sessionId": "d587a9f0-7e21-41bc-b016-66b8bd7b2687",
+        "sequence": 10,
+        "timestamp": "2026-12-24T00:23:21.100Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "Talk:List of engineering branches: Revision history - Wikipedia",
+        "url": "https://en.wikipedia.org/w/index.php?title=Talk:List_of_engineering_branches&action=history",
+        "value": "https://en.wikipedia.org/w/index.php?title=Talk:List_of_engineering_branches&action=history",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "6a550208-90bb-442f-a36e-8524958f1b72",
+        "sessionId": "d587a9f0-7e21-41bc-b016-66b8bd7b2687",
+        "sequence": 11,
+        "timestamp": "2026-12-24T00:23:21.772Z"
+      }
+    ]
+  },
+  "notes": [
+    {
+      "kind": "field",
+      "onStep": 2,
+      "tag": "input",
+      "type": "search"
+    },
+    {
+      "kind": "verify",
+      "check": "text",
+      "after": 4,
+      "tab": "main",
+      "expected": "Acceptance testing",
+      "source": "Acceptance testing",
+      "locators": {
+        "v": 1,
+        "checkedAt": "click",
+        "status": "verified",
+        "confidence": 92,
+        "frame": null,
+        "shadow": [],
+        "seleniumContext": null,
+        "items": [
+          {
+            "type": "ID",
+            "value": "firstHeading",
+            "confidence": 92,
+            "status": "verified",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.id(\"firstHeading\")",
+            "playwright": "page.locator('#firstHeading')"
+          },
+          {
+            "type": "XPath",
+            "value": "//h1[normalize-space(.)=\"Acceptance testing\"]",
+            "confidence": 75,
+            "status": "verified",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.xpath(\"//h1[normalize-space(.)=\\\"Acceptance testing\\\"]\")",
+            "playwright": "page.locator('xpath=//h1[normalize-space(.)=\"Acceptance testing\"]')"
+          },
+          {
+            "type": "CSS",
+            "value": "h1.firstHeading",
+            "confidence": 62,
+            "status": "weak",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.cssSelector(\"h1.firstHeading\")",
+            "playwright": "page.locator('h1.firstHeading')"
+          },
+          {
+            "type": "CSS",
+            "value": "h1.mw-first-heading",
+            "confidence": 62,
+            "status": "weak",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.cssSelector(\"h1.mw-first-heading\")",
+            "playwright": "page.locator('h1.mw-first-heading')"
+          }
+        ],
+        "ms": 2.6
+      }
+    },
+    {
+      "kind": "verify",
+      "check": "text",
+      "after": 7,
+      "tab": "main",
+      "expected": "List of engineering branches",
+      "source": "List of engineering branches",
+      "locators": {
+        "v": 1,
+        "checkedAt": "click",
+        "status": "verified",
+        "confidence": 92,
+        "frame": null,
+        "shadow": [],
+        "seleniumContext": null,
+        "items": [
+          {
+            "type": "ID",
+            "value": "firstHeading",
+            "confidence": 92,
+            "status": "verified",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.id(\"firstHeading\")",
+            "playwright": "page.locator('#firstHeading')"
+          },
+          {
+            "type": "XPath",
+            "value": "//h1[normalize-space(.)=\"List of engineering branches\"]",
+            "confidence": 75,
+            "status": "verified",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.xpath(\"//h1[normalize-space(.)=\\\"List of engineering branches\\\"]\")",
+            "playwright": "page.locator('xpath=//h1[normalize-space(.)=\"List of engineering branches\"]')"
+          },
+          {
+            "type": "CSS",
+            "value": "h1.firstHeading",
+            "confidence": 62,
+            "status": "weak",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.cssSelector(\"h1.firstHeading\")",
+            "playwright": "page.locator('h1.firstHeading')"
+          },
+          {
+            "type": "CSS",
+            "value": "h1.mw-first-heading",
+            "confidence": 62,
+            "status": "weak",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.cssSelector(\"h1.mw-first-heading\")",
+            "playwright": "page.locator('h1.mw-first-heading')"
+          }
+        ],
+        "ms": 1.7
+      }
+    },
+    {
+      "kind": "verify",
+      "check": "text",
+      "after": 11,
+      "tab": "main",
+      "expected": "Talk:List of engineering branches: Revision history",
+      "source": "Talk:List of engineering branches: Revision history",
+      "locators": {
+        "v": 1,
+        "checkedAt": "click",
+        "status": "verified",
+        "confidence": 92,
+        "frame": null,
+        "shadow": [],
+        "seleniumContext": null,
+        "items": [
+          {
+            "type": "ID",
+            "value": "firstHeading",
+            "confidence": 92,
+            "status": "verified",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.id(\"firstHeading\")",
+            "playwright": "page.locator('#firstHeading')"
+          },
+          {
+            "type": "XPath",
+            "value": "//h1[normalize-space(.)=\"Talk:List of engineering branches: Revision history\"]",
+            "confidence": 75,
+            "status": "verified",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.xpath(\"//h1[normalize-space(.)=\\\"Talk:List of engineering branches: Revision history\\\"]\")",
+            "playwright": "page.locator('xpath=//h1[normalize-space(.)=\"Talk:List of engineering branches: Revision history\"]')"
+          },
+          {
+            "type": "CSS",
+            "value": "h1.firstHeading",
+            "confidence": 62,
+            "status": "weak",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.cssSelector(\"h1.firstHeading\")",
+            "playwright": "page.locator('h1.firstHeading')"
+          },
+          {
+            "type": "CSS",
+            "value": "h1.mw-first-heading",
+            "confidence": 62,
+            "status": "weak",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.cssSelector(\"h1.mw-first-heading\")",
+            "playwright": "page.locator('h1.mw-first-heading')"
+          }
+        ],
+        "ms": 2
+      }
+    }
+  ]
+}
