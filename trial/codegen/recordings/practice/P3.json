@@ -1,0 +1,211 @@
+{
+  "journey": {
+    "id": "P3",
+    "name": "HTML5 drag"
+  },
+  "start": "http://localhost:4173/practice",
+  "viewport": {
+    "width": 1366,
+    "height": 900
+  },
+  "locale": "en-US",
+  "recording": {
+    "session": {
+      "id": "f1cbfb9f-c655-4870-a275-7127791090cc",
+      "name": "Untitled Session",
+      "createdAt": "2026-12-24T00:44:25.056Z",
+      "author": "",
+      "startTime": "2026-12-24T00:44:25.056Z",
+      "endTime": "2026-12-24T00:44:27.675Z",
+      "environment": {
+        "title": "Practice",
+        "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36",
+        "url": "http://localhost:4173/practice",
+        "viewport": {
+          "height": 900,
+          "width": 1366
+        }
+      },
+      "testCaseId": "",
+      "buildVersion": "",
+      "testEnvironment": "",
+      "ticketRef": "",
+      "stepCount": 2,
+      "results": {
+        "passed": 0,
+        "failed": 0,
+        "notChecked": 2
+      }
+    },
+    "steps": [
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "Practice",
+        "url": "http://localhost:4173/practice",
+        "value": "http://localhost:4173/practice",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "aa40d641-7831-49c8-a759-f0288b9ac85d",
+        "sessionId": "f1cbfb9f-c655-4870-a275-7127791090cc",
+        "sequence": 1,
+        "timestamp": "2026-12-24T00:44:25.074Z"
+      },
+      {
+        "action": "drag",
+        "fieldName": "Drag me",
+        "targetLabel": "Drag me",
+        "url": "http://localhost:4173/practice",
+        "value": "Drop here",
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "drag",
+          "status": "verified",
+          "confidence": 92,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "ID",
+              "value": "src",
+              "confidence": 92,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.id(\"src\")",
+              "playwright": "page.locator('#src')"
+            },
+            {
+              "type": "XPath",
+              "value": "//div[normalize-space(.)=\"Drag me\"]",
+              "confidence": 75,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.xpath(\"//div[normalize-space(.)=\\\"Drag me\\\"]\")",
+              "playwright": "page.locator('xpath=//div[normalize-space(.)=\"Drag me\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/div[4]",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/div[4]\")",
+              "playwright": "page.locator('xpath=/html/body/div[4]')"
+            }
+          ],
+          "ms": 2.5,
+          "drop": {
+            "v": 1,
+            "checkedAt": "drag",
+            "status": "verified",
+            "confidence": 92,
+            "frame": null,
+            "shadow": [],
+            "seleniumContext": null,
+            "items": [
+              {
+                "type": "ID",
+                "value": "dst",
+                "confidence": 92,
+                "status": "verified",
+                "matches": 1,
+                "flags": [],
+                "selenium": "By.id(\"dst\")",
+                "playwright": "page.locator('#dst')"
+              },
+              {
+                "type": "XPath",
+                "value": "//div[normalize-space(.)=\"Drop here\"]",
+                "confidence": 75,
+                "status": "verified",
+                "matches": 1,
+                "flags": [],
+                "selenium": "By.xpath(\"//div[normalize-space(.)=\\\"Drop here\\\"]\")",
+                "playwright": "page.locator('xpath=//div[normalize-space(.)=\"Drop here\"]')"
+              },
+              {
+                "type": "XPath",
+                "value": "/html/body/div[5]",
+                "confidence": 25,
+                "status": "weak",
+                "matches": 1,
+                "flags": [
+                  "positional"
+                ],
+                "selenium": "By.xpath(\"/html/body/div[5]\")",
+                "playwright": "page.locator('xpath=/html/body/div[5]')"
+              }
+            ],
+            "ms": 0.5
+          }
+        },
+        "id": "9891e19d-0460-47d8-9072-57c72204371c",
+        "sessionId": "f1cbfb9f-c655-4870-a275-7127791090cc",
+        "sequence": 2,
+        "timestamp": "2026-12-24T00:44:26.101Z"
+      }
+    ]
+  },
+  "notes": [
+    {
+      "kind": "verify",
+      "check": "text",
+      "after": 2,
+      "tab": "main",
+      "expected": "Dropped here",
+      "source": "Dropped here",
+      "locators": {
+        "v": 1,
+        "checkedAt": "click",
+        "status": "verified",
+        "confidence": 92,
+        "frame": null,
+        "shadow": [],
+        "seleniumContext": null,
+        "items": [
+          {
+            "type": "ID",
+            "value": "dst",
+            "confidence": 92,
+            "status": "verified",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.id(\"dst\")",
+            "playwright": "page.locator('#dst')"
+          },
+          {
+            "type": "XPath",
+            "value": "//div[normalize-space(.)=\"Dropped here\"]",
+            "confidence": 75,
+            "status": "verified",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.xpath(\"//div[normalize-space(.)=\\\"Dropped here\\\"]\")",
+            "playwright": "page.locator('xpath=//div[normalize-space(.)=\"Dropped here\"]')"
+          },
+          {
+            "type": "XPath",
+            "value": "/html/body/div[5]",
+            "confidence": 25,
+            "status": "weak",
+            "matches": 1,
+            "flags": [
+              "positional"
+            ],
+            "selenium": "By.xpath(\"/html/body/div[5]\")",
+            "playwright": "page.locator('xpath=/html/body/div[5]')"
+          }
+        ],
+        "ms": 1.9
+      }
+    }
+  ]
+}
