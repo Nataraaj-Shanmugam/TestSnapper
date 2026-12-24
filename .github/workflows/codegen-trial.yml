@@ -69,7 +69,7 @@ jobs:
       - name: Replay
         run: |
           export TS_PASSWORD="$(openssl rand -hex 8)"
-          export TS_CARD_NUMBER="$(printf '4242%.0s' 1 2 3 4)" # the public test number the recording typed
+          export TS_CARD_NUMBER="$(printf '4242%.0s' 1 2 3 4)" # a public test number; the shop only counts digits
           node trial/codegen/site/server.mjs & sleep 1
           cd "trial/codegen/out/$SET/${{ matrix.tool }}"
           for n in $(seq 1 "$TIMES"); do
