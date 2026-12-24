@@ -1,0 +1,225 @@
+{
+  "journey": {
+    "id": "P2",
+    "name": "MDN docs"
+  },
+  "start": "https://developer.mozilla.org/en-US/docs/Web/HTML",
+  "viewport": {
+    "width": 1366,
+    "height": 900
+  },
+  "locale": "en-US",
+  "recording": {
+    "session": {
+      "id": "fac3fb4f-de47-4877-af05-1e89a87d21ac",
+      "name": "Untitled Session",
+      "createdAt": "2026-12-24T00:23:04.488Z",
+      "author": "",
+      "startTime": "2026-12-24T00:23:04.488Z",
+      "endTime": "2026-12-24T00:23:08.807Z",
+      "environment": {
+        "title": "HTML: HyperText Markup Language | MDN",
+        "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTML",
+        "viewport": {
+          "height": 900,
+          "width": 1366
+        }
+      },
+      "testCaseId": "",
+      "buildVersion": "",
+      "testEnvironment": "",
+      "ticketRef": "",
+      "stepCount": 5,
+      "results": {
+        "passed": 0,
+        "failed": 0,
+        "notChecked": 5
+      }
+    },
+    "steps": [
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "HTML: HyperText Markup Language | MDN",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTML",
+        "value": "https://developer.mozilla.org/en-US/docs/Web/HTML",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "c565568d-d4cc-4025-80b5-40c806b49ac7",
+        "sessionId": "fac3fb4f-de47-4877-af05-1e89a87d21ac",
+        "sequence": 1,
+        "timestamp": "2026-12-24T00:23:04.508Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "HTML elements",
+        "targetLabel": "HTML elements",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTML",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 80,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "Link text",
+              "value": "HTML elements",
+              "confidence": 80,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.linkText(\"HTML elements\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"HTML elements\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/div[2]/div/main/div[2]/section[4]/dl/dt[1]/a",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/div[2]/div/main/div[2]/section[4]/dl/dt[1]/a\")",
+              "playwright": "page.locator('xpath=/html/body/div[2]/div/main/div[2]/section[4]/dl/dt[1]/a')"
+            }
+          ],
+          "budgetHit": true,
+          "ms": 17.3
+        },
+        "id": "c56a8ecf-eaaa-45bc-a914-6d4683a21efd",
+        "sessionId": "fac3fb4f-de47-4877-af05-1e89a87d21ac",
+        "sequence": 2,
+        "timestamp": "2026-12-24T00:23:05.494Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "HTML elements reference - HTML | MDN",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements",
+        "value": "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "0794a817-2e1a-4fc3-add6-40984120dfd8",
+        "sessionId": "fac3fb4f-de47-4877-af05-1e89a87d21ac",
+        "sequence": 3,
+        "timestamp": "2026-12-24T00:23:05.661Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "<input>",
+        "targetLabel": "<input>",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "weak",
+          "confidence": 25,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "XPath",
+              "value": "/html/body/div[2]/div/main/div[2]/section[13]/figure/table/tbody/tr[5]/td[1]/a",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/div[2]/div/main/div[2]/section[13]/figure/table/tbody/tr[5]/td[1]/a\")",
+              "playwright": "page.locator('xpath=/html/body/div[2]/div/main/div[2]/section[13]/figure/table/tbody/tr[5]/td[1]/a')"
+            }
+          ],
+          "budgetHit": true,
+          "ms": 9.3
+        },
+        "id": "cb92997f-61d9-4911-a39f-c979ce4ab8ac",
+        "sessionId": "fac3fb4f-de47-4877-af05-1e89a87d21ac",
+        "sequence": 4,
+        "timestamp": "2026-12-24T00:23:07.099Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "<input> HTML input element - HTML | MDN",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/input",
+        "value": "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/input",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "2cd6a64f-e97c-4b0f-b0b8-984031854175",
+        "sessionId": "fac3fb4f-de47-4877-af05-1e89a87d21ac",
+        "sequence": 5,
+        "timestamp": "2026-12-24T00:23:07.522Z"
+      }
+    ]
+  },
+  "notes": [
+    {
+      "kind": "verify",
+      "check": "text",
+      "after": 5,
+      "tab": "main",
+      "expected": "<input> HTML input element",
+      "source": "<input> HTML input element",
+      "locators": {
+        "v": 1,
+        "checkedAt": "click",
+        "status": "verified",
+        "confidence": 75,
+        "frame": null,
+        "shadow": [],
+        "seleniumContext": null,
+        "items": [
+          {
+            "type": "XPath",
+            "value": "//h1[normalize-space(.)=\"<input> HTML input element\"]",
+            "confidence": 75,
+            "status": "verified",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.xpath(\"//h1[normalize-space(.)=\\\"<input> HTML input element\\\"]\")",
+            "playwright": "page.locator('xpath=//h1[normalize-space(.)=\"<input> HTML input element\"]')"
+          },
+          {
+            "type": "CSS",
+            "value": "#content div:nth-of-type(1) > h1",
+            "confidence": 38,
+            "status": "weak",
+            "matches": 1,
+            "flags": [
+              "positional"
+            ],
+            "selenium": "By.cssSelector(\"#content div:nth-of-type(1) > h1\")",
+            "playwright": "page.locator('#content div:nth-of-type(1) > h1')"
+          },
+          {
+            "type": "XPath",
+            "value": "/html/body/div[2]/div/main/div[1]/h1",
+            "confidence": 25,
+            "status": "weak",
+            "matches": 1,
+            "flags": [
+              "positional"
+            ],
+            "selenium": "By.xpath(\"/html/body/div[2]/div/main/div[1]/h1\")",
+            "playwright": "page.locator('xpath=/html/body/div[2]/div/main/div[1]/h1')"
+          }
+        ],
+        "ms": 6.4
+      }
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "name": "codegen-trial-playwright",
+  "private": true,
+  "scripts": { "test": "playwright test" },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "^26.6.12",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,0 +1,1119 @@
+{
+  "journey": {
+    "id": "P1",
+    "name": "Practice form"
+  },
+  "start": "http://localhost:4173/practice",
+  "viewport": {
+    "width": 1366,
+    "height": 900
+  },
+  "locale": "en-US",
+  "recording": {
+    "session": {
+      "id": "423e2928-d4db-4e2b-a347-4d80331dc99b",
+      "name": "Untitled Session",
+      "createdAt": "2026-12-24T00:22:29.155Z",
+      "author": "",
+      "startTime": "2026-12-24T00:22:29.155Z",
+      "endTime": "2026-12-24T00:23:00.311Z",
+      "environment": {
+        "title": "Practice",
+        "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36",
+        "url": "http://localhost:4173/practice",
+        "viewport": {
+          "height": 900,
+          "width": 1366
+        }
+      },
+      "testCaseId": "",
+      "buildVersion": "",
+      "testEnvironment": "",
+      "ticketRef": "",
+      "stepCount": 17,
+      "results": {
+        "passed": 0,
+        "failed": 0,
+        "notChecked": 17
+      }
+    },
+    "steps": [
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "Practice",
+        "url": "http://localhost:4173/practice",
+        "value": "http://localhost:4173/practice",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "68c0730f-f059-4a16-840f-bd6a3b7e19c6",
+        "sessionId": "423e2928-d4db-4e2b-a347-4d80331dc99b",
+        "sequence": 1,
+        "timestamp": "2026-12-24T00:22:29.180Z"
+      },
+      {
+        "action": "type",
+        "fieldName": "Full name",
+        "targetLabel": "",
+        "url": "http://localhost:4173/practice",
+        "value": "Asha Rao",
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "change",
+          "status": "verified",
+          "confidence": 88,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "Name",
+              "value": "full",
+              "confidence": 88,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.name(\"full\")",
+              "playwright": "page.locator('[name=\"full\"]')"
+            },
+            {
+              "type": "CSS",
+              "value": "#f label:nth-of-type(1) > input",
+              "confidence": 38,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.cssSelector(\"#f label:nth-of-type(1) > input\")",
+              "playwright": "page.locator('#f label:nth-of-type(1) > input')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/form/label[1]/input",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/form/label[1]/input\")",
+              "playwright": "page.locator('xpath=/html/body/form/label[1]/input')"
+            }
+          ],
+          "ms": 0.6
+        },
+        "id": "414cee72-c09c-4856-88f9-fa5241d52617",
+        "sessionId": "423e2928-d4db-4e2b-a347-4d80331dc99b",
+        "sequence": 2,
+        "timestamp": "2026-12-24T00:22:31.984Z"
+      },
+      {
+        "action": "type",
+        "fieldName": "PIN",
+        "targetLabel": "",
+        "url": "http://localhost:4173/practice",
+        "value": "••••••••",
+        "isSensitive": true,
+        "locators": {
+          "v": 1,
+          "checkedAt": "change",
+          "status": "verified",
+          "confidence": 88,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "Name",
+              "value": "pin",
+              "confidence": 88,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.name(\"pin\")",
+              "playwright": "page.locator('[name=\"pin\"]')"
+            }
+          ],
+          "ms": 0.1
+        },
+        "id": "c1495874-8032-4888-b01b-ac8cc46c1922",
+        "sessionId": "423e2928-d4db-4e2b-a347-4d80331dc99b",
+        "sequence": 3,
+        "timestamp": "2026-12-24T00:22:35.695Z"
+      },
+      {
+        "action": "select",
+        "fieldName": "Country India Canada",
+        "targetLabel": "India\nCanada",
+        "url": "http://localhost:4173/practice",
+        "value": "Canada",
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "change",
+          "status": "verified",
+          "confidence": 88,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "Name",
+              "value": "country",
+              "confidence": 88,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.name(\"country\")",
+              "playwright": "page.locator('[name=\"country\"]')"
+            },
+            {
+              "type": "CSS",
+              "value": "#f label:nth-of-type(3) > select",
+              "confidence": 38,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.cssSelector(\"#f label:nth-of-type(3) > select\")",
+              "playwright": "page.locator('#f label:nth-of-type(3) > select')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/form/label[3]/select",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/form/label[3]/select\")",
+              "playwright": "page.locator('xpath=/html/body/form/label[3]/select')"
+            }
+          ],
+          "ms": 0.2
+        },
+        "id": "d28467a4-0bd9-4152-9af5-4aaad228f8e6",
+        "sessionId": "423e2928-d4db-4e2b-a347-4d80331dc99b",
+        "sequence": 4,
+        "timestamp": "2026-12-24T00:22:37.784Z"
+      },
+      {
+        "action": "select_radio",
+        "fieldName": "Pro",
+        "targetLabel": "",
+        "url": "http://localhost:4173/practice",
+        "value": "pro",
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "weak",
+          "confidence": 38,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "CSS",
+              "value": "#f label:nth-of-type(5) > input",
+              "confidence": 38,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.cssSelector(\"#f label:nth-of-type(5) > input\")",
+              "playwright": "page.locator('#f label:nth-of-type(5) > input')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/form/label[5]/input",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/form/label[5]/input\")",
+              "playwright": "page.locator('xpath=/html/body/form/label[5]/input')"
+            }
+          ],
+          "ms": 0.3
+        },
+        "id": "86558ae9-dfbe-468c-ae28-acce79b73811",
+        "sessionId": "423e2928-d4db-4e2b-a347-4d80331dc99b",
+        "sequence": 5,
+        "timestamp": "2026-12-24T00:22:40.340Z"
+      },
+      {
+        "action": "check",
+        "fieldName": "Newsletter",
+        "targetLabel": "",
+        "url": "http://localhost:4173/practice",
+        "value": "checked",
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 88,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "Name",
+              "value": "news",
+              "confidence": 88,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.name(\"news\")",
+              "playwright": "page.locator('[name=\"news\"]')"
+            },
+            {
+              "type": "CSS",
+              "value": "input[type=\"checkbox\"][name=\"news\"]",
+              "confidence": 70,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"input[type=\\\"checkbox\\\"][name=\\\"news\\\"]\")",
+              "playwright": "page.locator('input[type=\"checkbox\"][name=\"news\"]')"
+            },
+            {
+              "type": "CSS",
+              "value": "#f label:nth-of-type(6) > input",
+              "confidence": 38,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.cssSelector(\"#f label:nth-of-type(6) > input\")",
+              "playwright": "page.locator('#f label:nth-of-type(6) > input')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/form/label[6]/input",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/form/label[6]/input\")",
+              "playwright": "page.locator('xpath=/html/body/form/label[6]/input')"
+            }
+          ],
+          "ms": 0.4
+        },
+        "id": "bf5836a3-ffd4-487d-bdc2-a9b54ee437dd",
+        "sessionId": "423e2928-d4db-4e2b-a347-4d80331dc99b",
+        "sequence": 6,
+        "timestamp": "2026-12-24T00:22:41.871Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "Save",
+        "targetLabel": "Save",
+        "url": "http://localhost:4173/practice",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 75,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "XPath",
+              "value": "//button[normalize-space(.)=\"Save\"]",
+              "confidence": 75,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.xpath(\"//button[normalize-space(.)=\\\"Save\\\"]\")",
+              "playwright": "page.locator('xpath=//button[normalize-space(.)=\"Save\"]')"
+            },
+            {
+              "type": "CSS",
+              "value": "#f button",
+              "confidence": 58,
+              "status": "weak",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"#f button\")",
+              "playwright": "page.locator('#f button')"
+            },
+            {
+              "type": "ID",
+              "value": "save-eqi6c76",
+              "confidence": 52,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "generated-id"
+              ],
+              "selenium": "By.id(\"save-eqi6c76\")",
+              "playwright": "page.locator('#save-eqi6c76')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/form/button",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/form/button\")",
+              "playwright": "page.locator('xpath=/html/body/form/button')"
+            }
+          ],
+          "ms": 0.5
+        },
+        "id": "6ef92eb4-3b59-4dd4-ae09-0e8410aee3c6",
+        "sessionId": "423e2928-d4db-4e2b-a347-4d80331dc99b",
+        "sequence": 7,
+        "timestamp": "2026-12-24T00:22:43.405Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "Delete",
+        "targetLabel": "Delete",
+        "url": "http://localhost:4173/practice",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 75,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "XPath",
+              "value": "//button[normalize-space(.)=\"Delete\"]",
+              "confidence": 75,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.xpath(\"//button[normalize-space(.)=\\\"Delete\\\"]\")",
+              "playwright": "page.locator('xpath=//button[normalize-space(.)=\"Delete\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/button",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/button\")",
+              "playwright": "page.locator('xpath=/html/body/button')"
+            }
+          ],
+          "ms": 0.2
+        },
+        "id": "351aa734-9463-416e-a10d-35b90b787f2d",
+        "sessionId": "423e2928-d4db-4e2b-a347-4d80331dc99b",
+        "sequence": 8,
+        "timestamp": "2026-12-24T00:22:44.987Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "Pick",
+        "targetLabel": "Pick",
+        "url": "http://localhost:4173/practice",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 72,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "XPath",
+              "value": "//div[h3[normalize-space(.)=\"Beta\"]]//button[normalize-space(.)=\"Pick\"]",
+              "confidence": 72,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.xpath(\"//div[h3[normalize-space(.)=\\\"Beta\\\"]]//button[normalize-space(.)=\\\"Pick\\\"]\")",
+              "playwright": "page.locator('xpath=//div[h3[normalize-space(.)=\"Beta\"]]//button[normalize-space(.)=\"Pick\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/div[3]/button",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/div[3]/button\")",
+              "playwright": "page.locator('xpath=/html/body/div[3]/button')"
+            }
+          ],
+          "ms": 0.3
+        },
+        "id": "d6eea257-3141-4a7f-8a26-545d238c5628",
+        "sessionId": "423e2928-d4db-4e2b-a347-4d80331dc99b",
+        "sequence": 9,
+        "timestamp": "2026-12-24T00:22:46.538Z"
+      },
+      {
+        "action": "type",
+        "fieldName": "Card number",
+        "targetLabel": "",
+        "url": "http://127.0.0.1:4174/frame",
+        "value": "••••••••",
+        "isSensitive": true,
+        "locators": {
+          "v": 1,
+          "checkedAt": "change",
+          "status": "verified",
+          "confidence": 88,
+          "frame": "iframe[title=\"Card\"]",
+          "shadow": [],
+          "seleniumContext": "driver.switchTo().frame(driver.findElement(By.cssSelector(\"iframe[title=\\\"Card\\\"]\")))",
+          "items": [
+            {
+              "type": "Name",
+              "value": "cardnumber",
+              "confidence": 88,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.name(\"cardnumber\")",
+              "playwright": "page.frameLocator('iframe[title=\"Card\"]').locator('[name=\"cardnumber\"]')"
+            }
+          ],
+          "ms": 0.5
+        },
+        "id": "c7b04dae-9b1f-4403-8273-144b66667169",
+        "sessionId": "423e2928-d4db-4e2b-a347-4d80331dc99b",
+        "sequence": 10,
+        "timestamp": "2026-12-24T00:22:49.561Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "Add one",
+        "targetLabel": "Add one",
+        "url": "http://localhost:4173/practice",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "weak",
+          "confidence": 62,
+          "frame": null,
+          "shadow": [
+            "x-counter"
+          ],
+          "seleniumContext": "driver.findElement(By.cssSelector(\"x-counter\")).getShadowRoot()",
+          "items": [
+            {
+              "type": "CSS",
+              "value": "button.up",
+              "confidence": 62,
+              "status": "weak",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"button.up\")",
+              "playwright": "page.locator('x-counter').locator('button.up')"
+            },
+            {
+              "type": "CSS",
+              "value": "button",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.cssSelector(\"button\")",
+              "playwright": "page.locator('x-counter').locator('button')"
+            }
+          ],
+          "ms": 1.4
+        },
+        "id": "b2c15d21-6e9e-4e8f-8008-48109a7d9f2f",
+        "sessionId": "423e2928-d4db-4e2b-a347-4d80331dc99b",
+        "sequence": 11,
+        "timestamp": "2026-12-24T00:22:51.673Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "Export list",
+        "targetLabel": "Export list",
+        "url": "http://localhost:4173/practice",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 80,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "Link text",
+              "value": "Export list",
+              "confidence": 80,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.linkText(\"Export list\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"Export list\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "//a[normalize-space(.)=\"Export list\"]",
+              "confidence": 75,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.xpath(\"//a[normalize-space(.)=\\\"Export list\\\"]\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"Export list\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/div[1]/ul/li/a",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/div[1]/ul/li/a\")",
+              "playwright": "page.locator('xpath=/html/body/div[1]/ul/li/a')"
+            }
+          ],
+          "ms": 0.4
+        },
+        "id": "bdc8d846-2367-4dce-88fe-8ad4c20642a1",
+        "sessionId": "423e2928-d4db-4e2b-a347-4d80331dc99b",
+        "sequence": 12,
+        "timestamp": "2026-12-24T00:22:53.822Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "Practice",
+        "url": "http://localhost:4173/practice#export",
+        "value": "http://localhost:4173/practice#export",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "afcd6875-f4c1-4e19-adb7-2f8736752b90",
+        "sessionId": "423e2928-d4db-4e2b-a347-4d80331dc99b",
+        "sequence": 13,
+        "timestamp": "2026-12-24T00:22:54.180Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "Help in a new tab",
+        "targetLabel": "Help in a new tab",
+        "url": "http://localhost:4173/practice#export",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 80,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "Link text",
+              "value": "Help in a new tab",
+              "confidence": 80,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.linkText(\"Help in a new tab\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"Help in a new tab\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "//a[normalize-space(.)=\"Help in a new tab\"]",
+              "confidence": 75,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.xpath(\"//a[normalize-space(.)=\\\"Help in a new tab\\\"]\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"Help in a new tab\"]')"
+            },
+            {
+              "type": "CSS",
+              "value": "a[href=\"/practice/tab\"]",
+              "confidence": 70,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"a[href=\\\"/practice/tab\\\"]\")",
+              "playwright": "page.locator('a[href=\"/practice/tab\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/nav/a[2]",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/nav/a[2]\")",
+              "playwright": "page.locator('xpath=/html/body/nav/a[2]')"
+            }
+          ],
+          "ms": 0.8
+        },
+        "id": "d148b264-33a4-46a2-835e-c05a79886f68",
+        "sessionId": "423e2928-d4db-4e2b-a347-4d80331dc99b",
+        "sequence": 14,
+        "timestamp": "2026-12-24T00:22:55.372Z"
+      },
+      {
+        "action": "click",
+        "fieldName": "Second page",
+        "targetLabel": "Second page",
+        "url": "http://localhost:4173/practice#export",
+        "value": null,
+        "isSensitive": false,
+        "locators": {
+          "v": 1,
+          "checkedAt": "click",
+          "status": "verified",
+          "confidence": 80,
+          "frame": null,
+          "shadow": [],
+          "seleniumContext": null,
+          "items": [
+            {
+              "type": "Link text",
+              "value": "Second page",
+              "confidence": 80,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.linkText(\"Second page\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"Second page\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "//a[normalize-space(.)=\"Second page\"]",
+              "confidence": 75,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.xpath(\"//a[normalize-space(.)=\\\"Second page\\\"]\")",
+              "playwright": "page.locator('xpath=//a[normalize-space(.)=\"Second page\"]')"
+            },
+            {
+              "type": "CSS",
+              "value": "a[href=\"/practice/two\"]",
+              "confidence": 70,
+              "status": "verified",
+              "matches": 1,
+              "flags": [],
+              "selenium": "By.cssSelector(\"a[href=\\\"/practice/two\\\"]\")",
+              "playwright": "page.locator('a[href=\"/practice/two\"]')"
+            },
+            {
+              "type": "XPath",
+              "value": "/html/body/nav/a[1]",
+              "confidence": 25,
+              "status": "weak",
+              "matches": 1,
+              "flags": [
+                "positional"
+              ],
+              "selenium": "By.xpath(\"/html/body/nav/a[1]\")",
+              "playwright": "page.locator('xpath=/html/body/nav/a[1]')"
+            }
+          ],
+          "ms": 0.6
+        },
+        "id": "9ae7c144-1739-4f14-8677-c825002b671b",
+        "sessionId": "423e2928-d4db-4e2b-a347-4d80331dc99b",
+        "sequence": 15,
+        "timestamp": "2026-12-24T00:22:57.089Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "Practice",
+        "url": "http://localhost:4173/practice/two",
+        "value": "http://localhost:4173/practice/two",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "226ce9db-3678-48b5-bbe6-bc0597c9df99",
+        "sessionId": "423e2928-d4db-4e2b-a347-4d80331dc99b",
+        "sequence": 16,
+        "timestamp": "2026-12-24T00:22:57.136Z"
+      },
+      {
+        "action": "navigate",
+        "fieldName": "Page Navigation",
+        "targetLabel": "Practice",
+        "url": "http://localhost:4173/practice",
+        "value": "http://localhost:4173/practice",
+        "isSensitive": false,
+        "hasScreenshot": false,
+        "isManual": false,
+        "id": "7b496803-3118-4f80-a0eb-5f860fb2fe41",
+        "sessionId": "423e2928-d4db-4e2b-a347-4d80331dc99b",
+        "sequence": 17,
+        "timestamp": "2026-12-24T00:22:58.667Z"
+      }
+    ]
+  },
+  "notes": [
+    {
+      "kind": "field",
+      "onStep": 2,
+      "tag": "input",
+      "type": ""
+    },
+    {
+      "kind": "field",
+      "onStep": 3,
+      "tag": "input",
+      "type": "password"
+    },
+    {
+      "kind": "field",
+      "onStep": 4,
+      "tag": "select",
+      "type": ""
+    },
+    {
+      "kind": "verify",
+      "check": "text",
+      "after": 7,
+      "tab": "main",
+      "expected": "Saved Asha Rao",
+      "source": "Saved Asha Rao",
+      "locators": {
+        "v": 1,
+        "checkedAt": "click",
+        "status": "verified",
+        "confidence": 92,
+        "frame": null,
+        "shadow": [],
+        "seleniumContext": null,
+        "items": [
+          {
+            "type": "ID",
+            "value": "out",
+            "confidence": 92,
+            "status": "verified",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.id(\"out\")",
+            "playwright": "page.locator('#out')"
+          },
+          {
+            "type": "XPath",
+            "value": "//p[normalize-space(.)=\"Saved Asha Rao\"]",
+            "confidence": 75,
+            "status": "verified",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.xpath(\"//p[normalize-space(.)=\\\"Saved Asha Rao\\\"]\")",
+            "playwright": "page.locator('xpath=//p[normalize-space(.)=\"Saved Asha Rao\"]')"
+          },
+          {
+            "type": "XPath",
+            "value": "/html/body/p[1]",
+            "confidence": 25,
+            "status": "weak",
+            "matches": 1,
+            "flags": [
+              "positional"
+            ],
+            "selenium": "By.xpath(\"/html/body/p[1]\")",
+            "playwright": "page.locator('xpath=/html/body/p[1]')"
+          }
+        ],
+        "ms": 2.2
+      }
+    },
+    {
+      "kind": "dialog",
+      "onStep": 8,
+      "answer": "accept",
+      "type": "confirm",
+      "message": "Delete it?"
+    },
+    {
+      "kind": "verify",
+      "check": "text",
+      "after": 9,
+      "tab": "main",
+      "expected": "Picked Beta",
+      "source": "Picked Beta",
+      "locators": {
+        "v": 1,
+        "checkedAt": "click",
+        "status": "verified",
+        "confidence": 92,
+        "frame": null,
+        "shadow": [],
+        "seleniumContext": null,
+        "items": [
+          {
+            "type": "ID",
+            "value": "dlg",
+            "confidence": 92,
+            "status": "verified",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.id(\"dlg\")",
+            "playwright": "page.locator('#dlg')"
+          },
+          {
+            "type": "XPath",
+            "value": "//p[normalize-space(.)=\"Picked Beta\"]",
+            "confidence": 75,
+            "status": "verified",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.xpath(\"//p[normalize-space(.)=\\\"Picked Beta\\\"]\")",
+            "playwright": "page.locator('xpath=//p[normalize-space(.)=\"Picked Beta\"]')"
+          },
+          {
+            "type": "XPath",
+            "value": "/html/body/p[2]",
+            "confidence": 25,
+            "status": "weak",
+            "matches": 1,
+            "flags": [
+              "positional"
+            ],
+            "selenium": "By.xpath(\"/html/body/p[2]\")",
+            "playwright": "page.locator('xpath=/html/body/p[2]')"
+          }
+        ],
+        "ms": 0.5
+      }
+    },
+    {
+      "kind": "field",
+      "onStep": 10,
+      "tag": "input",
+      "type": ""
+    },
+    {
+      "kind": "verify",
+      "check": "text",
+      "after": 11,
+      "tab": "main",
+      "expected": "1",
+      "source": "1",
+      "locators": {
+        "v": 1,
+        "checkedAt": "click",
+        "status": "verified",
+        "confidence": 92,
+        "frame": null,
+        "shadow": [
+          "x-counter"
+        ],
+        "seleniumContext": "driver.findElement(By.cssSelector(\"x-counter\")).getShadowRoot()",
+        "items": [
+          {
+            "type": "CSS",
+            "value": "#n",
+            "confidence": 92,
+            "status": "verified",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.cssSelector(\"#n\")",
+            "playwright": "page.locator('x-counter').locator('#n')"
+          },
+          {
+            "type": "CSS",
+            "value": "output",
+            "confidence": 25,
+            "status": "weak",
+            "matches": 1,
+            "flags": [
+              "positional"
+            ],
+            "selenium": "By.cssSelector(\"output\")",
+            "playwright": "page.locator('x-counter').locator('output')"
+          }
+        ],
+        "ms": 1
+      }
+    },
+    {
+      "kind": "hover",
+      "after": 11,
+      "locators": {
+        "v": 1,
+        "checkedAt": "click",
+        "status": "verified",
+        "confidence": 75,
+        "frame": null,
+        "shadow": [],
+        "seleniumContext": null,
+        "items": [
+          {
+            "type": "XPath",
+            "value": "//span[normalize-space(.)=\"Tools\"]",
+            "confidence": 75,
+            "status": "verified",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.xpath(\"//span[normalize-space(.)=\\\"Tools\\\"]\")",
+            "playwright": "page.locator('xpath=//span[normalize-space(.)=\"Tools\"]')"
+          },
+          {
+            "type": "XPath",
+            "value": "/html/body/div[1]/span",
+            "confidence": 25,
+            "status": "weak",
+            "matches": 1,
+            "flags": [
+              "positional"
+            ],
+            "selenium": "By.xpath(\"/html/body/div[1]/span\")",
+            "playwright": "page.locator('xpath=/html/body/div[1]/span')"
+          }
+        ],
+        "ms": 0.5
+      }
+    },
+    {
+      "kind": "opensTab",
+      "onStep": 14,
+      "url": "http://localhost:4173/practice/tab"
+    },
+    {
+      "kind": "verify",
+      "check": "text",
+      "after": 14,
+      "tab": "opened",
+      "expected": "Practice page",
+      "source": "Practice page",
+      "locators": {
+        "v": 1,
+        "checkedAt": "click",
+        "status": "verified",
+        "confidence": 75,
+        "frame": null,
+        "shadow": [],
+        "seleniumContext": null,
+        "items": [
+          {
+            "type": "XPath",
+            "value": "//h1[normalize-space(.)=\"Practice page\"]",
+            "confidence": 75,
+            "status": "verified",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.xpath(\"//h1[normalize-space(.)=\\\"Practice page\\\"]\")",
+            "playwright": "page.locator('xpath=//h1[normalize-space(.)=\"Practice page\"]')"
+          },
+          {
+            "type": "XPath",
+            "value": "/html/body/h1",
+            "confidence": 25,
+            "status": "weak",
+            "matches": 1,
+            "flags": [
+              "positional"
+            ],
+            "selenium": "By.xpath(\"/html/body/h1\")",
+            "playwright": "page.locator('xpath=/html/body/h1')"
+          }
+        ],
+        "ms": 2.8
+      }
+    },
+    {
+      "kind": "closeTab",
+      "after": 14
+    },
+    {
+      "kind": "verify",
+      "check": "address",
+      "after": 16,
+      "tab": "main",
+      "expected": "http://localhost:4173/practice/two"
+    },
+    {
+      "kind": "typedAddress",
+      "after": 16,
+      "url": "http://localhost:4173/practice"
+    },
+    {
+      "kind": "verify",
+      "check": "visible",
+      "after": 17,
+      "tab": "main",
+      "expected": "Practice page",
+      "source": "Practice page",
+      "locators": {
+        "v": 1,
+        "checkedAt": "click",
+        "status": "verified",
+        "confidence": 75,
+        "frame": null,
+        "shadow": [],
+        "seleniumContext": null,
+        "items": [
+          {
+            "type": "XPath",
+            "value": "//h1[normalize-space(.)=\"Practice page\"]",
+            "confidence": 75,
+            "status": "verified",
+            "matches": 1,
+            "flags": [],
+            "selenium": "By.xpath(\"//h1[normalize-space(.)=\\\"Practice page\\\"]\")",
+            "playwright": "page.locator('xpath=//h1[normalize-space(.)=\"Practice page\"]')"
+          },
+          {
+            "type": "XPath",
+            "value": "/html/body/h1",
+            "confidence": 25,
+            "status": "weak",
+            "matches": 1,
+            "flags": [
+              "positional"
+            ],
+            "selenium": "By.xpath(\"/html/body/h1\")",
+            "playwright": "page.locator('xpath=/html/body/h1')"
+          }
+        ],
+        "ms": 0.9
+      }
+    }
+  ]
+}
