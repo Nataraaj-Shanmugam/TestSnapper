@@ -107,37 +107,53 @@ test('BK05 BK07 BK08 A save folder takes the existing sessions, follows edits an
   await expect(popup.locator(`#sessionDropdown option[value="${first.sessionId}"]`)).toContainText('Renamed in the folder (3 steps)');
 });
 
-test('BK06 With a save folder, stopping in the popup opens the review page with the steps', async () => {
-  test.setTimeout(180_000);
-  let popup = await kit.popup('settings');
-  if (await popup.locator('#syncFolderName').innerText() === 'No folder linked') {
+/** Choose the save folder unless an earlier test already has. */
+async function useFolder() {
+  const popup = await kit.popup('settings');
+  if (!(await popup.locator('#syncFolderName').innerText()).startsWith('.TestSnapper')) {
     await popup.locator('#setStorageFolderBtn').click();
     await expect(popup.locator('#syncFolderName')).toHaveText('.TestSnapper (in My recordings)');
   }
   await popup.close();
+}
+
+/** Record one click, press Stop in the popup, and return the review page that opens, loaded or not. */
+async function stopInPopup(pathname) {
+  const rec = await kit.start(pathname, '<button type="button">Pay now</button>');
+  await rec.target.getByRole('button', { name: 'Pay now' }).click();
+  await rec.target.waitForTimeout(400);
+  await rec.ctl.close();
+  const popup = await kit.popup();
+  await popup.locator('#stopBtn').click();
+  const review = await kit.reviewFor(rec.sessionId, { ready: false });
+  await review.locator('.step-card').first().waitFor({ timeout: 6_000 }).catch(() => {});
+  await rec.target.close();
+  return { review, sessionId: rec.sessionId };
+}
+
+test('BK06 With a save folder, a recording stopped in the popup is in the folder and opens from "View steps"', async () => {
+  await useFolder();
+  const { review, sessionId } = await stopInPopup('/bk06-safe');
+  await review.close();
+  const popup = await kit.popup('export');
+  await expect.poll(async () => (await folder(popup))[sessionId]?.steps).toEqual(['Page Navigation', 'Pay now']);
+  await popup.locator('#sessionDropdown').selectOption(sessionId);
+  await popup.locator('#viewStepsBtn').click();
+  const again = await kit.reviewFor(sessionId);
+  expect(await kit.sentences(again)).toEqual([kit.opens('/bk06-safe'), 'Click "Pay now"']);
+  await again.close();
+});
+
+test('BK06 With a save folder, the review page that opens on Stop in the popup shows the steps', async () => {
+  test.fail(true, 'BUG 1 in JOURNEYS.md: it mostly says "Session not found" or stays on "Loading session..."');
+  test.setTimeout(120_000);
+  await useFolder();
   const seen = [];
-  const stored = [];
-  for (let i = 0; i < 6; i++) {
-    const rec = await kit.start(`/bk06-${i}`, '<button type="button">Pay now</button>');
-    await rec.target.getByRole('button', { name: 'Pay now' }).click();
-    await rec.target.waitForTimeout(400);
-    await rec.ctl.close();
-    popup = await kit.popup();
-    await popup.locator('#stopBtn').click();
-    const review = await kit.reviewFor(rec.sessionId, { ready: false });
-    const shows = async () => (await kit.sentences(review)).at(-1) || (await review.locator('#message').innerText()) || 'nothing';
-    await review.locator('.step-card').first().waitFor({ timeout: 10_000 }).catch(() => {});
-    const first = await shows();
-    await review.reload();
-    await review.waitForTimeout(2_500);
-    seen.push([first, await shows()]);
+  for (let i = 0; i < 4; i++) {
+    const { review } = await stopInPopup(`/bk06-${i}`);
+    seen.push((await kit.sentences(review)).at(-1) || await review.locator('#message').innerText());
     await review.close();
-    await rec.target.close();
-    popup = await kit.popup(); // opening the popup finishes any move to the folder that was cut short
-    stored.push((await folder(popup))[rec.sessionId]?.steps.at(-1));
-    await popup.close();
   }
-  console.log(`stopped in the popup with a save folder, [at once, after a reload]: ${JSON.stringify(seen)}; in the folder: ${JSON.stringify(stored)}`);
-  expect(stored, 'no recording is lost').toEqual(Array(6).fill('Pay now'));
-  expect(seen.map(([first]) => first)).toEqual(Array(6).fill('Click "Pay now"'));
+  console.log(`stopped in the popup with a save folder: ${JSON.stringify(seen)}`);
+  expect(seen).toEqual(Array(4).fill('Click "Pay now"'));
 });

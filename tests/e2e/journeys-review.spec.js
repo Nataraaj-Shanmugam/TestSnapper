@@ -36,7 +36,7 @@ test('RV04 RV06 Report details and times are saved', async () => {
 });
 
 test('RV05 The last author is filled in for the next session and goes into its export', async () => {
-  test.fail(true, 'BUG 2 in JOURNEYS.md: the page shows the remembered author, the file says "N/A"');
+  test.fail(true, 'BUG 3 in JOURNEYS.md: the page shows the remembered author, the file says "N/A"');
   const first = await kit.fourSteps('/rv05-a');
   await first.review.locator('#sessionAuthor').fill('Asha Tester');
   await first.review.locator('#sessionAuthor').blur();
@@ -77,7 +77,7 @@ test('RV08 Pass and Fail with an actual result, and the summary', async () => {
 });
 
 test('RV08 Pressing Pass again clears it for good', async () => {
-  test.fail(true, 'BUG 1 in JOURNEYS.md: the cleared result is back after a reload, and in every export');
+  test.fail(true, 'BUG 2 in JOURNEYS.md: the cleared result is back after a reload, and in every export');
   const { review } = await kit.fourSteps('/rv08b');
   const pass = card(review, 1).getByRole('button', { name: 'Pass', exact: true });
   await pass.click();
@@ -137,7 +137,7 @@ test('RV19 Naming a "Needs a name" step', async () => {
 });
 
 test('RV19 A step that was marked Pass and then named no longer asks for a name after a reload', async () => {
-  test.fail(true, 'BUG 1 in JOURNEYS.md: "Needs a name" is back after a reload');
+  test.fail(true, 'BUG 2 in JOURNEYS.md: "Needs a name" is back after a reload');
   const { review } = await withUnnamedField('/rv19b');
   await card(review, 3).getByRole('button', { name: 'Pass', exact: true }).click();
   await review.waitForTimeout(400);
