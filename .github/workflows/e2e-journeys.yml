@@ -27,6 +27,12 @@ jobs:
         with:
           node-version: 20
           cache: npm
+      # "[source: full commit id]" tests the source of an older commit, to show that a new test fails there.
+      - env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          source=$(printf '%s' "$MESSAGE" | sed -n 's/.*\[source: \([0-9a-f]\{40\}\)\].*/\1/p' | head -1)
+          if [ -n "$source" ]; then git fetch --depth 1 origin "$source" && rm -r src && git checkout "$source" -- src; fi
       - run: npm ci
       - run: npm run setup-libs
       - run: npm run build
