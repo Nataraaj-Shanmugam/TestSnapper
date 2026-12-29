@@ -46,7 +46,11 @@ const STEP_TEXT_FIELDS = {
 };
 const SESSION_TEXT_FIELDS = {
   sessionName: MAX_SESSION_NAME_LEN,
-  author: MAX_SESSION_NAME_LEN
+  author: MAX_SESSION_NAME_LEN,
+  testCaseId: MAX_SESSION_NAME_LEN,
+  buildVersion: MAX_SESSION_NAME_LEN,
+  testEnvironment: MAX_SESSION_NAME_LEN,
+  ticketRef: MAX_SESSION_NAME_LEN
 };
 
 function capText(obj, field, max) {

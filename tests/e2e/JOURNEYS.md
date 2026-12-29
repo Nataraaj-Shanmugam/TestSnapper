@@ -7,7 +7,7 @@ Every journey the extension offers on master c19fe18 (1.1.11), listed from the c
 | Before | 60 of 148 (41%) |
 | Now | 148 of 148 (100.0%) |
 
-Writing them turned up six product bugs, in six of these journeys. They are fixed on this branch and described at the end; every test here now has to pass.
+Writing them turned up six product bugs, in six of these journeys, and fixing those turned up a seventh. All are fixed on this branch and described at the end; every test here now has to pass.
 
 How a journey counts:
 - a test in `npm run test:e2e` drives the built extension in a real Chromium, and
@@ -126,7 +126,7 @@ Test titles in the `journeys-*.spec.js` files begin with the IDs below.
 | RV01 | Opens with every step and the right count | functionality: step count | same |
 | RV02 | An unknown or missing session gives an error message | functionality: invalid sessionId, no sessionId | same |
 | RV03 | Renaming the session is saved | functionality: session name | same |
-| RV04 | Report details (author, test case, build, environment, ticket) are saved | – | journeys-review: RV04 RV06 |
+| RV04 | Report details (author, test case, build, environment, ticket) are saved | – | journeys-review: RV04 RV06; with a save folder, journeys-folder: BK06 RV04 |
 | RV05 | The last author is filled in for the next session and goes into its export | – | journeys-review: RV05 |
 | RV06 | Editing the start and end time | – | journeys-review: RV04 RV06 |
 | RV07 | Editing a step's description | – | journeys-review: RV07 |
@@ -232,8 +232,9 @@ Each has a test that failed before the fix. Priorities use the scale in TODO.md.
 | 4 | P2 | Typing in a rich-text editor (contenteditable) was not recorded; only the click into it was. The app didn't say so | 1. Record on a page with such an editor. 2. Type in it. 3. Stop | journeys-recording: "Not in the list"; unit: rich-text | `commitInput` read `element.value`, which these editors don't have | The editor's text is read, masked like a field's, and recorded when typing stops or the focus leaves. Its text is kept out of names, labels and locators |
 | 5 | P3 | "Delete selection" stayed on after a bulk delete, with nothing selected | 1. Select a step. 2. Press "Delete selection" | journeys-review: RV13 | Nothing refreshed the button after the delete | Every redraw of the steps sets it from the steps that are selected |
 | 6 | P3 | Choosing a file read `Type "C:\fakepath\photo.png" in Photo` | 1. Record choosing a file. 2. Stop | journeys-recording: AC10; unit: rich-text | Chrome's stand-in path was recorded as typed text | The names come from the chosen files |
+| 7 | P1 | With a save folder set, the test case ID, build, environment and ticket entered on the review page were lost, and so was "Ended unexpectedly" on a recording cut short | 1. Choose a save folder. 2. Record and stop. 3. Enter a test case ID. 4. Reload the page, or export | journeys-folder: BK06 RV04, BK06 RC24; unit: file-sync, stop-with-save-folder | `writeSession` in file-sync.js copied a fixed list of the session's fields, and these came later | It saves everything the session holds, except the steps and screenshots (stored on their own) and the old tab number |
 
-Bug 1 is a matter of timing, so its four tests were run ten times over: 100 recordings stopped in the popup with a save folder, 20 of them with four pictures each, and every review page opened with all its steps. The unit tests also run the move and the reading in 40 different orders and close the popup after each of its first 60 storage calls.
+Bug 1 is a matter of timing, so its first four tests were run ten times over: 100 recordings stopped in the popup with a save folder, 20 of them with four pictures each, and every review page opened with all its steps. The unit tests also run the move and the reading in 40 different orders and close the popup after each of its first 60 storage calls.
 
 Not covered by fix 4: Google Docs and other editors that draw their own text, where the page has no text to read; and Enter in a chat box is not a step of its own, though the message it sent is.
 

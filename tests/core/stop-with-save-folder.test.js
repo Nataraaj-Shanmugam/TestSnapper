@@ -146,6 +146,64 @@ describe('Stop with a save folder', { timeout: 60_000 }, () => {
   });
 });
 
+describe('The report details of a session in a save folder (bug 7)', () => {
+  const DETAILS = {
+    author: 'Asha', testCaseId: 'TC-142', buildVersion: '2.4.1', testEnvironment: 'Staging', ticketRef: 'QA-2281', incomplete: true,
+  };
+
+  it('are kept by the move, by edits afterwards and in a backup', async () => {
+    const { page } = await stopped(6);
+    const review = await page();
+    await review.updateSession({ ...(await review.getSession(ID)), ...DETAILS });
+    await (await page()).flushSession(ID);
+    expect(await (await page()).getSession(ID)).toMatchObject(DETAILS);
+
+    await review.updateSessionName(ID, 'Renamed');
+    await review.updateStep({ id: `${ID}-1`, sessionId: ID, verdict: 'pass' });
+    await review.deleteStep(`${ID}-2`, ID);
+    await review.updateAllSteps(ID, await review.getSteps(ID));
+    await review.updateSession({ sessionId: ID, ticketRef: 'QA-1' });
+    const after = { ...DETAILS, ticketRef: 'QA-1', sessionName: 'Renamed', stepCount: 1 };
+    expect(await (await page()).getSession(ID)).toMatchObject(after);
+    expect((await (await page()).getAllSessions()).find((s) => s.sessionId === ID)).toMatchObject(after);
+
+    const backup = await (await page()).exportAllData();
+    expect(backup.sessions.find((s) => s.sessionId === ID)).toMatchObject(after);
+    await (await page()).importData(backup);
+    expect(await (await page()).getSession(ID)).toMatchObject(after);
+  });
+
+  it('can be cleared', async () => {
+    const { page } = await stopped(7);
+    await (await page()).flushSession(ID);
+    const review = await page();
+    await review.updateSession({ sessionId: ID, testCaseId: 'TC-142' });
+    await review.updateSession({ sessionId: ID, testCaseId: '' });
+    expect((await (await page()).getSession(ID)).testCaseId).toBe('');
+  });
+
+  it('a session saved without them by an older version opens, and takes them', async () => {
+    const { page } = await stopped(8);
+    await (await page()).flushSession(ID);
+    // The fields 1.1.10 wrote, and no others.
+    const old = await page();
+    const root = await old.fileSync.getHandle();
+    const dir = await old.fileSync._findSessionFolder(root, ID);
+    const data = await old.fileSync._readFile(dir, 'session.json');
+    const { sessionId, sessionName, createdAt, lastModified, env, stepCount, author, startTime, endTime } = data.session;
+    data.session = { sessionId, sessionName, createdAt, lastModified, env, stepCount, author, startTime, endTime };
+    await old.fileSync._writeFile(dir, 'session.json', JSON.stringify(data));
+
+    const review = await page();
+    const session = await review.getSession(ID);
+    expect(names(session.steps)).toEqual(['Step 1', 'Step 2']);
+    expect(await review.getAllAssets(ID)).toHaveLength(1);
+    await review.updateSession({ ...session, testCaseId: 'TC-9' });
+    expect(await (await page()).getSession(ID)).toMatchObject({ createdAt, testCaseId: 'TC-9' });
+    expect(names(await (await page()).getSteps(ID))).toEqual(['Step 1', 'Step 2']);
+  });
+});
+
 describe('Removing a field from a step (bug 2)', () => {
   for (const where of ['buffer', 'folder']) {
     it(`a field set to undefined is gone from the ${where}, and the others stay`, async () => {

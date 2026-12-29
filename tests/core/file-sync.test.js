@@ -289,6 +289,22 @@ describe('FileSync.writeSession + readSession', () => {
     expect(data.steps).toHaveLength(steps.length);
   });
 
+  it('keeps every detail of the session, in its file and in the index', async () => {
+    const details = {
+      author: 'Asha', startTime: '2026-03-04T09:15:00.000Z', endTime: '2026-03-04T10:45:00.000Z',
+      testCaseId: 'TC-142', buildVersion: '2.4.1', testEnvironment: 'Staging', ticketRef: 'QA-2281',
+      incomplete: true, addedLater: 'kept too',
+    };
+    await fileSync.writeSession({ ...sampleSession, ...details, tabId: 7, steps: [{ id: 'x' }], assets: [{ id: 'y' }] }, [], []);
+
+    const { session } = await fileSync.readSession(sampleSession.sessionId);
+    const [indexed] = await fileSync.readSessionIndex();
+    for (const saved of [session, indexed]) {
+      expect(saved).toMatchObject({ ...details, sessionId: sampleSession.sessionId, stepCount: 0 });
+      for (const field of ['steps', 'assets', 'tabId']) expect(saved).not.toHaveProperty(field);
+    }
+  });
+
   it('stores screenshot as a separate file and references it via screenshotFile', async () => {
     const session = { ...sampleSession };
     const steps = [{ ...sampleSteps[0], id: sampleSteps[0].stepId }];

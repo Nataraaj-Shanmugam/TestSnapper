@@ -802,20 +802,21 @@ export class FileSync {
       }));
     }
 
+    // Everything the session holds goes to disk. This was a list of fields, so
+    // each one added since (test case ID, build, environment, ticket, the
+    // "ended unexpectedly" flag) was lost in the folder. Left out: the steps and
+    // screenshots a loaded session carries, stored on their own, and the number
+    // of a browser tab that is long closed.
+    const { steps: _steps, assets: _assets, tabId: _tabId, ...details } = session;
+
     // Compact JSON (no pretty-printing) to reduce file size and write time
     const sessionData = {
       version: 2,
       savedAt: new Date().toISOString(),
       session: {
-        sessionId: session.sessionId,
-        sessionName: session.sessionName,
-        createdAt: session.createdAt,
+        ...details,
         lastModified: session.lastModified || new Date().toISOString(),
-        env: session.env,
         stepCount: steps.length,
-        // Report metadata (user-editable on the review page) — must be
-        // explicitly forwarded here since this object replaces the whole
-        // persisted session record.
         author: session.author || '',
         startTime: session.startTime || session.createdAt,
         endTime: session.endTime || ''

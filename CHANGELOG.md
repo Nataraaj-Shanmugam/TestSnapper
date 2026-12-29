@@ -28,6 +28,9 @@
 - Typing in a rich-text editor (chat boxes, mail, document editors) wasn't recorded. It is now one
   step with the text, masked like any other field, and a message is kept when Enter or Send empties
   the box.
+- With a save folder set, the test case ID, build, environment and ticket entered on the review page
+  were lost, and so was the "Ended unexpectedly" mark. The folder now keeps every detail of a
+  session. Details lost before this can't be brought back.
 - **Delete selection** stayed on after a bulk delete, with nothing selected.
 - Choosing a file recorded `C:\fakepath\` and one name. The step now has the file's own name, or all
   the names when several are chosen.

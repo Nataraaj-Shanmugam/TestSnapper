@@ -7,7 +7,7 @@
  * that is the extension's own code writing and reading real files.
  */
 const { test, expect } = require('@playwright/test');
-const { JourneyKit, PANEL } = require('./helpers/journey-kit');
+const { JourneyKit, PANEL, readable } = require('./helpers/journey-kit');
 
 const kit = new JourneyKit();
 test.beforeAll(async () => {
@@ -189,4 +189,118 @@ test('BK06 With a save folder, an edit made as soon as the review page opens is 
     expect((await folder(review))[sessionId].steps).toEqual(['Page Navigation', 'Pay now']);
     await review.close();
   }
+});
+
+const REPORT = {
+  sessionAuthor: 'Asha Tester', sessionTestCaseId: 'TC-142', sessionBuild: '2.4.1 (build 318)',
+  sessionTestEnvironment: 'Staging', sessionTicket: 'QA-2281',
+};
+const reportShows = async (review) => {
+  for (const [id, v] of Object.entries(REPORT)) await expect(review.locator(`#${id}`)).toHaveValue(v);
+};
+async function fillReport(review) {
+  for (const [id, v] of Object.entries(REPORT)) {
+    await review.locator(`#${id}`).fill(v);
+    await review.locator(`#${id}`).blur();
+  }
+  await review.waitForTimeout(800);
+}
+
+/** Rewrite a session's file in the save folder as 1.1.10 wrote it: these fields and no others. */
+const asSavedBefore = (p, id) => p.evaluate(async (sessionId) => {
+  const parent = await (await navigator.storage.getDirectory()).getDirectoryHandle('My recordings');
+  const root = await parent.getDirectoryHandle('.TestSnapper');
+  for await (const [, dir] of root.entries()) {
+    if (dir.kind !== 'directory') continue;
+    const file = await dir.getFileHandle('session.json');
+    const data = JSON.parse(await (await file.getFile()).text());
+    if (data.session.sessionId !== sessionId) continue;
+    const kept = ['sessionId', 'sessionName', 'createdAt', 'lastModified', 'env', 'stepCount', 'author', 'startTime', 'endTime'];
+    data.session = Object.fromEntries(kept.filter((k) => k in data.session).map((k) => [k, data.session[k]]));
+    const out = await file.createWritable();
+    await out.write(JSON.stringify(data));
+    await out.close();
+    return true;
+  }
+  return false;
+}, id);
+
+test('BK06 RV04 With a save folder, the report details are saved, survive later edits and are in every export', async () => {
+  test.setTimeout(120_000);
+  await useFolder();
+  const { review, sessionId } = await stopInPopup('/bk06-report');
+  await kit.reviewReady(review);
+  await fillReport(review);
+  await review.reload();
+  await kit.reviewReady(review);
+  await reportShows(review);
+  await review.locator('#sessionName').fill('Report in the folder');
+  await review.locator('#sessionName').blur();
+  await review.locator('.step-card').nth(1).getByRole('button', { name: 'Pass', exact: true }).click();
+  await review.locator('.step-card').nth(0).locator('.delete-btn').click();
+  await expect(review.locator('.step-card')).toHaveCount(1);
+  await review.waitForTimeout(500);
+  await (await kit.popup()).close();
+  await review.reload();
+  await kit.reviewReady(review);
+  await reportShows(review);
+  for (const [format, text] of Object.entries(await kit.exportAll(review))) {
+    for (const v of Object.values(REPORT)) expect(text, format).toContain(v);
+  }
+  // The popup exports the folder's copy itself.
+  const popup = await kit.popup('export');
+  await popup.locator('#sessionDropdown').selectOption(sessionId);
+  await popup.locator('input[name="format"][value="markdown"]').check({ force: true });
+  const bytes = await kit.savedFile(popup, () => popup.locator('#exportBtn').click());
+  for (const v of Object.values(REPORT)) expect(readable('markdown', bytes), 'from the popup').toContain(v);
+  await popup.close();
+  await review.close();
+});
+
+test('BK06 A session an older version saved in the folder without report details opens, and takes them', async () => {
+  await useFolder();
+  const { review, sessionId } = await stopInPopup('/bk06-older');
+  await kit.reviewReady(review);
+  expect(await asSavedBefore(review, sessionId)).toBe(true);
+  await review.reload();
+  await kit.reviewReady(review);
+  expect(await kit.sentences(review)).toEqual([kit.opens('/bk06-older'), 'Click "Pay now"']);
+  await expect(review.locator('#sessionTestCaseId')).toHaveValue('');
+  await fillReport(review);
+  await review.reload();
+  await kit.reviewReady(review);
+  await reportShows(review);
+  expect(await kit.sentences(review)).toEqual([kit.opens('/bk06-older'), 'Click "Pay now"']);
+  await review.close();
+});
+
+test('BK06 RC24 With a save folder, a recording that ended unexpectedly still says so', async () => {
+  await useFolder();
+  const sessionId = '5e551011-aaaa-4bbb-8ccc-0000000000f7';
+  const session = {
+    sessionId, sessionName: 'Cut short', createdAt: new Date().toISOString(), incomplete: true, testCaseId: 'TC-7', stepCount: 1,
+    steps: [{ id: 'cut-1', sessionId, sequence: 1, action: 'click', fieldName: 'Save', url: 'http://127.0.0.1/x' }], assets: [],
+  };
+  let popup = await kit.popup('settings');
+  popup.on('dialog', (d) => d.accept());
+  await popup.locator('#restoreFileInput').setInputFiles({
+    name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ meta: { version: 2, sessionCount: 1 }, sessions: [session] })),
+  });
+  await expect(popup.locator('#message')).toContainText('Restored 1 session');
+  await popup.close();
+  const review = await kit.review(sessionId);
+  await expect(review.locator('#message')).toContainText('ended unexpectedly');
+  await expect(review.locator('#sessionTestCaseId')).toHaveValue('TC-7');
+  await review.locator('.step-card').first().getByRole('button', { name: 'Pass', exact: true }).click();
+  await review.locator('#sessionTicket').fill('QA-7');
+  await review.locator('#sessionTicket').blur();
+  await review.waitForTimeout(500);
+  await review.reload();
+  await kit.reviewReady(review);
+  await expect(review.locator('#message')).toContainText('ended unexpectedly');
+  await review.close();
+  popup = await kit.popup('export');
+  await popup.locator('#sessionDropdown').selectOption(sessionId);
+  await expect(popup.locator('#sessionSummary')).toContainText('Ended unexpectedly');
+  await popup.close();
 });
