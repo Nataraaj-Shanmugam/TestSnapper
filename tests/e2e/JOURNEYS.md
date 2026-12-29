@@ -246,7 +246,7 @@ A separate review of these fixes then found the following, each now with a test 
 
 | Priority | What happened | Fix |
 |---|---|---|
-| P1 | A secret typed in an editor that locks itself on Enter or when left, or in a frame in design mode, was stored as the step's label and exported in JSON. Without a name on the editor, the text became the field's name too | One test for "is this an editor" (`TestSnapperEditors` in selector.js) for all content scripts. It knows design mode and remembers the editors typed in. Screenshots cover both kinds |
+| P1 | A secret typed in an editor that locks itself on Enter or when left, or in a frame in design mode, was stored as the step's label and exported in JSON. Without a name on the editor, the text became the field's name too, and a click on a card holding the editor took it as well | One test for "is this an editor" (`TestSnapperEditors` in selector.js) for all content scripts. It knows design mode and remembers the editors typed in. Screenshots cover both kinds |
 | P1 | In an editor without a name, the naming prompt opened at every pause and put the cursor back at the start, so the rest was typed in front | An editor never opens the prompt. Its step is "Unnamed field", to name on the review page |
 | P2 | Text typed in a click-to-edit field was lost when the page closed the field within 0.8 seconds | The text is kept at each change |
 | P2 | A step held the editor's whole text: the mail being answered, or the first 5,000 characters of a document | Only the part that was typed is recorded |
@@ -265,4 +265,4 @@ Seen on the way, without a test: export image quality "Auto" looks only at the t
 
 ## Running them
 
-`npm run build && npm run test:e2e` runs everything. The `End-to-end journeys` workflow does the same on this branch and by hand, split over four jobs.
+`npm run build && npm run test:e2e` runs everything. The `End-to-end journeys` workflow does the same on this branch and by hand, split over four jobs. In the last commit message, `[only: words]` runs just the matching tests, `[repeat: n]` runs each n times, and `[source: full commit id]` runs them on an older commit's source, to show that a new test fails without its fix.
