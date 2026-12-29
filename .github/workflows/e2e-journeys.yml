@@ -29,8 +29,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run setup-libs
-      - if: matrix.part == 1
-        run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       # Presses Chrome's own keyboard shortcuts, which Playwright can't.
@@ -44,6 +42,9 @@ jobs:
           args=(--repeat-each="${repeat:-1}" --shard=${{ matrix.part }}/4 --pass-with-no-tests)
           if [ -n "$only" ]; then args+=(-g "$only"); fi
           xvfb-run --auto-servernum --server-args='-screen 0 1400x1000x24' npx playwright test "${args[@]}"
+      # Last, and even after a failure, so neither suite hides the other's result.
+      - if: matrix.part == 1 && !cancelled()
+        run: npm test
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
