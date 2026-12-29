@@ -253,6 +253,40 @@ class Redactor {
   }
 
   /**
+   * Does text that stands near a field, and isn't its label, name the field as
+   * a secret? "Password" and "Enter your API key" do. "Forgot your password?",
+   * "Sign in with your email and password", "Token name" and "Boarding pass
+   * holder" only mention one. When it isn't clear, the answer is yes.
+   * @param {string} text - text that _namingIsSensitive flagged
+   * @returns {boolean}
+   */
+  namesSecret(text) {
+    const t = text.toLowerCase().replace(/[’']/g, '').replace(/\s+/g, ' ').trim();
+    if (/\?$/.test(t) || /^(forgot|forgotten|lost)\b/.test(t)) return false;
+    if (/\bsecret santa\b/.test(t)) return false;
+    const words = t.split(/[^a-z0-9-]+/).filter(Boolean);
+    // Where the secret is named: one to three words, like "one-time code" or "api key".
+    let first = -1;
+    let last = -1;
+    const flagged = (from, to) => from < to && this._namingIsSensitive(words.slice(from, to).join(' '));
+    words.forEach((w, i) => {
+      const length = [1, 2, 3].find((n) => i + n <= words.length && flagged(i, i + n));
+      if (!length || flagged(i + 1, i + length)) return; // the name starts at a later word
+      if (first === -1) first = i;
+      last = Math.max(last, i + length - 1);
+    });
+    if (first === -1) return true;
+    // What the text is really about: the token's name, the pass's holder.
+    if (/^(names?|holders?|owners?|titles?|types?|descriptions?|managers?|policy|policies)$/.test(words[last + 1] || '')) return false;
+    // Another field comes first ("email and password"): the text is about a whole form.
+    const before = t.slice(0, t.indexOf(words[first]));
+    if (/\b(e-?mail|user ?name|user ?id|phone|mobile)\b.*(\band\b|\bor\b|[&/,+])/.test(before)) return false;
+    // A sentence that gets to the secret late is about something else.
+    const lead = words.slice(0, first).filter((w) => !/^(please|enter|re-?enter|type|your|the|a|an|new|old|current|confirm|repeat|choose|create|set|this|my|account)$/.test(w));
+    return lead.length < 4;
+  }
+
+  /**
    * E-7: does this field hold a person's name or postal address?
    * The standard autocomplete tokens decide when present; otherwise the
    * field's name, id, placeholder, aria-label and label text are checked.

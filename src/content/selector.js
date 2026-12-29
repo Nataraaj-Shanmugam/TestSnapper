@@ -59,9 +59,27 @@ const TestSnapperEditors = {
   },
   _secrets: [],
 
-  /** Is such an editor inside this element (a clicked card), so that the element's text would give it away? */
+  /** Set by content.js: does an editor's name mark a secret? */
+  isNamedSecret: null,
+  _asking: false,
+
+  /**
+   * Is a secret in an editor inside this element (a clicked card), so that the
+   * element's text would give it away? It may have been there before anyone typed.
+   */
   holdsSecret(element) {
-    return this._secrets.length > 0 && this.secrets().some((editor) => element.contains(editor));
+    if (this.secrets().some((editor) => element.contains(editor))) return true;
+    if (!this.isNamedSecret || this._asking) return false; // finding an editor's name asks for texts around it
+    const inside = element.querySelectorAll('[contenteditable]');
+    if (inside.length > 200) return true; // too many to ask about one by one: a sheet of editable cells
+    this._asking = true;
+    try {
+      return Array.from(inside).some((el) => this.host(el) === el && el.textContent.trim() && this.isNamedSecret(el));
+    } catch (e) {
+      return true;
+    } finally {
+      this._asking = false;
+    }
   },
 
   /** An element's text without that of the editors in it. */

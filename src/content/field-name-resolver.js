@@ -78,6 +78,7 @@ var FieldNameResolver = (function () {
   function FieldNameResolver(selectorEngine) {
     this._selectorEngine = selectorEngine || null;
     this._cache = new WeakMap();
+    this._nearby = new WeakSet(); // elements named after text that only stands near them
     this._cachedFrameLabel = null;
   }
 
@@ -146,6 +147,14 @@ var FieldNameResolver = (function () {
     return !!label.htmlFor;
   }
 
+  // Strategies that take a name from text which isn't the element's own or a label.
+  var NEARBY = [];
+
+  /** Was the element named (by resolve) after text that only stands near it? */
+  FieldNameResolver.prototype.isNearbyText = function (element) {
+    return this._nearby.has(element);
+  };
+
   /**
    * Main entry point. Returns a cleaned, meaningful field name or null.
    * Tries multiple strategies in priority order until one succeeds
@@ -208,6 +217,8 @@ var FieldNameResolver = (function () {
           var cleaned = this._cleanFieldName(name, kind);
           if (cleaned && ok(cleaned)) {
             this._cache.set(element, cleaned);
+            if (NEARBY.indexOf(strategies[i]) !== -1) this._nearby.add(element);
+            else this._nearby.delete(element);
             return cleaned;
           }
         }
@@ -594,6 +605,8 @@ var FieldNameResolver = (function () {
 
     return null;
   };
+
+  NEARBY.push(FieldNameResolver.prototype._fromProximityText);
 
   /** The on-screen box of a text node, or null when it isn't rendered. */
   function textRect(node) {

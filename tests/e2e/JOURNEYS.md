@@ -241,6 +241,8 @@ Not covered by fix 4:
 - Editors in frames without an address of their own (`about:blank` or `srcdoc`, as in older TinyMCE and CKEditor setups) that load while a recording runs. Nothing in such a frame is recorded, in text boxes either; frames already on the page at Start work. The recorder would need `matchOriginAsFallback`, which needs Chrome 119, and the manifest allows 105.
 - Enter in a chat box is not a step of its own, though the message it sent is.
 - The same message sent twice in a row is one step, even minutes apart: "Smart duplicate detection" (ST10) has no time limit for typing.
+- A step says what was typed in an editor, not where, or what it replaced: `Type "Thursday" in Title`.
+- When everything typed is undone or deleted after its step was made, the step stays and no later one says that the text is gone. Undoing or deleting part of it adds a step with what is left.
 
 A separate review of these fixes then found the following, each now with a test that failed before its fix (journeys-recording: "Not in the list"; unit: rich-text):
 
@@ -251,6 +253,9 @@ A separate review of these fixes then found the following, each now with a test 
 | P2 | Text typed in a click-to-edit field was lost when the page closed the field within 0.8 seconds | The text is kept at each change |
 | P2 | A step held the editor's whole text: the mail being answered, or the first 5,000 characters of a document | Only the part that was typed is recorded |
 | P2 | A text box under a "Password" label that isn't linked to it was saved in the clear (also in older versions) | The name the step shows is checked too, not only the field's own attributes and linked labels |
+| P1 | Replacing selected text recorded only the letters that differed: "raft 2" for "Draft 2" typed over "Draft 1", "75" for 175 over 150 (from the row above; found by the second review) | Typing over a selection counts as replacing all of it, and a step always starts and ends with a whole word, never inside an emoji |
+| P2 | Clicking the card around an editor named "Password" that already held a secret when the recording began saved the secret as the card's name (second review) | The names of the editors inside what was clicked are checked as well |
+| P3 | A text box without a name of its own was masked when words near it only mentioned a secret, such as "Forgot your password?" (second review) | Words that are no label must name the secret themselves (`namesSecret` in redactor.js). When that isn't clear, the value stays masked |
 | P3 | Picking from a list with Enter recorded the text before the pick when the pick was shorter (":thumbsup" to an emoji) | Only text that the page took away counts as sent |
 
 Seen on the way, without a test: export image quality "Auto" looks only at the top left 200 by 200 pixels to tell text from photos, so a page of text with an empty corner is saved as JPEG (`detectContentType` in image-processor.js, P3).

@@ -26,9 +26,9 @@
 - The review page filled in your last author, but the export said "Author: N/A". The name shown is
   now saved with the session when the page opens, on any session that has no author.
 - Typing in a rich-text editor (chat boxes, mail, document editors) wasn't recorded. It now is, as in
-  a text box: each pause of about a second adds a step with what you have typed there so far. Text
-  that was already in the editor is left out, and a message is kept when Enter or Send empties the
-  box or a click-to-edit field closes. An editor without a name is recorded as "Unnamed field", to
+  a text box: each pause of about a second adds a step with what you have typed there so far, in
+  whole words. The rest of the text that was already in the editor is left out, and a message is
+  kept when Enter or Send empties the box or a click-to-edit field closes. An editor without a name is recorded as "Unnamed field", to
   name on the review page.
 - With a save folder set, the test case ID, build, environment and ticket entered on the review page
   were lost, and so was the "Ended unexpectedly" mark. The folder now keeps every detail of a
@@ -43,7 +43,8 @@
   frame address with a token, signature, password or other secret in it. Backups still carry no
   locators.
 - A text box under a "Password" label that the page didn't link to it was saved and exported as
-  typed. Such a box is now masked, and covered in screenshots, like any password field.
+  typed. Such a box is now masked, and covered in screenshots, like any password field. Words nearby
+  that only mention a secret, such as "Forgot your password?", don't hide a value.
 
 ## 1.1.10 — unreleased
 

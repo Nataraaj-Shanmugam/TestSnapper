@@ -11,7 +11,9 @@ From install to your first exported test document in about five minutes. Not ins
    popup any time to see them under **Live steps**.
 3. For a screenshot, press `Ctrl+Shift+S`, the camera button on the panel, or **Screenshot**
    in the popup.
-4. If a field has no clear name, TestSnapper asks for one. Type a name, or choose **Name later**.
+4. In a message or document editor, a step holds the words you typed or replaced, not the whole
+   text and not where in it they are. Add that to the step's text on the review page if it matters.
+5. If a field has no clear name, TestSnapper asks for one. Type a name, or choose **Name later**.
 
 Want to set up data or log in without recording it? Press **Pause**, do it, then **Resume**.
 
