@@ -399,8 +399,8 @@ test('Not in the list: lines typed in a rich-text editor just before Stop are on
 });
 
 test('Not in the list: a secret typed in a rich-text editor is stored nowhere', async () => {
+  await kit.settings({ captureLocators: true });
   const { review, sessionId } = await kit.record('/rich-secret', '<p id="l">API key</p><div id="ed" contenteditable="true" aria-labelledby="l" style="min-height:40px;border:1px solid"></div><button type="button">Save</button>', async (page) => {
-    await kit.settings({ captureLocators: true });
     await kit.type(page, '#ed', 'zq81-secret-77');
     await page.locator('#ed').click();
     await page.getByRole('button', { name: 'Save' }).click();

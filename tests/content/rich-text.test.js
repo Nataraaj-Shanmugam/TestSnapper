@@ -146,10 +146,12 @@ describe('typing in a rich-text editor', () => {
     await send();
     type(ed, 'ok');
     await send();
+    type(ed, 'no');
+    await send();
     type(ed, 'ok');
     await send();
     await cs.flushPendingInputs();
-    expect(said().map(([, , v]) => v)).toEqual(['First one', 'ok', 'ok']);
+    expect(said().map(([, , v]) => v)).toEqual(['First one', 'ok', 'no', 'ok']);
   });
 
   it('is one text when Enter adds a line', async () => {
