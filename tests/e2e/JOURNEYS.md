@@ -233,6 +233,8 @@ Each has a test that failed before the fix. Priorities use the scale in TODO.md.
 | 5 | P3 | "Delete selection" stayed on after a bulk delete, with nothing selected | 1. Select a step. 2. Press "Delete selection" | journeys-review: RV13 | Nothing refreshed the button after the delete | Every redraw of the steps sets it from the steps that are selected |
 | 6 | P3 | Choosing a file read `Type "C:\fakepath\photo.png" in Photo` | 1. Record choosing a file. 2. Stop | journeys-recording: AC10; unit: rich-text | Chrome's stand-in path was recorded as typed text | The names come from the chosen files |
 
+Bug 1 is a matter of timing, so its four tests were run ten times over: 100 recordings stopped in the popup with a save folder, 20 of them with four pictures each, and every review page opened with all its steps. The unit tests also run the move and the reading in 40 different orders and close the popup after each of its first 60 storage calls.
+
 Not covered by fix 4: Google Docs and other editors that draw their own text, where the page has no text to read; and Enter in a chat box is not a step of its own, though the message it sent is.
 
 Seen on the way, without a test: export image quality "Auto" looks only at the top left 200 by 200 pixels to tell text from photos, so a page of text with an empty corner is saved as JPEG (`detectContentType` in image-processor.js, P3).
