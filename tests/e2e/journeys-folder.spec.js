@@ -117,11 +117,16 @@ async function useFolder() {
   await popup.close();
 }
 
-/** Record one click, press Stop in the popup, and return the review page that opens, loaded or not. */
-async function stopInPopup(pathname) {
+/** Record one click and some pictures, press Stop in the popup, and return the review page that opens, loaded or not. */
+async function stopInPopup(pathname, pictures = 0) {
   const rec = await kit.start(pathname, '<button type="button">Pay now</button>');
   await rec.target.getByRole('button', { name: 'Pay now' }).click();
   await rec.target.waitForTimeout(400);
+  for (let i = 0; i < pictures; i++) {
+    const taken = await kit.send(rec.ctl, { action: 'captureScreenshot' });
+    expect(taken?.success, `picture failed: ${taken?.error}`).toBe(true);
+    await rec.target.waitForTimeout(700); // Chrome allows two a second
+  }
   await rec.ctl.close();
   const popup = await kit.popup();
   await popup.locator('#stopBtn').click();
@@ -155,6 +160,17 @@ test('BK06 With a save folder, the review page that opens on Stop in the popup s
   }
   console.log(`stopped in the popup with a save folder: ${JSON.stringify(seen)}`);
   expect(seen).toEqual(Array(4).fill('Click "Pay now"'));
+});
+
+test('BK06 With a save folder, a recording with pictures stopped in the popup opens with all of them', async () => {
+  test.setTimeout(120_000);
+  await useFolder();
+  for (let i = 0; i < 2; i++) { // pictures make the move to the folder take longer
+    const { review } = await stopInPopup(`/bk06-pictures-${i}`, 4);
+    await expect(review.locator('.step-card'), `try ${i + 1}`).toHaveCount(6);
+    await expect(review.locator('.step-thumb'), `try ${i + 1}`).toHaveCount(4);
+    await review.close();
+  }
 });
 
 test('BK06 With a save folder, an edit made as soon as the review page opens is kept', async () => {
