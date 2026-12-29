@@ -49,7 +49,9 @@ again in the extension's background process:
 numbers, security codes, ID numbers — and names and addresses if you turn that option on), and
 fields holding a value the step text masks (such as a card number or email address), are
 covered with a black box in every screenshot, and screenshots are skipped while such a field is
-focused. Sensitive text shown elsewhere on the page — in a table or a message — is not detected, so
+focused. A rich-text editor (the kind used for messages and documents) is covered when its name marks
+it as sensitive; a card number or email address inside other text there is masked in the step but not
+covered in a screenshot. Sensitive text shown elsewhere on the page — in a table or a message — is not detected, so
 a screenshot can still show it. The review page's Privacy Audit lists masked steps that have a
 screenshot, and *Hide an area* lets you black out anything else before you export.
 

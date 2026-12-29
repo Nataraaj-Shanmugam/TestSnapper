@@ -950,7 +950,8 @@ class StorageManager {
    * Update a single step
    * FIX: FUNC-008 — queued
    * @async
-   * @param {Object} step - Step object with id and updated fields
+   * @param {Object} step - Step object with id and updated fields; a field set
+   *   to undefined is removed, one left out stays as it was
    * @returns {Promise<Object>} Updated step object
    * @throws {Error} If step not found or invalid
    */

@@ -1,13 +1,13 @@
 # The user journeys in tests/e2e/JOURNEYS.md: unit tests, build and the whole
 # end-to-end suite in a real Chromium, without touching ci.yml. Runs on the
-# journeys branch and by hand. While tests are being written, "[only: words]"
+# journeys branch, on fixes for what it found, and by hand. While tests are being written, "[only: words]"
 # in the last commit message runs just the tests whose file or title matches,
 # and "[repeat: n]" runs each test n times.
 name: End-to-end journeys
 
 on:
   push:
-    branches: ['test/e2e-journeys-*']
+    branches: ['test/e2e-journeys-*', 'fix/journey-bugs-*']
   workflow_dispatch:
 
 permissions:

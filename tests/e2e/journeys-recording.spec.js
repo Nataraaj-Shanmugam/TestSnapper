@@ -343,7 +343,6 @@ test('AC10 Choosing a file to upload is a step that names the file and the field
 });
 
 test('AC10 The file step shows the file\'s name, not Chrome\'s made-up folder', async ({}, info) => {
-  test.fail(true, 'BUG 6 in JOURNEYS.md: it reads Type "C:\\fakepath\\photo.png" in Photo');
   const file = info.outputPath('photo.png');
   fs.writeFileSync(file, 'test');
   const { review } = await kit.record('/ac10b', '<label for="f">Photo</label> <input type="file" id="f">', async (page) => {
@@ -355,16 +354,62 @@ test('AC10 The file step shows the file\'s name, not Chrome\'s made-up folder', 
   const said = (await kit.sentences(review)).slice(1);
   console.log(`file step: ${said}`);
   expect(said[0]).not.toContain('fakepath');
+  expect(said).toEqual(['Type "photo.png" in Photo']);
 });
 
 test('Not in the list: typing in a rich-text editor is recorded', async () => {
-  test.fail(true, 'BUG 4 in JOURNEYS.md: nothing is recorded for a contenteditable editor');
   const { review } = await kit.record('/rich-text', '<div id="ed" contenteditable="true" role="textbox" aria-label="Message" style="min-height:60px;border:1px solid"></div>', async (page) => {
     await kit.type(page, '#ed', 'Hello team');
   });
   const said = await kit.sentences(review);
   console.log(`rich-text steps: ${JSON.stringify(said)}`);
   expect(said.join('\n')).toContain('Hello team');
+  expect(said).toEqual([kit.opens('/rich-text'), 'Click "Message"', 'Type "Hello team" in Message']);
+});
+
+/** A chat page: Enter or Send puts the message in the list and empties the editor. */
+const CHAT = `<div id="ed" contenteditable="true" role="textbox" aria-label="Message" style="min-height:40px;border:1px solid"></div>
+  <button type="button" id="send">Send</button><ul id="list"></ul><script>
+  const ed = document.getElementById('ed');
+  const send = () => { const li = document.createElement('li'); li.textContent = ed.innerText; list.append(li); ed.textContent = ''; };
+  ed.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+  document.getElementById('send').addEventListener('click', send);</script>`;
+
+test('Not in the list: messages sent with Enter or a Send button right after typing are recorded in order', async () => {
+  const { review } = await kit.record('/rich-chat', CHAT, async (page) => {
+    await page.locator('#ed').focus();
+    await page.keyboard.type('On my way', { delay: 12 });
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Two minutes', { delay: 12 });
+    await page.locator('#send').click();
+    await expect(page.locator('#list li')).toHaveText(['On my way', 'Two minutes']);
+    await page.waitForTimeout(1_100);
+  });
+  expect((await kit.sentences(review)).slice(1)).toEqual(['Type "On my way" in Message', 'Type "Two minutes" in Message', 'Click "Send"']);
+});
+
+test('Not in the list: lines typed in a rich-text editor just before Stop are one step', async () => {
+  const { review } = await kit.record('/rich-lines', CHAT.replace(/<script>[\s\S]*/, ''), async (page) => {
+    await page.locator('#ed').focus();
+    await page.keyboard.type('First line', { delay: 12 });
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Second line', { delay: 12 });
+  });
+  expect((await kit.sentences(review)).slice(1)).toEqual(['Type "First line\nSecond line" in Message']);
+});
+
+test('Not in the list: a secret typed in a rich-text editor is stored nowhere', async () => {
+  const { review, sessionId } = await kit.record('/rich-secret', '<p id="l">API key</p><div id="ed" contenteditable="true" aria-labelledby="l" style="min-height:40px;border:1px solid"></div><button type="button">Save</button>', async (page) => {
+    await kit.settings({ captureLocators: true });
+    await kit.type(page, '#ed', 'zq81-secret-77');
+    await page.locator('#ed').click();
+    await page.getByRole('button', { name: 'Save' }).click();
+    await page.waitForTimeout(400);
+  });
+  expect((await kit.sentences(review)).slice(1)).toContain('Type "••••••••" in API key');
+  expect(await kit.steps(sessionId)).not.toHaveLength(0);
+  const stored = await review.evaluate(async () => JSON.stringify(await chrome.storage.local.get(null)));
+  expect(JSON.stringify(await kit.steps(sessionId)) + stored).not.toContain('zq81');
 });
 
 test('AC15 Following a link adds a Navigate step', async () => {

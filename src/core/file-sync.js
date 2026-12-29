@@ -837,7 +837,8 @@ export class FileSync {
    * @async
    * @param {string} sessionId - Session identifier (direct lookup — no scan)
    * @param {string} stepId - Step identifier
-   * @param {Object} changes - Fields to merge into the step
+   * @param {Object} changes - Fields to merge into the step; one set to undefined is
+   *   removed, one left out stays
    * @returns {Promise<Object|null>} Updated step or null if not found
    */
   async updateStep(sessionId, stepId, changes) {

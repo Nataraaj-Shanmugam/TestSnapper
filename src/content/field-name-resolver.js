@@ -397,6 +397,8 @@ var FieldNameResolver = (function () {
 
   FieldNameResolver.prototype._fromPlaceholder = function (element) {
     var ph = element.placeholder || element.getAttribute('placeholder');
+    // Rich-text editors carry theirs in one of these.
+    if (!ph && element.isContentEditable) ph = element.getAttribute('aria-placeholder') || element.getAttribute('data-placeholder');
     ph = ph && ph.trim();
     if (!ph || looksLikeExampleValue(ph)) return null;
     return ph;
@@ -506,6 +508,9 @@ var FieldNameResolver = (function () {
     var title = element.getAttribute('title');
     if (title && title.trim()) return title.trim();
 
+    // A rich-text editor's text is what the user typed into it, not its name.
+    if (element.isContentEditable && !(element.parentElement && element.parentElement.isContentEditable)) return null;
+
     var text = visibleText(element);
     if (text && text.trim()) {
       var trimmed = text.trim();
@@ -551,6 +556,8 @@ var FieldNameResolver = (function () {
     while ((node = walker.nextNode()) && candidates.length < MAX_CANDIDATES) {
       // Skip text nodes that belong to the element itself (MED-032)
       if (element.contains(node.parentElement)) continue;
+      // Text typed into a rich-text editor nearby is content, not a label.
+      if (node.parentElement.isContentEditable) continue;
       // T-53: a button's or link's text names that control, not a bare input
       // beside it ("Type SAVE10 in Apply"); likewise another field's label.
       if (node.parentElement.closest('button, a, select, option, textarea, [role="button"], [role="link"]')) continue;

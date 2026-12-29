@@ -78,7 +78,7 @@ test('BK05 BK07 BK08 A save folder takes the existing sessions, follows edits an
   await expect(review.locator('.step-card')).toHaveCount(3);
   await review.close();
 
-  // The second session is stopped with the panel, with no popup open (see the next test for why).
+  // The second session is stopped with the panel, with no popup open.
   const second = await kit.start('/bk-second', '<button type="button">Only step</button>');
   await second.target.getByRole('button', { name: 'Only step' }).click();
   await second.target.waitForTimeout(400);
@@ -145,7 +145,6 @@ test('BK06 With a save folder, a recording stopped in the popup is in the folder
 });
 
 test('BK06 With a save folder, the review page that opens on Stop in the popup shows the steps', async () => {
-  test.fail(true, 'BUG 1 in JOURNEYS.md: it mostly says "Session not found" or stays on "Loading session..."');
   test.setTimeout(120_000);
   await useFolder();
   const seen = [];
@@ -156,4 +155,22 @@ test('BK06 With a save folder, the review page that opens on Stop in the popup s
   }
   console.log(`stopped in the popup with a save folder: ${JSON.stringify(seen)}`);
   expect(seen).toEqual(Array(4).fill('Click "Pay now"'));
+});
+
+test('BK06 With a save folder, an edit made as soon as the review page opens is kept', async () => {
+  test.setTimeout(120_000);
+  await useFolder();
+  for (let i = 0; i < 3; i++) {
+    const { review, sessionId } = await stopInPopup(`/bk06-edit-${i}`);
+    await kit.reviewReady(review);
+    await review.locator('.step-card').nth(1).getByRole('button', { name: 'Pass', exact: true }).click();
+    await expect(review.locator('#sessionResult')).toHaveText('1 passed, 0 failed, 1 not checked');
+    await review.waitForTimeout(500);
+    await (await kit.popup()).close(); // anything still waiting is moved to the folder now
+    await review.reload();
+    await kit.reviewReady(review);
+    await expect(review.locator('#sessionResult'), `try ${i + 1}`).toHaveText('1 passed, 0 failed, 1 not checked');
+    expect((await folder(review))[sessionId].steps).toEqual(['Page Navigation', 'Pay now']);
+    await review.close();
+  }
 });

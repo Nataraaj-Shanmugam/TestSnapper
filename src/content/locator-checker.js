@@ -438,7 +438,7 @@ class LocatorChecker {
   _textCandidates(ctx) {
     var el = ctx.element;
     var tag = tagOf(el);
-    if (ctx.sensitive || ctx.inShadow || TEXT_TAGS.indexOf(tag) === -1) return [];
+    if (ctx.sensitive || ctx.inShadow || el.isContentEditable || TEXT_TAGS.indexOf(tag) === -1) return [];
     var text = xpathSpace(textContentOf(el));
     if (!text || text.length > 60) return [];
     var xp = '//' + tag + '[normalize-space(.)=' + xpathLiteral(text) + ']';
@@ -488,7 +488,7 @@ class LocatorChecker {
    */
   _scopedCandidates(ctx) {
     var el = ctx.element;
-    if (ctx.sensitive || ctx.inShadow) return [];
+    if (ctx.sensitive || ctx.inShadow || el.isContentEditable) return []; // typed text is no locator
     var tag = tagOf(el);
     var text = xpathSpace(textContentOf(el));
     // Only needed when the text alone matches more than this element.
@@ -501,7 +501,7 @@ class LocatorChecker {
       var headings = container.querySelectorAll('h1, h2, h3, h4, h5, h6, legend, [role="heading"]');
       if (headings.length > 1) break;
       var heading = headings[0];
-      if (!heading || heading === el || heading.contains(el)) continue;
+      if (!heading || heading === el || heading.contains(el) || heading.isContentEditable) continue;
       var htext = xpathSpace(heading.textContent);
       if (!htext || htext.length > 60) continue;
       var htag = tagOf(heading);

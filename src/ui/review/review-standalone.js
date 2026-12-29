@@ -424,6 +424,7 @@ async function loadSession() {
     }
 
     await renderSteps();
+    if (author && !sessionData.author) await saveFilledInAuthor(author);
     hideMessage();
 
     // F-7: the incomplete flag replaces the old "[INCOMPLETE]" name prefix.
@@ -485,6 +486,20 @@ async function saveSessionAuthor() {
     }
   } catch (error) {
     Logger.error('Failed to save author:', error);
+  }
+}
+
+/**
+ * The last author is filled in for a session that has none. What the page
+ * shows has to be what the session holds: the name was only put in the box, so
+ * exports said "N/A" unless the field was clicked and left.
+ */
+async function saveFilledInAuthor(author) {
+  sessionData.author = author;
+  try {
+    await trackWrite(storage.updateSession(sessionData));
+  } catch (error) {
+    Logger.error('Failed to save the filled-in author:', error);
   }
 }
 
@@ -755,6 +770,8 @@ async function resolveScreenshotUrl(asset) {
 
 async function renderSteps() {
   const container = stepsContainer;
+  // Every delete, undo and add ends here, and each can change what is selected.
+  updateBulkDeleteButton();
 
   if (!stepsData || stepsData.length === 0) {
     container.innerHTML = '<div class="loading" style="text-align: center; padding: 40px;">No steps recorded. Start a session to see steps here!</div>';
@@ -992,11 +1009,12 @@ async function setVerdict(stepId, verdict) {
   const next = step.verdict === verdict ? null : verdict;
   const previous = step.verdict;
   saveToHistory('edit');
-  if (next) step.verdict = next; else delete step.verdict;
+  // undefined, not deleted: updateStep merges, so a missing field would stay stored.
+  step.verdict = next || undefined;
   try {
     await trackWrite(storage.updateStep(step));
   } catch (err) {
-    if (previous) step.verdict = previous; else delete step.verdict;
+    step.verdict = previous;
     showMessage(`Couldn't save the result — ${err.message}`, 'error');
   }
   const card = document.querySelector(`.step-card[data-step-id="${CSS.escape(stepId)}"]`);
@@ -1558,9 +1576,10 @@ function handleCheckboxChange(e) {
 }
 
 function updateBulkDeleteButton() {
-  const checkedCount = document.querySelectorAll('.step-checkbox:checked').length;
+  // From the steps, as handleBulkDelete reads them, not from the checkboxes:
+  // the cards may be about to be redrawn, or hidden behind the table.
   if (bulkDeleteBtn) {
-    bulkDeleteBtn.disabled = checkedCount === 0;
+    bulkDeleteBtn.disabled = !stepsData.some(s => s.selected);
   }
 }
 
@@ -1833,7 +1852,8 @@ async function handleTableCellEdit(e) {
   const previousNeedsName = step.needsName;
   step[field] = newVal;
   // Naming the field resolves a deferred "Name later" (F-4).
-  if (field === 'fieldName' && newVal) delete step.needsName;
+  // undefined, not deleted: updateStep merges, so a missing field would stay stored.
+  if (field === 'fieldName' && newVal) step.needsName = undefined;
   try {
     await trackWrite(storage.updateStep(step));
   } catch (err) {

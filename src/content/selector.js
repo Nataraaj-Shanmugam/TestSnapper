@@ -557,7 +557,13 @@ class SelectorEngine {
     });
   }
 
+  /** A rich-text editor (contenteditable) itself, not something inside one. */
+  _isEditor(element) {
+    return !!element.isContentEditable && !(element.parentElement && element.parentElement.isContentEditable);
+  }
+
   _addTextSelectors(element, candidates) {
+    if (this._isEditor(element)) return; // its text is typed, private and about to change
     const tag = element.tagName.toLowerCase();
     const text = (element.innerText || element.textContent || '').trim();
 
@@ -1066,6 +1072,11 @@ class SelectorEngine {
       // textContent of a textarea is its (possibly user-edited) value — same
       // privacy rule as inputs: author-provided text only.
       return element.placeholder || element.getAttribute('aria-label') || '';
+    }
+
+    // An editor's text is what the user typed: the same privacy rule.
+    if (this._isEditor(element)) {
+      return element.getAttribute('aria-label') || '';
     }
 
     if (tag === 'button') {

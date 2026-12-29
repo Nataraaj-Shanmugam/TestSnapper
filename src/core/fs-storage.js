@@ -44,6 +44,53 @@ function sanitizeStepUrlsForExport(step) {
 // Abort threshold for chrome.storage bulk export (bytes)
 const EXPORT_SIZE_LIMIT_BYTES = 50 * 1024 * 1024; // 50 MB
 
+/**
+ * One Web Lock around everything a page does with recordings.
+ *
+ * The popup moves a finished recording from chrome.storage to the save folder
+ * while the review page that opens on Stop is reading it. Each check ("still
+ * in the buffer?") and the read or write that follows it were separate steps,
+ * so the review page could be sent to a buffer the popup had just emptied:
+ * "Session not found", or a page with no steps. An edit made in that moment
+ * was written to the copy about to be deleted.
+ *
+ * Readers share the lock; the move and every write hold it alone. It is one
+ * lock for all sessions because they share the session list and sessions.json.
+ * Chrome releases it when a page closes, so a popup closed in mid-move can't
+ * block anyone. The service worker doesn't take it: it can't reach the folder,
+ * and marks a recording as waiting only once it has finished writing it.
+ */
+const LOCK_NAME = 'testsnapper-recordings';
+const LOCK_MODES = {
+  getSession: 'shared',
+  getSteps: 'shared',
+  getAllAssets: 'shared',
+  getAssetsByStepId: 'shared',
+  getAllSessions: 'shared',
+  exportAllData: 'shared',
+  createSession: 'exclusive',
+  updateSession: 'exclusive',
+  updateSessionName: 'exclusive',
+  clearSession: 'exclusive',
+  flushSession: 'exclusive',
+  addStep: 'exclusive',
+  updateStep: 'exclusive',
+  deleteStep: 'exclusive',
+  updateAllSteps: 'exclusive',
+  batchUpdateSteps: 'exclusive',
+  batchDeleteSteps: 'exclusive',
+  addAsset: 'exclusive',
+  replaceAsset: 'exclusive',
+  deleteAssets: 'exclusive',
+  importData: 'exclusive'
+};
+
+/** Run `fn` holding the lock. Not re-entrant: never call it from inside `fn`. */
+function withLock(mode, fn) {
+  const locks = globalThis.navigator?.locks;
+  return locks?.request ? locks.request(LOCK_NAME, { mode }, fn) : fn();
+}
+
 export class FSStorageManager {
   /**
    * Initialize the FSStorageManager with auto-routing Proxy
@@ -73,6 +120,13 @@ export class FSStorageManager {
     return new Proxy(this, {
       get(target, prop, receiver) {
         const value = Reflect.get(target, prop, receiver);
+        if (typeof value === 'function' && Object.hasOwn(LOCK_MODES, prop)) {
+          // Runs on the target, not the proxy, so a locked method that calls
+          // another (replaceAsset → addAsset) doesn't wait for its own lock.
+          return (...args) => (target._isServiceWorker
+            ? value.apply(target, args)
+            : withLock(LOCK_MODES[prop], () => value.apply(target, args)));
+        }
         if (value !== undefined) return value;
 
         // Auto-route unknown methods: service-worker → buffer only.
@@ -82,21 +136,23 @@ export class FSStorageManager {
             if (target._isServiceWorker) {
               return target._buffer[prop](...args);
             }
-            const fsReady = await target.isFilesystemReady();
-            if (!fsReady) {
+            return withLock('exclusive', async () => {
+              const fsReady = await target.isFilesystemReady();
+              if (!fsReady) {
+                return target._buffer[prop](...args);
+              }
+              // For methods whose first argument is a sessionId, honour the buffer
+              // if the session hasn't been flushed to disk yet.
+              const sessionId = args[0];
+              if (sessionId && typeof sessionId === 'string') {
+                const inBuffer = await target.isInBuffer(sessionId);
+                if (inBuffer) return target._buffer[prop](...args);
+              }
+              if (target._fileSync && typeof target._fileSync[prop] === 'function') {
+                return target._fileSync[prop](...args);
+              }
               return target._buffer[prop](...args);
-            }
-            // For methods whose first argument is a sessionId, honour the buffer
-            // if the session hasn't been flushed to disk yet.
-            const sessionId = args[0];
-            if (sessionId && typeof sessionId === 'string') {
-              const inBuffer = await target.isInBuffer(sessionId);
-              if (inBuffer) return target._buffer[prop](...args);
-            }
-            if (target._fileSync && typeof target._fileSync[prop] === 'function') {
-              return target._fileSync[prop](...args);
-            }
-            return target._buffer[prop](...args);
+            });
           };
         }
 
@@ -162,8 +218,14 @@ export class FSStorageManager {
   }
 
   /**
-   * Flush a buffered session from chrome.storage to filesystem.
+   * Move a buffered session from chrome.storage to the filesystem.
    * Called from window contexts after recording stops.
+   *
+   * Taking the session off the pending list is what makes the folder's copy
+   * the real one, so it happens after the copy is complete and before the
+   * buffer is emptied. The popup can close at any point: until then the buffer
+   * is still whole and still used, and afterwards the folder is. The other
+   * order left a pending session whose steps were already gone.
    * @async
    * @param {string} sessionId - Session identifier
    * @returns {Promise<boolean>} true if flushed successfully
@@ -174,7 +236,14 @@ export class FSStorageManager {
     const fsReady = await this.isFilesystemReady();
     if (!fsReady) return false;
 
+    // Another page may have moved it while this one waited for the lock.
+    // Moving it again would put the old copy over edits made since.
+    if (!(await this.isInBuffer(sessionId))) return false;
+
     try {
+      // This page may have read the steps while they were still being recorded.
+      this._buffer._stepsCache?.delete(sessionId);
+
       // Read from chrome.storage buffer
       const session = await this._buffer.getSession(sessionId);
       if (!session) return false;
@@ -185,15 +254,20 @@ export class FSStorageManager {
       // Write to filesystem
       await this._fileSync.writeSession(session, steps, assets);
 
-      // Clear from buffer
-      await this.clearBuffer(sessionId);
-
-      Logger.info(`[FSStorage] Flushed session ${sessionId} to disk`);
-      return true;
+      await removePendingFlush(sessionId);
     } catch (error) {
       Logger.error(`[FSStorage] Failed to flush session ${sessionId}:`, error);
       return false;
     }
+
+    try {
+      await this._buffer.clearSession(sessionId);
+    } catch (error) {
+      // The move is done; what's left behind only takes up space.
+      Logger.warn(`[FSStorage] Couldn't clear the buffered copy of ${sessionId}:`, error);
+    }
+    Logger.info(`[FSStorage] Flushed session ${sessionId} to disk`);
+    return true;
   }
 
   /**
@@ -276,7 +350,11 @@ export class FSStorageManager {
     // Check if this session is still in the buffer (not yet flushed)
     const inBuffer = await this.isInBuffer(sessionId);
     if (inBuffer) {
-      return await this._buffer.getSession(sessionId);
+      const buffered = await this._buffer.getSession(sessionId);
+      if (buffered) return buffered;
+      // Listed as waiting but gone from the buffer: a version before 1.1.11
+      // was closed after emptying it. The folder has the recording.
+      await removePendingFlush(sessionId);
     }
 
     // Read from filesystem
@@ -513,6 +591,12 @@ export class FSStorageManager {
       return await this._buffer.deleteStep(stepId);
     }
 
+    // A session can be in both places (choosing a folder copies what is
+    // already there). While it is pending, the buffer is the one that's read.
+    if (sessionId && await this.isInBuffer(sessionId)) {
+      return await this._buffer.deleteStep(stepId);
+    }
+
     const fsReady = await this.isFilesystemReady();
     if (fsReady) {
       // If sessionId given, go directly to that session
@@ -538,11 +622,17 @@ export class FSStorageManager {
    * Falls back to scan if sessionId not in step.
    * FUNC-015: all step fields preserved via spread.
    * @async
-   * @param {Object} step - Step object with id and updated fields
+   * @param {Object} step - Step object with id and updated fields; a field set
+   *   to undefined is removed, one left out stays as it was
    * @returns {Promise<Object>} Updated step object
    */
   async updateStep(step) {
     if (this._isServiceWorker) {
+      return await this._buffer.updateStep(step);
+    }
+
+    // As in deleteStep: an edit written only to the folder's copy was lost.
+    if (step.sessionId && await this.isInBuffer(step.sessionId)) {
       return await this._buffer.updateStep(step);
     }
 
@@ -631,6 +721,10 @@ export class FSStorageManager {
       return await this._buffer.batchUpdateSteps(sessionId, stepUpdates);
     }
 
+    if (await this.isInBuffer(sessionId)) {
+      return await this._buffer.batchUpdateSteps(sessionId, stepUpdates);
+    }
+
     const fsReady = await this.isFilesystemReady();
     if (fsReady) {
       const data = await this._fileSync.readSession(sessionId);
@@ -662,6 +756,10 @@ export class FSStorageManager {
    */
   async batchDeleteSteps(stepIds, sessionId) {
     if (this._isServiceWorker) {
+      return await this._buffer.batchDeleteSteps(stepIds);
+    }
+
+    if (sessionId && await this.isInBuffer(sessionId)) {
       return await this._buffer.batchDeleteSteps(stepIds);
     }
 

@@ -16,6 +16,22 @@
   The review page shows each step's best confidence and a Locators panel.
 - With the setting off, recording, the review page and every export are unchanged.
 
+**Fixed**
+- With a save folder set, pressing Stop in the popup mostly opened a review page that said "Session
+  not found" or had no steps. The popup was moving the recording to the folder while the page read
+  it. The two now take turns, an edit made during the move is kept, and a popup closed halfway
+  leaves the recording whole.
+- A cleared Pass or Fail came back after a reload and in every export, and so did "Needs a name" on a
+  step that was marked first and named after.
+- The review page filled in your last author, but the export said "Author: N/A". The name shown is
+  now saved with the session when the page opens, on any session that has no author.
+- Typing in a rich-text editor (chat boxes, mail, document editors) wasn't recorded. It is now one
+  step with the text, masked like any other field, and a message is kept when Enter or Send empties
+  the box.
+- **Delete selection** stayed on after a bulk delete, with nothing selected.
+- Choosing a file recorded `C:\fakepath\` and one name. The step now has the file's own name, or all
+  the names when several are chosen.
+
 **Privacy**
 - A sensitive field (password, card, PIN and the like) keeps only test-id, ID and name locators, and
   page text that the privacy masks would change is never used in a locator. Neither is a link or
