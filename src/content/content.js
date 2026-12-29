@@ -884,14 +884,6 @@ function fieldValue(element) {
   return isRichText(element) ? richText(element) : element.value;
 }
 
-// Editors that were typed in and are named as a secret. The page can take the
-// name away when it locks the editor; what was typed is a secret all the same.
-var secretEditors = [];
-
-function isKnownSecret(editor) {
-  return secretEditors.some(function(ref) { return ref.deref() === editor; });
-}
-
 /** Input types with no typed text to hide; their name can't make them a secret. */
 var NOT_TYPED_TYPES = ['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'image', 'hidden', 'range', 'color'];
 
@@ -901,7 +893,7 @@ function isSecretField(element) {
   var el = editor || element;
   if (redactor.shouldIgnoreField(el)) return true;
   if (editor) {
-    if (isKnownSecret(editor)) return true;
+    if (window.TestSnapperEditors.isSecret(editor)) return true;
   } else if (!/^(input|textarea)$/i.test(el.tagName) || NOT_TYPED_TYPES.indexOf(el.type) !== -1) {
     return false;
   }
@@ -944,10 +936,7 @@ function startTyping(editor, text) {
   var st = { text: text, start: text, from: 0, to: 0, fresh: false, enter: false, by: '', cost: 0, at: 0 };
   editorTyping.set(editor, st);
   window.TestSnapperEditors.remember(editor);
-  if (!isKnownSecret(editor) && isSecretField(editor)) {
-    secretEditors = secretEditors.filter(function(ref) { return ref.deref(); });
-    secretEditors.push(new WeakRef(editor));
-  }
+  if (isSecretField(editor)) window.TestSnapperEditors.keepSecret(editor);
   return st;
 }
 
@@ -1723,7 +1712,8 @@ function dragName(el) {
   var aria = el.getAttribute('aria-label');
   if (aria && aria.trim()) return aria.trim();
   if (richTextHost(el) === el) return getEnhancedFieldName(el) || ''; // its text is what the user typed
-  var text = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+  var text = window.TestSnapperEditors.holdsSecret(el) ? window.TestSnapperEditors.textOutside(el)
+    : (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
   if (text && text.length <= 60) return text;
   return getEnhancedFieldName(el) || '';
 }
@@ -1797,9 +1787,8 @@ function coverSensitiveFields() {
   if (!redactor) return masks;
   var fields = collectFormFields(document);
   if (document.designMode === 'on') fields.push(document.body); // an editor with no attribute to find it by
-  secretEditors.forEach(function(ref) { // or one the page has locked
-    var editor = ref.deref();
-    if (editor && editor.isConnected && fields.indexOf(editor) === -1) fields.push(editor);
+  window.TestSnapperEditors.secrets().forEach(function(editor) { // or one the page has locked
+    if (editor.isConnected && fields.indexOf(editor) === -1) fields.push(editor);
   });
   for (var i = 0; i < fields.length; i++) {
     var el = fields[i];

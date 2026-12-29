@@ -138,10 +138,10 @@ function tagOf(el) {
   return String(localNameOf(el) || '').toLowerCase();
 }
 
-/** Is an element's text typed by the user (a rich-text editor, see selector.js)? */
+/** Is an element's text typed by the user, or does it hold a secret that was (see selector.js)? */
 function isEditorText(el) {
   var editors = window.TestSnapperEditors;
-  return el.isContentEditable || !!(editors && editors.host(el));
+  return el.isContentEditable || !!(editors && (editors.host(el) || editors.holdsSecret(el)));
 }
 
 // ==================== Secrets and personal data in locator text ====================

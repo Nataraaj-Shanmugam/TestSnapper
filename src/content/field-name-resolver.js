@@ -128,6 +128,8 @@ var FieldNameResolver = (function () {
    * case, use the source; otherwise keep innerText (it drops hidden text).
    */
   function visibleText(element) {
+    var editors = window.TestSnapperEditors;
+    if (editors && editors.holdsSecret(element)) return editors.textOutside(element);
     var shown = (element.innerText || '').replace(/\s+/g, ' ').trim();
     var source = (element.textContent || '').replace(/\s+/g, ' ').trim();
     if (!shown) return source;
@@ -657,7 +659,10 @@ var FieldNameResolver = (function () {
    */
   FieldNameResolver.prototype._extractLabelText = function (label) {
     if (!label) return null;
-    var text = label.innerText || label.textContent;
+    var editors = window.TestSnapperEditors;
+    // A label can wrap the editor it names; what is typed there is no part of the name.
+    var text = editors && label.querySelector('[contenteditable]')
+      ? editors.textOutside(label) : label.innerText || label.textContent;
     return text && text.trim() ? text.trim() : null;
   };
 

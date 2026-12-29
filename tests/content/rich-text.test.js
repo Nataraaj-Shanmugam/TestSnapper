@@ -309,6 +309,21 @@ describe('a secret typed in an editor', () => {
     }
   });
 
+  it('is not the name of the card around it either, open or locked', async () => {
+    cs.state.sessionSettings = { askFieldNames: false, captureLocators: true };
+    document.body.innerHTML = '<div id="card" tabindex="0">Login <div contenteditable="true" aria-label="Password"></div></div>';
+    const ed = $('[contenteditable]');
+    type(ed, 'zq81');
+    await cs.handleClick(trusted($('#card')));
+    ed.removeAttribute('contenteditable');
+    cs.state.lastInteraction = { element: null, action: null, timestamp: 0, value: null };
+    await cs.handleContextMenu(trusted($('#card')));
+    await tick();
+    expect(sentSteps().map((s) => [s.action, s.fieldName, s.targetLabel])).toEqual(
+      [['type', 'Password', 'Password'], ['click', 'Login', 'Login'], ['rightclick', 'Login', 'Login']]);
+    expect(kept()).not.toContain('zq81');
+  });
+
   it('is hidden whole when only its second half was typed', async () => {
     document.body.innerHTML = EDITOR;
     $('#ed').textContent = 'Card 4242 4242 4242 ';
@@ -402,11 +417,36 @@ describe('an editor that already holds text', () => {
     expect(kept()).not.toContain('Meera');
   });
 
+  it('is named by the label around it, without the text that was there', async () => {
+    document.body.innerHTML = `<label>Comment <div contenteditable="true">${MAIL}</div></label>`;
+    type($('[contenteditable]'), ' Ok');
+    await cs.flushPendingInputs();
+    expect(said()).toEqual([['type', 'Comment', 'Ok']]);
+  });
+
   it('gives edits near the end of a long document their own text', async () => {
     document.body.innerHTML = EDITOR;
     $('#ed').textContent = 'word '.repeat(1200) + 'end';
     for (const text of [' one', ' two']) { type($('#ed'), text); await cs.commitInput($('#ed')); }
     expect(values()).toEqual(['one', 'one two']);
+  });
+
+  it('is not read at every key when reading it is slow, and still gives the whole of what was typed', async () => {
+    document.body.innerHTML = EDITOR;
+    const ed = $('#ed');
+    ed.textContent = MAIL;
+    let reads = 0;
+    Object.defineProperty(ed, 'innerText', { configurable: true, get: () => { reads++; return ed.textContent; } });
+    let clock = 0;
+    const slow = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 20));
+    try {
+      type(ed, ' Received, thanks');
+    } finally {
+      slow.mockRestore();
+    }
+    expect(reads).toBeLessThan(10); // two for each of the 17 keys otherwise
+    await cs.flushPendingInputs();
+    expect(values()).toEqual(['Received, thanks']);
   });
 
   it('finds the typed letters when the text around them starts or ends the same', async () => {

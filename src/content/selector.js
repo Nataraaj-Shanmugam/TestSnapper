@@ -46,7 +46,31 @@ const TestSnapperEditors = {
   },
 
   remember(editor) { this._typedIn.add(editor); },
-  forget(editor) { this._typedIn.delete(editor); }
+  forget(editor) { this._typedIn.delete(editor); },
+
+  /**
+   * Editors that were typed in and are named as a secret. The page can take the
+   * name away when it locks the editor; what was typed is a secret all the same.
+   */
+  secrets() { return this._secrets.map((ref) => ref.deref()).filter(Boolean); },
+  isSecret(editor) { return this.secrets().includes(editor); },
+  keepSecret(editor) {
+    if (!this.isSecret(editor)) this._secrets = this.secrets().concat(editor).map((e) => new WeakRef(e));
+  },
+  _secrets: [],
+
+  /** Is such an editor inside this element (a clicked card), so that the element's text would give it away? */
+  holdsSecret(element) {
+    return this._secrets.length > 0 && this.secrets().some((editor) => element.contains(editor));
+  },
+
+  /** An element's text without that of the editors in it. */
+  textOutside(element) {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let text = '';
+    while (walker.nextNode()) if (!this.host(walker.currentNode.parentElement)) text += walker.currentNode.data;
+    return text.replace(/\s+/g, ' ').trim();
+  }
 };
 
 class SelectorEngine {
@@ -594,7 +618,8 @@ class SelectorEngine {
   }
 
   _addTextSelectors(element, candidates) {
-    if (TestSnapperEditors.isEditor(element)) return; // its text is typed, private and about to change
+    // An editor's text is typed, private and about to change
+    if (TestSnapperEditors.isEditor(element) || TestSnapperEditors.holdsSecret(element)) return;
     const tag = element.tagName.toLowerCase();
     const text = (element.innerText || element.textContent || '').trim();
 
@@ -1109,6 +1134,7 @@ class SelectorEngine {
     if (TestSnapperEditors.isEditor(element)) {
       return element.getAttribute('aria-label') || '';
     }
+    if (TestSnapperEditors.holdsSecret(element)) return TestSnapperEditors.textOutside(element).slice(0, 50);
 
     if (tag === 'button') {
       return (element.innerText || element.textContent || '').trim();
