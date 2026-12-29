@@ -1,0 +1,37 @@
+# Throwaway: an independent review of fix/journey-bugs-1.1.11. Not for merging.
+name: Review probe
+on:
+  push:
+    branches: ['review/**']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [probe-abc-head, probe-d-head, probe-e-head, probe-d-prev, probe-e-prev, repeat-head]
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - if: contains(matrix.what, 'prev')
+        run: rm -r src && git checkout 7fad6c74c21138bcc6b1c9d04b2c890f27a78b8d -- src && git status --short | head -30
+      - run: npm ci
+      - run: npm run setup-libs
+      - if: matrix.what == 'newtests-on-base'
+        run: npx vitest run tests/content/rich-text.test.js tests/core/stop-with-save-folder.test.js tests/core/file-sync.test.js tests/core/fs-storage.test.js || true
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: sudo apt-get install -y xdotool
+      - name: run
+        run: |
+          case "${{ matrix.what }}" in
+            probe-abc-*) a=(zz-probe-a zz-probe-b zz-probe-c);; probe-d-*) a=(zz-probe-d);; probe-e-*) a=(zz-probe-e);;
+            newtests-on-base) a=(journeys-folder journeys-recording journeys-review -g "BK06|Not in the list|AC10|RV05|RV08|RV13|RV19");;
+            repeat-head) a=(journeys-recording -g "Not in the list" --repeat-each=5);;
+          esac
+          xvfb-run --auto-servernum --server-args='-screen 0 1400x1000x24' npx playwright test "${a[@]}" || [ "${{ matrix.what }}" != repeat-head ]
