@@ -42,8 +42,7 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
-  document.body.innerHTML = '';
-  document.body.removeAttribute('aria-label');
+  document.body.replaceWith(document.createElement('body')); // the recorder remembers the editors it has seen
   document.designMode = 'off';
   document.getSelection().removeAllRanges();
   mock.chrome.runtime.sendMessage.mockClear();
@@ -298,12 +297,13 @@ describe('a secret typed in an editor', () => {
       type(ed, 'hunter2');
       ed.removeAttribute('contenteditable');
       expect(covers()).toBe(1);
-      document.body.textContent = 'hunter2';
-      document.body.setAttribute('aria-label', 'Password');
       document.designMode = 'on';
-      expect(covers()).toBe(1);
-      document.body.setAttribute('aria-label', 'Message');
-      expect(covers()).toBe(0);
+      for (const [name, covered] of [['Password', 1], ['Message', 0]]) {
+        document.body.replaceWith(document.createElement('body'));
+        document.body.textContent = 'hunter2';
+        document.body.setAttribute('aria-label', name);
+        expect(covers(), name).toBe(covered);
+      }
     } finally {
       spy.mockRestore();
     }
