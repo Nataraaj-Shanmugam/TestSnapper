@@ -531,6 +531,112 @@ test('Not in the list: a step holds what was typed in an editor, not the mail or
   expect(typed(await kit.steps(long.sessionId))).toEqual(['First edit.', 'First edit. Second edit.']);
 });
 
+/** An editor that cancels each change and makes it itself, as many frameworks do. */
+const OWN_KEYS = `<script>
+  for (const ed of document.querySelectorAll('[contenteditable]')) for (const type of ['beforeinput', 'paste']) ed.addEventListener(type, (e) => {
+    e.preventDefault();
+    const range = getSelection().getRangeAt(0);
+    range.deleteContents();
+    range.insertNode(document.createTextNode((type === 'paste' ? e.clipboardData.getData('text') : e.data) || ''));
+    range.collapse(false);
+    ed.normalize();
+  });</script>`;
+
+for (const [kind, script] of [['an ordinary editor', ''], ['an editor that handles its own keys', OWN_KEYS]]) {
+  test(`Not in the list: replacing selected text records whole words, in ${kind}`, async () => {
+    test.setTimeout(90_000);
+    // name: [text before, the part selected, typed (or pasted, deleted, undone), the page's text after, the steps]
+    const rows = {
+      Whole: ['Draft 1', 'Draft 1', 'Draft 2', 'Draft 2', ['Draft 2']],
+      Word: ['Meet on Tuesday at noon', 'Tuesday', 'Thursday', 'Meet on Thursday at noon', ['Thursday']],
+      Cell: ['150', null, '175', '175', ['175']],
+      Paste: ['Order 1001 is late', 'Order 1001 is late', { paste: 'Order 1002 is late' }, 'Order 1002 is late', ['Order 1002 is late']],
+      Part: ['I recieve mail', 'ie', 'ei', 'I receive mail', ['receive']],
+      Emoji: ['Mood 😀 today', '😀', '😃', 'Mood 😃 today', ['😃']],
+      Middle: ['one three', '', 'two ', 'one two three', ['two']],
+      Repeated: ['banana', 'banana', 'ban', 'ban', ['ban']],
+      Letter: ['hello world', 'hello world', 'h', 'h', ['h']],
+      Delete: ['Meet on Tuesday at noon', 'Tuesday ', { press: 'Delete' }, 'Meet on at noon', []],
+      ...(script ? {} : { Undo: ['Base', 'Base', { undo: 'Bold' }, 'Base', ['Bold']] }),
+    };
+    const body = Object.entries(rows).map(([name, [before]]) => `<div contenteditable="true" id="${name}" aria-label="${name}" style="border:1px solid">${before}</div>`).join('') +
+      `<script>Cell.addEventListener('focus', () => setTimeout(() => getSelection().selectAllChildren(Cell), 0));</script>${script}`;
+    const { review, sessionId } = await kit.record(`/rich-replace-${script ? 'own' : 'plain'}`, body, async (page) => {
+      for (const [name, [before, part, act, after]] of Object.entries(rows)) {
+        const ed = page.locator(`#${name}`);
+        if (act.paste) {
+          await page.evaluate((text) => {
+            const from = document.body.appendChild(document.createElement('textarea'));
+            from.value = text;
+            from.select();
+            document.execCommand('copy');
+            from.remove();
+          }, act.paste);
+        }
+        await ed.click();
+        await page.waitForTimeout(100);
+        if (part !== null) {
+          await ed.evaluate((el, at) => { getSelection().setBaseAndExtent(el.firstChild, at[0], el.firstChild, at[1]); },
+            part ? [before.indexOf(part), before.indexOf(part) + part.length] : [4, 4]);
+        }
+        if (act.paste) await page.keyboard.press('Control+V');
+        else if (act.press) await page.keyboard.press(act.press);
+        else await page.keyboard.type(act.undo || act, { delay: 12 });
+        if (act.undo) {
+          await page.waitForTimeout(1_100);
+          for (let i = 0; i < 6 && (await ed.innerText()) !== before; i++) await page.keyboard.press('Control+Z');
+        }
+        expect((await ed.innerText()).replace(/\s+/g, ' '), name).toBe(after);
+      }
+      await page.waitForTimeout(1_100);
+    });
+    const steps = (await kit.steps(sessionId)).filter((s) => s.action === 'type');
+    const said = Object.fromEntries(Object.keys(rows).map((name) => [name, steps.filter((s) => s.fieldName === name).map((s) => s.value)]));
+    expect(said).toEqual(Object.fromEntries(Object.entries(rows).map(([name, row]) => [name, row[4]])));
+    const files = await kit.exportAll(review);
+    for (const format of ['csv', 'markdown', 'json']) expect(files[format], format).toContain('Order 1002 is late');
+  });
+}
+
+test('Not in the list: a title renamed in a click-to-edit field is recorded whole', async () => {
+  const { sessionId } = await kit.record('/rich-rename', `<div id="ed" contenteditable="true" aria-label="Title" ${BOX}>Sprint 14 plan</div>${LOCKS}`, async (page) => {
+    await page.locator('#ed').click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('Sprint 15 plan', { delay: 12 });
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(1_100);
+  });
+  expect(typed(await kit.steps(sessionId))).toEqual(['Sprint 15 plan']);
+});
+
+test('Not in the list: a secret already in an editor is stored and exported nowhere when the card around it is clicked', async () => {
+  await kit.settings({ captureLocators: true });
+  const { review, sessionId } = await kit.record('/rich-card-secret', `<div id="card" tabindex="0" style="padding:30px;border:1px solid">Login <div contenteditable="true" aria-label="Password" ${BOX}>zq81-filled</div></div>`, async (page) => {
+    await page.locator('#card').click({ position: { x: 10, y: 10 } });
+    await page.locator('#card').click({ position: { x: 10, y: 10 }, button: 'right' });
+    await page.waitForTimeout(400);
+  });
+  const steps = await expectNowhere(review, sessionId, ['zq81-']);
+  expect(steps.slice(1).map((s) => [s.action, s.fieldName])).toEqual([['click', 'Login'], ['rightclick', 'Login']]);
+});
+
+test('Not in the list: a nameless text box near words that only mention a secret is recorded as typed', async () => {
+  const words = {
+    'Forgot your password?': 'plain', 'Sign in with your email and password': 'plain', 'Token name': 'plain',
+    'Boarding pass holder': 'plain', 'Secret Santa': 'plain', Password: 'masked', 'PIN code': 'masked',
+  };
+  const { sessionId } = await kit.record('/nearby-words', Object.keys(words).map((w) => `<section><p>${w}</p><input></section>`).join(''), async (page) => {
+    for (let i = 0; i < Object.keys(words).length; i++) {
+      await page.locator('input').nth(i).click();
+      await page.keyboard.type(`words ${i}`, { delay: 12 });
+    }
+    await page.waitForTimeout(1_100);
+  });
+  const steps = (await kit.steps(sessionId)).filter((s) => s.action === 'type');
+  expect(steps.map((s) => [s.fieldName, s.value])).toEqual(
+    Object.entries(words).map(([w, kind], i) => [w, kind === 'plain' ? `words ${i}` : '••••••••']));
+});
+
 test('Not in the list: words typed before the same letters, and an emoji picked with Enter, are recorded as they read', async () => {
   const { sessionId } = await kit.record('/rich-edges', `<div id="ed" contenteditable="true" aria-label="Note" ${BOX}>hello</div><script>
     ed.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ed.textContent = ed.textContent.replace(':thumbsup', 'OK!'); getSelection().selectAllChildren(ed); getSelection().collapseToEnd(); } });</script>`, async (page) => {

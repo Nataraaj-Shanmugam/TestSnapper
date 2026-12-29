@@ -83,6 +83,25 @@ function typeAt(el, at, text) {
   }
 }
 
+/**
+ * Do something to a selected part of the editor's only text, the way Chrome
+ * does it: one beforeinput and input for each letter typed, one for the rest.
+ */
+function edit(ed, [start, end], inputType, text, { ownKeys = false } = {}) {
+  if (!ed.firstChild) ed.append('');
+  const node = ed.firstChild;
+  const select = (a, b) => { document.getSelection().setBaseAndExtent(node, a, node, b); };
+  select(start, end);
+  const pieces = inputType === 'insertText' ? Array.from(text) : [text];
+  for (const piece of pieces) {
+    cs.handleBeforeInput(trusted(ed, { type: 'beforeinput', inputType, data: piece }));
+    node.data = node.data.slice(0, start) + piece + node.data.slice(end);
+    start = end = start + piece.length;
+    select(start, end);
+    if (!ownKeys) cs.handleInput(trusted(ed, { type: 'input', inputType, data: piece }));
+  }
+}
+
 const values = () => sentSteps().filter((s) => s.action === 'type').map((s) => s.value);
 /** Everything the recorder keeps, to look for a secret in. */
 const kept = () => JSON.stringify(mock.chrome.runtime.sendMessage.mock.calls);
@@ -408,7 +427,7 @@ describe('an editor that already holds text', () => {
   const MAIL = "From: Ravi. Meera's salary goes to 42 lakh.";
 
   it('gives a step with what was typed, not with what was there', async () => {
-    document.body.innerHTML = `<div id="ed" contenteditable="true" aria-label="Reply"><p></p><blockquote>${MAIL}</blockquote></div>`;
+    document.body.innerHTML = `<div id="ed" contenteditable="true" aria-label="Reply"><p></p>\n<blockquote>${MAIL}</blockquote></div>`;
     type($('p'), 'Ok', $('#ed'));
     await cs.commitInput($('#ed'));
     type($('p'), ' then', $('#ed'));
@@ -458,7 +477,7 @@ describe('an editor that already holds text', () => {
     typeAt(ed, 10, 'lo lo');
     await cs.commitInput(ed);
     expect(ed.textContent).toBe('hey hello lo lohello');
-    expect(values()).toEqual(['hey', 'lo lo']);
+    expect(values()).toEqual(['hey', 'lo lohello'] /* whole words */);
   });
 
   it('gives typing in two places within one pause two steps, and nothing in between', async () => {
@@ -468,7 +487,7 @@ describe('an editor that already holds text', () => {
     typeAt(ed, 1, 'x');
     typeAt(ed, ed.textContent.length - 1, 'yes');
     await cs.flushPendingInputs();
-    expect(values()).toEqual(['x', 'yes']);
+    expect(values()).toEqual(['[x]', '[yes]']);
   });
 
   it('gives no step for deleting what was there, or for bringing it back with Undo', async () => {
@@ -486,10 +505,160 @@ describe('an editor that already holds text', () => {
 
   it('gives only the emoji when a toolbar button adds one before any key is pressed', async () => {
     document.body.innerHTML = EDITOR;
-    $('#ed').textContent = `${MAIL}:)`;
+    $('#ed').textContent = `${MAIL} :)`;
     cs.handleInput(trusted($('#ed'), { type: 'input', inputType: 'insertText', data: ':)' }));
     await cs.flushPendingInputs();
     expect(values()).toEqual([':)']);
+  });
+});
+
+describe('replacing selected text in an editor', () => {
+  // before, the part selected, what the user does, what the page shows, the steps
+  const ROWS = [
+    ['a whole text', 'Draft 1', 'Draft 1', 'insertText', 'Draft 2', 'Draft 2', ['Draft 2']],
+    ['a word', 'Meet on Tuesday at noon', 'Tuesday', 'insertText', 'Thursday', 'Meet on Thursday at noon', ['Thursday']],
+    ['a cell that selects itself', '150', '150', 'insertText', '175', '175', ['175']],
+    ['a number in a number', '1500', '5', 'insertText', '7', '1700', ['1700']],
+    ['a title', 'Sprint 14 plan', 'Sprint 14 plan', 'insertText', 'Sprint 15 plan', 'Sprint 15 plan', ['Sprint 15 plan']],
+    ['by pasting', 'Order 1001 is late', 'Order 1001 is late', 'insertFromPaste', 'Order 1002 is late', 'Order 1002 is late', ['Order 1002 is late']],
+    ['words by pasting', 'See Order 1001 is late, ok', 'Order 1001 is late', 'insertFromPaste', 'Order 1002 is late', 'See Order 1002 is late, ok', ['Order 1002 is late,']],
+    ['part of a word', 'I recieve mail', 'ie', 'insertText', 'ei', 'I receive mail', ['receive']],
+    ['a word through autocorrect', 'I recieve mail', 'recieve', 'insertReplacementText', 'receive', 'I receive mail', ['receive']],
+    ['an emoji', 'Mood 😀 today', '😀', 'insertText', '😃', 'Mood 😃 today', ['😃']],
+    ['by one letter it began with', 'hello world', 'hello world', 'insertText', 'h', 'h', ['h']],
+    ['repeated letters', 'aaaa', 'aaaa', 'insertText', 'aa', 'aa', ['aa']],
+    ['the end of a repeating word', 'banana', 'ana', 'insertText', 'ana na', 'bana nana', ['bana nana']],
+    ['words in a text without spaces', '明日の会議は中止です', '中止', 'insertFromPaste', '中国', '明日の会議は中国です', ['中国']],
+    ['nothing: a word in the middle', 'one three', '', 'insertText', 'two ', 'one two three', ['two'], 4],
+    ['with nothing: deleting', 'Meet on Tuesday at noon', 'Tuesday ', 'deleteContentBackward', '', 'Meet on at noon', []],
+  ];
+  it.each(ROWS)('%s', async (_, before, part, inputType, text, after, steps, at) => {
+    for (const ownKeys of [false, true]) {
+      mock.chrome.runtime.sendMessage.mockClear();
+      cs.state.lastInteraction = { element: null, action: null, timestamp: 0, value: null };
+      document.body.innerHTML = EDITOR;
+      const ed = $('#ed');
+      ed.textContent = before;
+      const from = at ?? before.indexOf(part);
+      edit(ed, [from, from + part.length], inputType, text, { ownKeys });
+      expect(ed.textContent).toBe(after);
+      await cs.flushPendingInputs();
+      expect(values(), ownKeys ? 'an editor that handles its own keys' : 'an ordinary editor').toEqual(steps);
+    }
+  });
+
+  it('leaves out the rest of the text, also when the page hides some of it', async () => {
+    document.body.innerHTML = EDITOR;
+    const ed = $('#ed');
+    ed.textContent = "Tuesday. Meera's salary goes to 42 lakh. Tuesday.";
+    // Hidden words make the page's own text shorter than what a selection counts.
+    Object.defineProperty(ed, 'innerText', { configurable: true, get: () => ed.textContent.replace('salary ', '') });
+    edit(ed, [0, 7], 'insertText', 'Thursday');
+    await cs.flushPendingInputs();
+    expect(values()).toEqual(['Thursday.']);
+  });
+
+  it('and then undoing part of it shows what is left; undoing all of it adds nothing', async () => {
+    document.body.innerHTML = EDITOR;
+    const ed = $('#ed');
+    ed.textContent = 'Base';
+    edit(ed, [4, 4], 'insertText', ' one two');
+    await cs.commitInput(ed);
+    edit(ed, [8, 12], 'historyUndo', '');
+    await cs.commitInput(ed);
+    edit(ed, [4, 8], 'historyUndo', '');
+    await cs.commitInput(ed);
+    expect(ed.textContent).toBe('Base');
+    expect(values()).toEqual(['one two', 'one']);
+    edit(ed, [0, 4], 'insertText', 'Bold');
+    await cs.commitInput(ed);
+    edit(ed, [0, 4], 'historyUndo', 'Base');
+    await cs.commitInput(ed);
+    expect(values()).toEqual(['one two', 'one', 'Bold']); // "Base" is not the user's
+  });
+
+  it('a sign that the page turns into a list is not a step, and one that is sent is', async () => {
+    document.body.innerHTML = EDITOR;
+    const ed = $('#ed');
+    type(ed, '- ');
+    ed.textContent = '';
+    type(ed, 'milk');
+    await cs.commitInput(ed);
+    expect(values()).toEqual(['milk']);
+    ed.textContent = '';
+    type(ed, '-');
+    await cs.handleKeydown(trusted(ed, { key: 'Enter' }));
+    ed.textContent = '';
+    await cs.commitInput(ed);
+    expect(values()).toEqual(['milk', '-']);
+  });
+
+  it('typing in two places of a document that is slow to read takes in nothing in between', async () => {
+    let clock = 0;
+    for (const go of [
+      (ed) => cs.handleKeydown(trusted(ed, { key: 'End', ctrlKey: true })),
+      (ed) => cs.handleClick(trusted(ed)),
+    ]) {
+      mock.chrome.runtime.sendMessage.mockClear();
+      document.body.innerHTML = EDITOR;
+      const ed = $('#ed');
+      ed.textContent = "Top. Meera's salary goes to 42 lakh. End.";
+      const slow = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 20));
+      try {
+        edit(ed, [4, 4], 'insertText', ' one');
+        await go(ed);
+        edit(ed, [ed.textContent.length, ed.textContent.length], 'insertText', ' two');
+      } finally {
+        slow.mockRestore();
+      }
+      await cs.flushPendingInputs();
+      expect(values()).toEqual(['one', 'two']);
+    }
+  });
+});
+
+describe('a secret that was in an editor before anyone typed', () => {
+  it('is not the name of a card, button, link or label around it', async () => {
+    cs.state.sessionSettings = { askFieldNames: false, captureLocators: true };
+    document.body.innerHTML = '<div id="card" tabindex="0">Login <div contenteditable="true" aria-label="Password">zq81</div></div>' +
+      '<button id="b">Copy <span contenteditable="true" data-placeholder="API key">zq82</span></button>' +
+      '<div id="open" tabindex="0">Board <div contenteditable="true" aria-label="Heading">Plans</div></div>';
+    await cs.handleClick(trusted($('#card')));
+    await cs.handleContextMenu(trusted($('#card')));
+    await cs.handleClick(trusted($('#b')));
+    await cs.handleClick(trusted($('#open')));
+    await tick();
+    expect(sentSteps().map((s) => [s.action, s.fieldName, s.targetLabel])).toEqual([
+      ['click', 'Login', 'Login'], ['rightclick', 'Login', 'Login'], ['click', 'Copy', 'Copy'], ['click', 'Board Plans', 'Board Plans']]);
+    expect(kept()).not.toMatch(/zq8/);
+  });
+});
+
+describe('a text box named by words that only stand near it', () => {
+  it.each([
+    ['Forgot your password?', false], ['Sign in with your email and password', false], ['Token name', false],
+    ['Boarding pass holder', false], ['Secret Santa', false], ['API key name', false], ['We never ask for your password', false],
+    ['Password', true], ['Enter your API key', true], ['Your new account password', true], ['PIN code', true],
+    ['Password (at least 8 characters)', true], ['One-time code sent to your phone, valid 5 minutes', true],
+    ['Card number, expiry and CVV', true], ['Password reset', true],
+  ])('%s: masked %s', async (words, masked) => {
+    const rect = { left: 10, top: 10, right: 210, bottom: 40, width: 200, height: 30 };
+    const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect);
+    try {
+      document.body.innerHTML = `<section><p>${words}</p><input></section>`;
+      $('input').value = 'ordinary';
+      cs.handleInput(trusted($('input')));
+      await cs.flushPendingInputs();
+      expect(sentSteps().map((s) => [s.fieldName, s.value])).toEqual([[words, masked ? '••••••••' : 'ordinary']]);
+      // As the field's own label, the same words always hide it.
+      mock.chrome.runtime.sendMessage.mockClear();
+      document.body.innerHTML = `<label>${words} <input></label>`;
+      $('input').value = 'ordinary';
+      await cs.handleChange(trusted($('input')));
+      expect(values()).toEqual(['••••••••']);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 
