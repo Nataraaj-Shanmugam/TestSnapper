@@ -412,6 +412,168 @@ test('Not in the list: a secret typed in a rich-text editor is stored nowhere', 
   expect(JSON.stringify(await kit.steps(sessionId)) + stored).not.toContain('zq81');
 });
 
+// ── Rich-text editors: secrets, other people's words, pages that take over ────
+
+const BOX = 'style="min-height:60px;border:1px solid"';
+/** Click-to-edit: Enter, or leaving the field, turns the editor into plain text. */
+const LOCKS = `<script>
+  for (const type of ['keydown', 'blur']) ed.addEventListener(type, (e) => {
+    if (type === 'blur' || e.key === 'Enter') { e.preventDefault(); ed.contentEditable = 'false'; }
+  });</script>`;
+/** The older kind of editor: a frame whose whole document is in design mode. */
+const designFrame = (attrs, style = '') => `<iframe id="f" title="Editor" style="width:500px;height:160px"></iframe><script>
+  const d = f.contentDocument; d.open(); d.write("<body ${attrs} style='margin:0;min-height:150px;${style}'></body>"); d.close(); d.designMode = 'on';</script>`;
+const typed = (steps) => steps.filter((s) => s.action === 'type').map((s) => s.value);
+
+/** The words are in no stored step, nowhere else in Chrome's storage, and in none of the five export formats. */
+async function expectNowhere(review, sessionId, words) {
+  const steps = await kit.steps(sessionId);
+  const stored = await review.evaluate(async () => JSON.stringify(await chrome.storage.local.get(null)));
+  const places = { steps: JSON.stringify(steps), stored, ...(await kit.exportAll(review)) };
+  expect(Object.keys(places)).toEqual(['steps', 'stored', 'docx', 'pdf', 'csv', 'markdown', 'json']);
+  for (const word of words) {
+    expect(Object.keys(places).filter((name) => places[name].includes(word)), word).toEqual([]);
+  }
+  return steps;
+}
+
+test('Not in the list: a secret in an editor that locks itself on Enter is stored and exported nowhere', async () => {
+  await kit.settings({ captureLocators: true });
+  const { review, sessionId } = await kit.record('/rich-lock-secret', `<div id="ed" contenteditable="true" aria-label="Password" ${BOX}></div>${LOCKS}`, async (page) => {
+    await kit.type(page, '#ed', 'zq81-');
+    await page.keyboard.type('wxq-77', { delay: 12 });
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(1_100);
+  });
+  const steps = await expectNowhere(review, sessionId, ['zq81-', 'wxq-77']);
+  expect(new Set(typed(steps))).toEqual(new Set(['••••••••']));
+});
+
+test('Not in the list: a secret in a design-mode editor is stored and exported nowhere, and covered in screenshots', async () => {
+  await kit.settings({ captureLocators: true });
+  let at;
+  const { review, sessionId } = await kit.record('/rich-design-secret', `${designFrame("aria-label='Password'", 'background:#fff')}${button('Elsewhere')}`, async (page) => {
+    await page.frameLocator('#f').locator('body').click();
+    await page.keyboard.type('zq81-secret', { delay: 12 });
+    await page.waitForTimeout(1_100);
+    await page.getByRole('button', { name: 'Elsewhere' }).click();
+    const b = await page.locator('#f').boundingBox();
+    at = [b.x + b.width - 30, b.y + 20]; // clear of the text
+    await page.locator(PANEL).locator('#btn-screenshot').click();
+    await page.waitForTimeout(1_500);
+  });
+  expect(await kit.colourAt(review, await kit.picture(sessionId), ...at), 'covered').toEqual([31, 41, 55]);
+  const steps = await expectNowhere(review, sessionId, ['zq81-']);
+  expect(typed(steps)).toEqual(['••••••••']);
+});
+
+test('Not in the list: text typed in a nameless design-mode editor is not its name, and is masked everywhere', async () => {
+  await kit.settings({ captureLocators: true });
+  const { review, sessionId } = await kit.record('/rich-design-plain', designFrame(''), async (page) => {
+    await page.frameLocator('#f').locator('body').click();
+    await page.keyboard.type('Card 4242 4242 4242 4242 jo.bloggs@site.io', { delay: 12 });
+    await page.waitForTimeout(1_100);
+  });
+  const step = (await expectNowhere(review, sessionId, ['4242 4242', 'jo.bloggs'])).find((s) => s.action === 'type');
+  expect(step.value).toBe('Card **** **** **** **** jo***@site.io');
+  expect(step.fieldName).not.toContain('Card');
+  expect(step.targetLabel).toBe('');
+});
+
+test('Not in the list: typing with pauses in a nameless editor opens no prompt and stays as typed', async () => {
+  const { review, sessionId } = await kit.record('/rich-nameless', `<div class="editor">${button('Bold')}<div class="ProseMirror" contenteditable="true" ${BOX}><p><br></p></div></div>`, async (page) => {
+    await page.locator('.ProseMirror').click();
+    for (const words of ['One', ' two', ' three']) {
+      await page.keyboard.type(words, { delay: 12 });
+      await page.waitForTimeout(1_300);
+      await expect(page.locator('[id^="testsnapper-modal-host-"]')).toHaveCount(0);
+    }
+    expect((await page.locator('.ProseMirror').innerText()).trim()).toBe('One two three');
+  });
+  const steps = (await kit.steps(sessionId)).filter((s) => s.action === 'type');
+  expect(steps.map((s) => [s.fieldName, s.needsName, s.value])).toEqual(
+    ['One', 'One two', 'One two three'].map((value) => ['Unnamed field', true, value]));
+  for (const [format, text] of Object.entries(await kit.exportAll(review))) expect(text, format).toContain('One two three');
+});
+
+test('Not in the list: text typed in a click-to-edit field is recorded when it locks on Enter or when left', async () => {
+  for (const leave of ['Enter', 'Tab']) {
+    const { review, sessionId } = await kit.record(`/rich-lock-${leave}`, `<div id="ed" contenteditable="true" aria-label="Title" ${BOX}>Old title</div>${LOCKS}${button('Next')}`, async (page) => {
+      await page.locator('#ed').click();
+      await page.keyboard.press('Control+A');
+      await page.keyboard.type('New name', { delay: 12 });
+      await page.keyboard.press(leave);
+      await page.waitForTimeout(1_100);
+    });
+    expect(typed(await kit.steps(sessionId)), leave).toEqual(['New name']);
+    await review.close();
+  }
+});
+
+test('Not in the list: a step holds what was typed in an editor, not the mail or document already in it', async () => {
+  const mail = `<div id="ed" contenteditable="true" aria-label="Reply" ${BOX}><p id="top"><br></p><blockquote>From: Ravi<br>Meera moves to Pune on Friday.</blockquote><p id="sig">Regards</p></div>`;
+  const reply = await kit.record('/rich-reply', mail, async (page) => {
+    await kit.type(page, '#top', 'Ok');
+    await page.keyboard.type(', thanks', { delay: 12 });
+    await page.locator('#sig').click(); // the end of the text, within the same pause
+    await page.keyboard.press('End');
+    await page.keyboard.type(' Jo', { delay: 12 });
+    await page.waitForTimeout(1_100);
+  });
+  expect(typed(await expectNowhere(reply.review, reply.sessionId, ['Meera', 'Ravi']))).toEqual(['Ok', 'Ok, thanks', 'Jo']);
+  await reply.review.close();
+
+  const long = await kit.record('/rich-long', `<div id="ed" contenteditable="true" aria-label="Page" ${BOX}><p>${'word '.repeat(1_200)}</p><p id="end">End.</p></div>`, async (page) => {
+    await page.locator('#end').click();
+    await page.keyboard.press('Control+End');
+    for (const words of [' First edit.', ' Second edit.']) { await page.keyboard.type(words, { delay: 12 }); await page.waitForTimeout(1_100); }
+  });
+  expect(typed(await kit.steps(long.sessionId))).toEqual(['First edit.', 'First edit. Second edit.']);
+});
+
+test('Not in the list: words typed before the same letters, and an emoji picked with Enter, are recorded as they read', async () => {
+  const { sessionId } = await kit.record('/rich-edges', `<div id="ed" contenteditable="true" aria-label="Note" ${BOX}>hello</div><script>
+    ed.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ed.textContent = ed.textContent.replace(':thumbsup', 'OK!'); getSelection().selectAllChildren(ed); getSelection().collapseToEnd(); } });</script>`, async (page) => {
+    await page.locator('#ed').click();
+    await page.keyboard.press('Home');
+    await page.keyboard.type('hey ', { delay: 12 });
+    await page.waitForTimeout(1_100);
+    await page.keyboard.press('End');
+    await page.keyboard.type(' :thumbsup', { delay: 12 });
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(1_100);
+  });
+  expect(typed(await kit.steps(sessionId))).toEqual(['hey', 'OK!']);
+});
+
+test('Not in the list: an editor that handles every key itself is recorded', async () => {
+  const { sessionId } = await kit.record('/rich-own-keys', `<div id="ed" contenteditable="true" aria-label="Message" ${BOX}></div><script>
+    ed.addEventListener('beforeinput', (e) => { e.preventDefault(); if (e.data) ed.textContent += e.data; });
+    ed.addEventListener('paste', (e) => { e.preventDefault(); ed.textContent += e.clipboardData.getData('text'); });
+    ed.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ed.textContent = ''; } });</script>`, async (page) => {
+    await page.locator('#ed').click();
+    await page.keyboard.type('Hi there', { delay: 12 });
+    await page.waitForTimeout(1_100);
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Bye', { delay: 12 });
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(1_100);
+  });
+  expect(typed(await kit.steps(sessionId))).toEqual(['Hi there', 'Bye']);
+});
+
+test('Not in the list: a text box under a Password label that is not linked to it is masked everywhere', async () => {
+  const { review, sessionId } = await kit.record('/unlinked-password', `<div><div><label>Password</label></div><div><input type="text" id="pw"></div></div>${button('Next')}`, async (page) => {
+    await kit.type(page, '#pw', 'hunter2-ee');
+    await page.keyboard.type('-wxq', { delay: 12 });
+    await page.getByRole('button', { name: 'Next' }).click();
+    await page.waitForTimeout(400);
+  });
+  const steps = await expectNowhere(review, sessionId, ['hunter2', '-wxq']);
+  expect(new Set(typed(steps))).toEqual(new Set(['••••••••']));
+  expect((await kit.sentences(review))[1]).toBe('Type "••••••••" in Password');
+});
+
 test('AC15 Following a link adds a Navigate step', async () => {
   const next = kit.serve('/ac15-next', button('Continue'));
   const { review } = await kit.record('/ac15', `<a href="${next}">Open the next page</a>`, async (page) => {

@@ -27,6 +27,7 @@ beforeAll(() => {
   Object.defineProperty(window.HTMLElement.prototype, 'isContentEditable', {
     configurable: true,
     get() {
+      if (document.designMode === 'on') return true;
       const near = this.closest('[contenteditable]');
       return !!near && near.getAttribute('contenteditable') !== 'false';
     },
@@ -42,6 +43,9 @@ beforeAll(() => {
 
 beforeEach(() => {
   document.body.innerHTML = '';
+  document.body.removeAttribute('aria-label');
+  document.designMode = 'off';
+  document.getSelection().removeAllRanges();
   mock.chrome.runtime.sendMessage.mockClear();
   cs.state.isRecording = true;
   cs.state.isModalOpen = false;
@@ -58,13 +62,31 @@ beforeEach(() => {
 
 const EDITOR = '<div id="ed" contenteditable="true" role="textbox" aria-label="Message"></div>';
 
-/** Add to the editor's text the way a key press does: the text first, then a trusted event. */
-function type(el, text) {
+/**
+ * Add to the end of `el` the way key presses do: beforeinput, the text, then
+ * input, both events trusted and sent to the editor itself.
+ */
+function type(el, text, editor = el) {
   for (const key of text) {
+    cs.handleBeforeInput?.(trusted(editor, { type: 'beforeinput', inputType: 'insertText', data: key }));
     el.textContent += key;
-    cs.handleInput(trusted(el, { inputType: 'insertText', data: key }));
+    cs.handleInput(trusted(editor, { type: 'input', inputType: 'insertText', data: key }));
   }
 }
+
+/** Type at a place in the editor's only text, with the cursor behind each letter. */
+function typeAt(el, at, text) {
+  for (const key of text) {
+    cs.handleBeforeInput?.(trusted(el, { type: 'beforeinput', inputType: 'insertText', data: key }));
+    el.firstChild.data = el.firstChild.data.slice(0, at) + key + el.firstChild.data.slice(at);
+    document.getSelection().collapse(el.firstChild, ++at);
+    cs.handleInput(trusted(el, { type: 'input', inputType: 'insertText', data: key }));
+  }
+}
+
+const values = () => sentSteps().filter((s) => s.action === 'type').map((s) => s.value);
+/** Everything the recorder keeps, to look for a secret in. */
+const kept = () => JSON.stringify(mock.chrome.runtime.sendMessage.mock.calls);
 
 describe('typing in a rich-text editor', () => {
   it('is one step with the whole text, once typing stops', async () => {
@@ -80,9 +102,8 @@ describe('typing in a rich-text editor', () => {
 
   it('keeps the typed text out of every other part of the step', async () => {
     cs.state.sessionSettings = { askFieldNames: false, captureLocators: true };
-    document.body.innerHTML = '<h2>Notes</h2><div contenteditable="true"><p>zebra crossing</p></div>';
-    const ed = $('[contenteditable]');
-    cs.handleInput(trusted(ed, { inputType: 'insertText', data: 'g' }));
+    document.body.innerHTML = '<h2>Notes</h2><div contenteditable="true"><p></p></div>';
+    type($('p'), 'zebra crossing', $('[contenteditable]'));
     await cs.flushPendingInputs();
     const [step] = sentSteps();
     expect(step.value).toBe('zebra crossing');
@@ -214,6 +235,242 @@ describe('typing in a rich-text editor', () => {
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe('a secret typed in an editor', () => {
+  // The editor may be locked by the time its step is made, on Enter or when the focus leaves.
+  const lock = (ed, attrs = []) => { ed.setAttribute('contenteditable', 'false'); attrs.forEach((a) => ed.removeAttribute(a)); };
+
+  it('is kept nowhere when the page locks the editor, whatever happens to its name', async () => {
+    for (const [html, removed] of [
+      ['<div contenteditable="true" aria-label="Password"></div>', []],
+      ['<div contenteditable="true" aria-label="Password"></div>', ['aria-label', 'contenteditable']],
+      ['<div contenteditable="true" data-placeholder="Your password"></div>', ['data-placeholder']],
+      ['<label>API key</label><div contenteditable="true"></div>', []],
+    ]) {
+      mock.chrome.runtime.sendMessage.mockClear();
+      cs.state.sessionSettings = { askFieldNames: false, captureLocators: true };
+      document.body.innerHTML = html;
+      const ed = $('[contenteditable]');
+      type(ed, 'zq81');
+      await cs.commitInput(ed); // a pause in the typing
+      type(ed, '-77');
+      await cs.handleKeydown(trusted(ed, { key: 'Enter' }));
+      lock(ed, removed);
+      await cs.flushPendingInputs();
+      await cs.handleClick(trusted(ed));
+      await tick();
+      expect(values().length, html).toBeGreaterThan(0);
+      expect(new Set(values()), html).toEqual(new Set(['••••••••']));
+      expect(kept(), html).not.toMatch(/zq81|-77/);
+    }
+  });
+
+  it('is kept nowhere when the whole document is the editor (design mode)', async () => {
+    cs.state.sessionSettings = { askFieldNames: false, captureLocators: true };
+    document.body.setAttribute('aria-label', 'Password');
+    document.designMode = 'on';
+    type(document.body, 'zq81-secret', document.documentElement);
+    await cs.flushPendingInputs();
+    expect(values()).toEqual(['••••••••']);
+    expect(kept()).not.toContain('zq81');
+  });
+
+  it('in a nameless document in design mode, the text does not become the name or a locator', async () => {
+    cs.state.sessionSettings = { captureLocators: true };
+    document.designMode = 'on';
+    type(document.body, 'Card 4242 4242 4242 4242 jo@site.io');
+    await cs.flushPendingInputs();
+    const [step] = sentSteps();
+    expect([step.fieldName, step.needsName, step.targetLabel, step.selector.text]).toEqual(['Unnamed field', true, '', '']);
+    expect(step.value).toBe('Card **** **** **** **** jo***@site.io');
+    expect(kept()).not.toMatch(/4242|jo@site/);
+  });
+
+  it('is covered in screenshots in design mode, and after the page has locked the editor', () => {
+    const rect = { left: 10, top: 10, right: 210, bottom: 40, width: 200, height: 30 };
+    const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect);
+    const covers = () => { const m = cs.coverSensitiveFields(); m.forEach((el) => el.remove()); return m.length; };
+    try {
+      document.body.innerHTML = '<div contenteditable="true" aria-label="Password"></div>';
+      const ed = $('[contenteditable]');
+      type(ed, 'hunter2');
+      ed.removeAttribute('contenteditable');
+      expect(covers()).toBe(1);
+      document.body.textContent = 'hunter2';
+      document.body.setAttribute('aria-label', 'Password');
+      document.designMode = 'on';
+      expect(covers()).toBe(1);
+      document.body.setAttribute('aria-label', 'Message');
+      expect(covers()).toBe(0);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('is hidden whole when only its second half was typed', async () => {
+    document.body.innerHTML = EDITOR;
+    $('#ed').textContent = 'Card 4242 4242 4242 ';
+    type($('#ed'), '4242');
+    await cs.flushPendingInputs();
+    expect(sentSteps().map((s) => [s.value, s.isSensitive])).toEqual([['••••••••', true]]);
+  });
+});
+
+describe('an editor whose page changes it', () => {
+  it('that has no name is never asked about: a prompt would take the cursor', async () => {
+    document.body.innerHTML = '<div contenteditable="true"></div>';
+    cs.state.sessionSettings = {};
+    const ed = $('[contenteditable]');
+    type(ed, 'One');
+    cs.commitInput(ed); // the timer's call
+    await tick();
+    expect(cs.state.isModalOpen).toBe(false);
+    expect($('[id^="testsnapper-modal-host-"]')).toBeNull();
+    expect(sentSteps().map((s) => [s.fieldName, s.needsName, s.value])).toEqual([['Unnamed field', true, 'One']]);
+  });
+
+  it('a click-to-edit field that locks on Enter or when left keeps its text, and is ordinary text after', async () => {
+    for (const leave of [
+      async (ed) => { await cs.handleKeydown(trusted(ed, { key: 'Enter' })); ed.setAttribute('contenteditable', 'false'); await cs.flushPendingInputs(); },
+      async (ed) => { ed.setAttribute('contenteditable', 'false'); cs.handleFocusOut(trusted(ed, { relatedTarget: null })); },
+      async (ed) => { ed.removeAttribute('contenteditable'); ed.textContent += ' (saved)'; await cs.commitInput(ed); },
+    ]) {
+      mock.chrome.runtime.sendMessage.mockClear();
+      cs.state.lastInteraction = { element: null, action: null, timestamp: 0, value: null };
+      document.body.innerHTML = '<h1 contenteditable="true"></h1>';
+      const ed = $('h1');
+      type(ed, 'New title');
+      await leave(ed);
+      await tick();
+      expect(values()).toEqual(['New title']);
+      ed.textContent = 'New title';
+      await cs.handleClick(trusted(ed));
+      await tick();
+      expect(said()[1]).toEqual(['click', 'New title', null]);
+    }
+  });
+
+  it('text the page puts back as it was is still a step', async () => {
+    document.body.innerHTML = '<div contenteditable="true" aria-label="Title">Old</div>';
+    const ed = $('[contenteditable]');
+    type(ed, ' and new');
+    ed.textContent = 'Old';
+    await cs.flushPendingInputs();
+    expect(values()).toEqual(['and new']);
+  });
+
+  it('a pick from a list with Enter records what was picked', async () => {
+    document.body.innerHTML = EDITOR;
+    const ed = $('#ed');
+    type(ed, 'Great :thumbsup');
+    await cs.handleKeydown(trusted(ed, { key: 'Enter' }));
+    ed.textContent = 'Great OK!';
+    await cs.flushPendingInputs();
+    expect(values()).toEqual(['Great OK!']);
+  });
+
+  it('that makes each change itself, with no input event, is recorded; so is a paste, and emptying it is not', async () => {
+    document.body.innerHTML = EDITOR;
+    const ed = $('#ed');
+    const press = (inputType, next, type_ = 'beforeinput') => {
+      cs.handleBeforeInput(trusted(ed, { type: type_, inputType }));
+      ed.textContent = next;
+    };
+    press('insertText', 'H');
+    press('insertText', 'Hi');
+    press(undefined, 'Hi, see order 7', 'paste');
+    await cs.flushPendingInputs();
+    expect(values()).toEqual(['Hi, see order 7']);
+    press('deleteContentBackward', '');
+    await cs.flushPendingInputs();
+    expect(values()).toHaveLength(1);
+  });
+});
+
+describe('an editor that already holds text', () => {
+  const MAIL = "From: Ravi. Meera's salary goes to 42 lakh.";
+
+  it('gives a step with what was typed, not with what was there', async () => {
+    document.body.innerHTML = `<div id="ed" contenteditable="true" aria-label="Reply"><p></p><blockquote>${MAIL}</blockquote></div>`;
+    type($('p'), 'Ok', $('#ed'));
+    await cs.commitInput($('#ed'));
+    type($('p'), ' then', $('#ed'));
+    await cs.flushPendingInputs();
+    expect(values()).toEqual(['Ok', 'Ok then']);
+    expect(kept()).not.toContain('Meera');
+  });
+
+  it('gives edits near the end of a long document their own text', async () => {
+    document.body.innerHTML = EDITOR;
+    $('#ed').textContent = 'word '.repeat(1200) + 'end';
+    for (const text of [' one', ' two']) { type($('#ed'), text); await cs.commitInput($('#ed')); }
+    expect(values()).toEqual(['one', 'one two']);
+  });
+
+  it('finds the typed letters when the text around them starts or ends the same', async () => {
+    document.body.innerHTML = EDITOR;
+    const ed = $('#ed');
+    ed.textContent = 'hello hello';
+    typeAt(ed, 0, 'hey ');
+    await cs.commitInput(ed);
+    typeAt(ed, 10, 'lo lo');
+    await cs.commitInput(ed);
+    expect(ed.textContent).toBe('hey hello lo lohello');
+    expect(values()).toEqual(['hey', 'lo lo']);
+  });
+
+  it('gives typing in two places within one pause two steps, and nothing in between', async () => {
+    document.body.innerHTML = EDITOR;
+    const ed = $('#ed');
+    ed.textContent = `[] ${MAIL} []`;
+    typeAt(ed, 1, 'x');
+    typeAt(ed, ed.textContent.length - 1, 'yes');
+    await cs.flushPendingInputs();
+    expect(values()).toEqual(['x', 'yes']);
+  });
+
+  it('gives no step for deleting what was there, or for bringing it back with Undo', async () => {
+    document.body.innerHTML = EDITOR;
+    const ed = $('#ed');
+    ed.textContent = MAIL;
+    for (const [inputType, next] of [['deleteContentBackward', 'From: Ravi.'], ['historyUndo', MAIL]]) {
+      cs.handleBeforeInput(trusted(ed, { type: 'beforeinput', inputType }));
+      ed.textContent = next;
+      cs.handleInput(trusted(ed, { type: 'input', inputType }));
+      await cs.flushPendingInputs();
+    }
+    expect(sentSteps()).toEqual([]);
+  });
+
+  it('gives only the emoji when a toolbar button adds one before any key is pressed', async () => {
+    document.body.innerHTML = EDITOR;
+    $('#ed').textContent = `${MAIL}:)`;
+    cs.handleInput(trusted($('#ed'), { type: 'input', inputType: 'insertText', data: ':)' }));
+    await cs.flushPendingInputs();
+    expect(values()).toEqual([':)']);
+  });
+});
+
+describe('a text box under a label the page did not link to it', () => {
+  it('named Password is masked, when typing stops and on change', async () => {
+    document.body.innerHTML = '<div><label>Password</label></div><div><input type="text"></div>' +
+      '<div><label>City</label></div><div><input type="text" id="c"></div>';
+    const [pw, city] = document.querySelectorAll('input');
+    pw.value = 'hunter2-ee';
+    cs.handleInput(trusted(pw));
+    await cs.flushPendingInputs();
+    pw.value = 'hunter2-ff';
+    await cs.handleChange(trusted(pw));
+    city.value = 'Pune';
+    await cs.handleChange(trusted(city));
+    await tick();
+    expect(values()).toContain('••••••••');
+    expect(kept()).not.toContain('hunter2');
+    expect(sentSteps().at(-1)).toMatchObject({ value: 'Pune', isSensitive: false });
+    pw.focus();
+    expect(cs.testSnapperFocusState().sensitive).toBe(true);
   });
 });
 
