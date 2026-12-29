@@ -250,7 +250,9 @@ test('BK06 RV04 With a save folder, the report details are saved, survive later 
   // The popup exports the folder's copy itself.
   const popup = await kit.popup('export');
   await popup.locator('#sessionDropdown').selectOption(sessionId);
-  await popup.locator('input[name="format"][value="markdown"]').check({ force: true });
+  await popup.locator('#moreFormats summary').click();
+  await popup.locator('.format-row', { hasText: 'Markdown' }).click();
+  await expect(popup.locator('input[name="format"][value="markdown"]')).toBeChecked();
   const bytes = await kit.savedFile(popup, () => popup.locator('#exportBtn').click());
   for (const v of Object.values(REPORT)) expect(readable('markdown', bytes), 'from the popup').toContain(v);
   await popup.close();
