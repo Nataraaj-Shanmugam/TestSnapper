@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [probe-abc-head, probe-d-head, probe-e-head, probe-d-prev, probe-e-prev, repeat-head]
+        what: [probe-f-head, probe-f-prev]
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -30,7 +30,7 @@ jobs:
       - name: run
         run: |
           case "${{ matrix.what }}" in
-            probe-abc-*) a=(zz-probe-a zz-probe-b zz-probe-c);; probe-d-*) a=(zz-probe-d);; probe-e-*) a=(zz-probe-e);;
+            probe-abc-*) a=(zz-probe-a zz-probe-b zz-probe-c);; probe-f-*) a=(zz-probe-f);; probe-e-*) a=(zz-probe-e);;
             newtests-on-base) a=(journeys-folder journeys-recording journeys-review -g "BK06|Not in the list|AC10|RV05|RV08|RV13|RV19");;
             repeat-head) a=(journeys-recording -g "Not in the list" --repeat-each=5);;
           esac
