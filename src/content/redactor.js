@@ -185,8 +185,8 @@ class Redactor {
       element.getAttribute('placeholder') || element.placeholder,
       element.getAttribute('aria-label'),
       // Where rich-text editors keep their placeholder
-      element.isContentEditable ? element.getAttribute('aria-placeholder') : null,
-      element.isContentEditable ? element.getAttribute('data-placeholder') : null
+      element.getAttribute('aria-placeholder'),
+      element.getAttribute('data-placeholder')
     ].filter((v) => typeof v === 'string' && v).join(' ');
 
     if (this.sensitivePatterns.some(pattern => pattern.test(attributes))) return true;

@@ -6,12 +6,48 @@
 // Guard against re-injection SyntaxError — class declaration is lexical (not hoisted),
 // so re-running this script in the same context would throw "Identifier already declared".
 // Wrap with a guard so injection is idempotent.
-if (typeof window !== 'undefined' && window.SelectorEngine) {
+if (typeof window !== 'undefined' && window.SelectorEngine && window.TestSnapperEditors) {
   // Already defined — skip re-declaration entirely.
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = { SelectorEngine: window.SelectorEngine };
   }
 } else {
+
+/**
+ * Rich-text editors (contenteditable, or a document in design mode). The one
+ * test for them, used by every content script: their text is what the user
+ * typed, so it must never serve as a name, a label or a locator.
+ *
+ * An editor the user typed in is remembered. Click-to-edit fields turn
+ * contenteditable off on Enter or when the focus leaves, before the typing
+ * step is made; asking the page again then took the typed text for a label.
+ */
+const TestSnapperEditors = {
+  _typedIn: new WeakSet(),
+
+  /** The outermost editor an element is, or sits in; else null. A real input inside one is an input. */
+  host(element) {
+    if (!element || element.nodeType !== 1 || /^(input|textarea|select)$/i.test(element.tagName)) return null;
+    if (element.isContentEditable) {
+      let host = element;
+      while (host.parentElement && host.parentElement.isContentEditable) host = host.parentElement;
+      // A document in design mode is editable from <html> down; the body is the editor.
+      const doc = host.ownerDocument;
+      return host === doc.documentElement ? doc.body : host;
+    }
+    for (let node = element; node; node = node.parentElement) {
+      if (this._typedIn.has(node)) return node.isContentEditable ? null : node;
+    }
+    return null;
+  },
+
+  isEditor(element) {
+    return !!element && this.host(element) === element;
+  },
+
+  remember(editor) { this._typedIn.add(editor); },
+  forget(editor) { this._typedIn.delete(editor); }
+};
 
 class SelectorEngine {
   constructor() {
@@ -557,13 +593,8 @@ class SelectorEngine {
     });
   }
 
-  /** A rich-text editor (contenteditable) itself, not something inside one. */
-  _isEditor(element) {
-    return !!element.isContentEditable && !(element.parentElement && element.parentElement.isContentEditable);
-  }
-
   _addTextSelectors(element, candidates) {
-    if (this._isEditor(element)) return; // its text is typed, private and about to change
+    if (TestSnapperEditors.isEditor(element)) return; // its text is typed, private and about to change
     const tag = element.tagName.toLowerCase();
     const text = (element.innerText || element.textContent || '').trim();
 
@@ -1075,7 +1106,7 @@ class SelectorEngine {
     }
 
     // An editor's text is what the user typed: the same privacy rule.
-    if (this._isEditor(element)) {
+    if (TestSnapperEditors.isEditor(element)) {
       return element.getAttribute('aria-label') || '';
     }
 
@@ -1164,6 +1195,7 @@ class SelectorEngine {
 // Make globally available for content script
 if (typeof window !== 'undefined') {
   window.SelectorEngine = SelectorEngine;
+  window.TestSnapperEditors = TestSnapperEditors;
 }
 
 if (typeof module !== 'undefined' && module.exports) {

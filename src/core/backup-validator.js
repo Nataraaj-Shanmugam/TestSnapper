@@ -88,6 +88,7 @@ export function validateBackup(data) {
       throw new Error(`Invalid session ${s.sessionId}: assets must be an array`);
     }
     for (const [field, max] of Object.entries(SESSION_TEXT_FIELDS)) capText(s, field, max);
+    if (s.incomplete !== undefined) s.incomplete = s.incomplete === true;
 
     if (Array.isArray(s.steps)) {
       if (s.steps.length > MAX_STEPS_PER_SESSION) {

@@ -119,6 +119,13 @@ describe('T-78: validateBackup', () => {
     expect(s.steps[1].screenshotFile).toBe('screenshots/bbbb2222.jpg');
   });
 
+  it('the "Ended unexpectedly" mark can only be true or false', () => {
+    const restored = (incomplete) => validateBackup({ meta: {}, sessions: [{ sessionId: 's1', steps: [], incomplete }] }).sessions[0];
+    expect(restored(true).incomplete).toBe(true);
+    expect(restored('<img src=x onerror=alert(1)>').incomplete).toBe(false);
+    expect('incomplete' in validateBackup({ meta: {}, sessions: [{ sessionId: 's1' }] }).sessions[0]).toBe(false);
+  });
+
   it('ids accept real UUIDs and legacy test ids, nothing path-like', () => {
     expect(SAFE_ID_RE.test('0a1b2c3d-1111-4222-8333-444455556666')).toBe(true);
     expect(SAFE_ID_RE.test('step-001')).toBe(true);

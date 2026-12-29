@@ -838,21 +838,17 @@ function isInputElement(element) {
 
 // ==================== Reading what was typed or chosen ====================
 
-/** Part of a rich-text editor (contenteditable). A real input inside one is still an input. */
-function isRichText(element) {
-  return !!(element && element.isContentEditable) && !isInputElement(element);
-}
-
 /**
- * The rich-text editor an element is, or sits in; else null.
- * Editors nest paragraphs, so this climbs to the outermost editable element.
+ * The rich-text editor (contenteditable) an element is, or sits in; else null.
+ * An editor the user typed in stays one after the page locks it.
  */
 function richTextHost(element) {
-  if (!isRichText(element)) return null;
-  var host = element;
-  while (host.parentElement && host.parentElement.isContentEditable) host = host.parentElement;
-  // A document in design mode is editable from <html> down; the body is the editor.
-  return host === document.documentElement ? document.body : host;
+  return window.TestSnapperEditors.host(element);
+}
+
+/** Part of a rich-text editor. A real input inside one is still an input. */
+function isRichText(element) {
+  return !!richTextHost(element);
 }
 
 /** An editor's text as the user sees it, without the invisible characters editors insert. */
@@ -888,18 +884,281 @@ function fieldValue(element) {
   return isRichText(element) ? richText(element) : element.value;
 }
 
-/** Whether a field's value must be hidden whole, whatever it says. */
-function isSecretField(element) {
-  if (redactor.shouldIgnoreField(element)) return true;
-  if (!isRichText(element)) return false;
-  // An editor has no `labels` for the redactor to read, so its name on the
-  // page ("Password" in a label above it) is checked too.
-  return redactor._namingIsSensitive((getEnhancedFieldName(element) || '').slice(0, 120));
+// Editors that were typed in and are named as a secret. The page can take the
+// name away when it locks the editor; what was typed is a secret all the same.
+var secretEditors = [];
+
+function isKnownSecret(editor) {
+  return secretEditors.some(function(ref) { return ref.deref() === editor; });
 }
 
-// The editor's text when Enter was last pressed in it. A chat box sends on
-// Enter and empties itself, so by the time the text would be read it's gone.
-var enterText = new WeakMap();
+/** Input types with no typed text to hide; their name can't make them a secret. */
+var NOT_TYPED_TYPES = ['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'image', 'hidden', 'range', 'color'];
+
+/** Whether a field's value must be hidden whole, whatever it says. */
+function isSecretField(element) {
+  var editor = richTextHost(element);
+  var el = editor || element;
+  if (redactor.shouldIgnoreField(el)) return true;
+  if (editor) {
+    if (isKnownSecret(editor)) return true;
+  } else if (!/^(input|textarea)$/i.test(el.tagName) || NOT_TYPED_TYPES.indexOf(el.type) !== -1) {
+    return false;
+  }
+  // The name the step will show can come from a label the page didn't link to
+  // the field ("Password" above it), which the redactor doesn't see.
+  return redactor._namingIsSensitive((getEnhancedFieldName(el) || '').slice(0, 120));
+}
+
+// ==================== What was typed in a rich-text editor ====================
+//
+// An editor often holds text that isn't the user's: the mail being answered, a
+// shared document. A step holds only what was typed, so the editor's text is
+// compared before and after each change. That also keeps the text for pages
+// that empty or lock the editor on Enter or when the focus leaves.
+
+/**
+ * Per editor:
+ *   text      its text after the last change seen
+ *   start     its text before the typing began
+ *   from, to  the part of `text` that was typed
+ *   fresh     something was typed since the last step
+ *   enter     Enter was the last key: a chat box may now send the text
+ *   by        what the user did since `text` was read (an inputType), or ''.
+ *             Many editors make the change themselves and no input event says so
+ *   cost, at  how long the last reading took, and when it was
+ */
+var editorTyping = new WeakMap();
+var USER_DELETES = /^(delete|cut)/;
+
+/** The editor's text now; null when reading it is slow (a very long document) and was just done. */
+function readEditor(editor, st) {
+  var now = performance.now();
+  if (st && st.cost > 8 && now - st.at < 500) return null;
+  var text = richText(editor);
+  if (st) { st.at = performance.now(); st.cost = st.at - now; }
+  return text;
+}
+
+function startTyping(editor, text) {
+  var st = { text: text, start: text, from: 0, to: 0, fresh: false, enter: false, by: '', cost: 0, at: 0 };
+  editorTyping.set(editor, st);
+  window.TestSnapperEditors.remember(editor);
+  if (!isKnownSecret(editor) && isSecretField(editor)) {
+    secretEditors = secretEditors.filter(function(ref) { return ref.deref(); });
+    secretEditors.push(new WeakRef(editor));
+  }
+  return st;
+}
+
+/** How many characters of the editor's text come after the cursor; null when there is no cursor in it. */
+function textAfterCursor(editor, text) {
+  try {
+    var root = editor.getRootNode();
+    var selection = (typeof root.getSelection === 'function' ? root : document).getSelection();
+    if (!selection || !selection.rangeCount) return null;
+    var range = selection.getRangeAt(0).cloneRange();
+    if (!editor.contains(range.endContainer)) return null;
+    range.collapse(false);
+    range.setEnd(editor, editor.childNodes.length);
+    // Line breaks differ between a range's text and innerText, so count the rest.
+    var left = range.toString().replace(/[\s\u200b]/g, '').length;
+    var i = text.length;
+    while (left > 0 && i > 0) if (/\S/.test(text[--i])) left--;
+    return text.length - i;
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * The one stretch in which two texts differ: old[at..oldEnd] became new[at..newEnd].
+ * "hey" typed in front of "hello" could be read as "yhe" after its "he" ("heyhello"
+ * against "hello"); the cursor, which follows what was typed, tells which it is.
+ */
+function changedPart(editor, before, after) {
+  var max = Math.min(before.length, after.length);
+  var at = 0;
+  var tail = 0;
+  while (at < max && before[at] === after[at]) at++;
+  while (tail < max && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++;
+  if (at + tail > max) {
+    var cursor = textAfterCursor(editor, after);
+    tail = cursor === null ? max - at : Math.min(tail, Math.max(max - at, cursor));
+    at = max - tail;
+  }
+  return { at: at, oldEnd: before.length - tail, newEnd: after.length - tail };
+}
+
+/** Does a change touch what was typed so far? */
+function touchesTyped(st, part) {
+  return st.to > st.from && part.at <= st.to && part.oldEnd >= st.from;
+}
+
+/** Take a change into account. */
+function applyChange(st, text, part) {
+  var typed = userMadeIt(st, part);
+  var grew = part.newEnd - part.oldEnd;
+  if (touchesTyped(st, part)) {
+    st.from = Math.min(st.from, part.at);
+    st.to = Math.max(st.to, part.oldEnd) + grew;
+    if (typed) st.fresh = true;
+  } else if (typed && part.newEnd > part.at) {
+    st.from = part.at;
+    st.to = part.newEnd;
+    st.fresh = true;
+  } else if (part.oldEnd <= st.from) {
+    st.from += grew;
+    st.to += grew;
+  }
+  st.text = text;
+}
+
+/**
+ * Did the user, not the page, make this change? Undo can bring back others'
+ * text, and a deletion adds none.
+ */
+function userMadeIt(st, part) {
+  if (!st.by || /^history/.test(st.by)) return false;
+  return !USER_DELETES.test(st.by) || part.newEnd === part.at;
+}
+
+/**
+ * Did the page take the text away (a chat box that sends it, a field put back
+ * as it was)? Then what was typed is `st.text`. Any other change by the page,
+ * like a name picked from a list, is part of the text.
+ */
+function pageTookText(editor, st, text) {
+  if (USER_DELETES.test(st.by)) return false;
+  if (!text || text === st.start) return true;
+  if (!st.enter) return false;
+  var part = changedPart(editor, st.text, text);
+  return part.newEnd === part.at && !!st.text.slice(part.at, part.oldEnd).trim();
+}
+
+/** Record, as its own step, what was typed up to the last reading. */
+function commitAsNoted(editor) {
+  if (!pendingInputs.has(editor)) return;
+  clearTimeout(pendingInputs.get(editor));
+  commitInput(editor, { immediate: true, asNoted: true });
+}
+
+function noteChange(editor, st, text) {
+  var part = changedPart(editor, st.text, text);
+  // Typing went on somewhere else in the text: a step of its own.
+  if (st.fresh && userMadeIt(st, part) && part.newEnd > part.at && !touchesTyped(st, part)) commitAsNoted(editor);
+  applyChange(st, text, part);
+}
+
+/** Before the user changes an editor: note its text, and what happened to it since the last change. */
+function noteEditorBefore(editor) {
+  var st = editorTyping.get(editor);
+  var text = readEditor(editor, st);
+  if (text === null) return;
+  if (!st) { startTyping(editor, text); return; }
+  if (text !== st.text) {
+    if (pageTookText(editor, st, text)) {
+      commitAsNoted(editor); // a new message starts here: keep the one before it apart
+      startTyping(editor, text);
+      return;
+    }
+    noteChange(editor, st, text);
+  }
+  st.by = '';
+}
+
+/** beforeinput, paste and cut, before the page's own handlers. */
+function handleBeforeInput(event) {
+  if (!isRecording || !selectorEngine || !redactor || isModalOpen || !event.isTrusted) return;
+  var editor = richTextHost(deepTarget(event));
+  if (!editor) return;
+  noteEditorBefore(editor);
+  editorTyping.get(editor).by = event.inputType || event.type;
+  recordWhenTypingStops(editor);
+}
+
+/** After a change by the user. */
+function noteEditorInput(editor, event) {
+  var st = editorTyping.get(editor);
+  var text = readEditor(editor, st);
+  if (text === null) { st.by = event.inputType || 'input'; return; }
+  if (!st) {
+    // The page typed for the user (an emoji button) before any key was
+    // pressed: what the editor held before is not known, only what was added.
+    st = startTyping(editor, text);
+    var added = (event.data || '').trim();
+    var end = text.length - (textAfterCursor(editor, text) || 0);
+    var at = added ? text.lastIndexOf(added, end - added.length) : -1;
+    if (at !== -1) { st.from = at; st.to = at + added.length; st.fresh = true; }
+    return;
+  }
+  st.enter = false;
+  st.by = event.inputType || 'input';
+  noteChange(editor, st, text);
+  st.by = '';
+}
+
+/** What was typed since the last step, or null; a step now has it. */
+function takeTyped(editor, asNoted) {
+  var st = editorTyping.get(editor);
+  if (!st) return null;
+  var left = null;
+  if (!asNoted) {
+    var text = richText(editor);
+    if (text !== st.text) {
+      // Once the page has locked or removed the editor, its text is the page's.
+      var isPages = !st.by && !editor.isContentEditable;
+      if (isPages || pageTookText(editor, st, text)) left = text;
+      else applyChange(st, text, changedPart(editor, st.text, text));
+    }
+    st.by = '';
+  }
+  var from = st.from;
+  var to = st.to;
+  while (from < to && /\s/.test(st.text[from])) from++;
+  while (to > from && /\s/.test(st.text[to - 1])) to--;
+  var typed = st.fresh && to > from ? { text: st.text, from: from, to: to, value: st.text.slice(from, to) } : null;
+  st.fresh = false;
+  if (left !== null) startTyping(editor, left);
+  return typed;
+}
+
+/**
+ * Mask what was typed. Half of a card number or address may have been there
+ * before: when masking the text as a whole hides something across the edge,
+ * the typed half is hidden whole.
+ */
+function maskTyped(typed, element, isSecret) {
+  if (!isSecret) {
+    var crosses = [typed.from, typed.to].some(function(edge) {
+      var before = typed.text.slice(Math.max(0, edge - 100), edge);
+      var after = typed.text.slice(edge, edge + 100);
+      return before && after && redactor.maskValue(before + after, element, false) !==
+        redactor.maskValue(before, element, false) + redactor.maskValue(after, element, false);
+    });
+    isSecret = crosses;
+  }
+  return redactor.maskValue(typed.value, element, isSecret);
+}
+
+/**
+ * An editor the page has locked is ordinary text again once the user moves on
+ * to clicking it, unless it holds a secret. What was typed is recorded first.
+ */
+function releaseLockedEditor(node) {
+  var editor = richTextHost(node);
+  if (!editor || editor.isContentEditable) return;
+  if (pendingInputs.has(editor)) {
+    clearTimeout(pendingInputs.get(editor));
+    commitInput(editor, { immediate: true });
+  }
+  if (isSecretField(editor)) return;
+  window.TestSnapperEditors.forget(editor);
+  editorTyping.delete(editor);
+  // These were worked out without its text.
+  selectorEngine.selectorCache?.delete(editor);
+  fieldNameResolver?._cache?.delete(editor);
+}
 
 /**
  * Record, now, the text still waiting in rich-text editors. An input's change
@@ -909,7 +1168,8 @@ var enterText = new WeakMap();
  */
 function commitPendingRichText(exceptIn) {
   Array.from(pendingInputs.keys()).forEach(function(element) {
-    if (!isRichText(element) || (exceptIn && element.contains(exceptIn))) return;
+    if (!isRichText(element)) return;
+    if (exceptIn && element.isContentEditable && element.contains(exceptIn)) return;
     clearTimeout(pendingInputs.get(element));
     commitInput(element, { immediate: true });
   });
@@ -1081,6 +1341,7 @@ async function handleClick(event) {
   // T-25: ignore events a page script dispatched; only real user input is recorded.
   if (!event.isTrusted) return;
   try {
+    releaseLockedEditor(deepTarget(event));
     const element = resolveInteractiveTarget(deepTarget(event));
 
     if (element.id?.startsWith('testsnapper-')) return;
@@ -1273,16 +1534,12 @@ async function commitInput(element, opts) {
       // collected. Release it first.
       pendingInputs.delete(element);
       const elementKey = element;
-      let raw = fieldValue(element);
-      // The page took the text on Enter (a chat box): record what it took.
-      const atEnter = isRich ? enterText.get(element) : undefined;
-      const taken = atEnter !== undefined && raw.length < atEnter.length;
-      if (taken) raw = atEnter;
-      enterText.delete(element);
-      // An emptied editor is not a step, and the same text may be typed again.
-      if (isRich && !raw) { recordedValues.delete(element); return; }
+      // In an editor only what was typed counts; it may be gone from the page by now.
+      const typed = isRich ? takeTyped(element, !!(opts && opts.asNoted)) : null;
+      if (isRich && !typed) return;
+      const raw = isRich ? typed.value : fieldValue(element);
       // T-50: nothing new since this field was last recorded.
-      if (recordedValues.get(element) === raw) return;
+      if (!isRich && recordedValues.get(element) === raw) return;
 
       // generateSelector is now called here (deferred), not in the outer scope.
       const selector = selectorEngine.generateSelector(element);
@@ -1294,7 +1551,7 @@ async function commitInput(element, opts) {
       // PERF-017: compute shouldIgnoreField once and pass it in, instead of
       // maskValue computing it internally and this line recomputing it again.
       const isIgnored = isSecretField(element);
-      const maskedValue = redactor.maskValue(raw, element, isIgnored);
+      const maskedValue = isRich ? maskTyped(typed, element, isIgnored) : redactor.maskValue(raw, element, isIgnored);
       const isSensitive = maskedValue !== raw || isIgnored;
       const value = maskedValue;
 
@@ -1314,15 +1571,16 @@ async function commitInput(element, opts) {
       };
       attachTypedLocators(stepData, element, immediate ? 'key' : 'change');
 
-      if (immediate) {
+      // The naming prompt takes the focus, and an editor gets it back with the
+      // cursor at the start: the rest of the sentence went in front of it.
+      if (immediate || isRich) {
         if (!stepData.fieldName) { stepData.fieldName = 'Unnamed field'; stepData.needsName = true; }
       } else {
         stepData = await processStepWithManualEntry(element, 'type', stepData);
         if (!stepData) return;
       }
 
-      if (taken) recordedValues.delete(element);
-      else recordedValues.set(element, raw);
+      if (!isRich) recordedValues.set(element, raw);
       updateLastInteraction(element, 'type', value);
       const sent = sendStepToBackground(stepData);
       if (!immediate) await sent;
@@ -1344,8 +1602,9 @@ function handleInput(event) {
       clearTimeout(pendingInputs.get(pausedTarget));
       pendingInputs.delete(pausedTarget);
     }
-    recordedValues.set(pausedTarget, fieldValue(pausedTarget));
-    enterText.delete(pausedTarget);
+    // An editor is read afresh when typing goes on after Resume.
+    if (isRichText(pausedTarget)) startTyping(pausedTarget, richText(pausedTarget));
+    else recordedValues.set(pausedTarget, fieldValue(pausedTarget));
     return;
   }
   if (!isRecording || !selectorEngine || !redactor || isModalOpen) return;
@@ -1353,7 +1612,11 @@ function handleInput(event) {
   if (!event.isTrusted) return;
 
   const element = richTextHost(deepTarget(event)) || deepTarget(event);
-  if (isRichText(element)) noteRichTextInput(element, event);
+  if (isRichText(element)) noteEditorInput(element, event);
+  recordWhenTypingStops(element);
+}
+
+function recordWhenTypingStops(element) {
   // Use the element object itself as the Map key to avoid calling
   // generateSelector() synchronously on every keystroke. generateSelector() is
   // deferred to commitInput, where it runs only once per burst.
@@ -1364,26 +1627,6 @@ function handleInput(event) {
     if (early) typedLocators.set(element, early);
   }
   pendingInputs.set(element, setTimeout(() => { commitInput(element); }, 800));
-}
-
-/**
- * The first key after the page emptied an editor (a chat box, on Enter or
- * Send) starts a new message. Keep the one before it apart from this one.
- */
-function noteRichTextInput(host, event) {
-  var before = enterText.get(host);
-  // A new line, or deleting, is still work on the same text.
-  if (before !== undefined && !/^(insertParagraph|insertLineBreak|delete)/.test(event.inputType || '') &&
-      richText(host).length <= before.length) {
-    if (pendingInputs.has(host)) {
-      clearTimeout(pendingInputs.get(host));
-      commitInput(host, { immediate: true }); // sends `before`
-    }
-    recordedValues.delete(host);
-  }
-  enterText.delete(host);
-  // Only this key's text is there, so what was recorded has gone.
-  if (!pendingInputs.has(host) && event.data && richText(host) === event.data.trim()) recordedValues.delete(host);
 }
 
 // Input types where Enter is not a meaningful "submit this" action.
@@ -1553,6 +1796,11 @@ function coverSensitiveFields() {
   var masks = [];
   if (!redactor) return masks;
   var fields = collectFormFields(document);
+  if (document.designMode === 'on') fields.push(document.body); // an editor with no attribute to find it by
+  secretEditors.forEach(function(ref) { // or one the page has locked
+    var editor = ref.deref();
+    if (editor && editor.isConnected && fields.indexOf(editor) === -1) fields.push(editor);
+  });
   for (var i = 0; i < fields.length; i++) {
     var el = fields[i];
     var isEditor = richTextHost(el) === el;
@@ -1578,6 +1826,16 @@ function coverSensitiveFields() {
   return masks;
 }
 
+/** Keys an editor's page may act on by itself: Enter sends the text, Backspace removes it, a shortcut pastes. */
+function noteEditorKey(editor, event) {
+  if (event.isComposing) return;
+  var deletes = event.key === 'Backspace' || event.key === 'Delete';
+  if (event.key === 'Enter' || deletes || event.ctrlKey || event.metaKey || !editorTyping.has(editor)) noteEditorBefore(editor);
+  var st = editorTyping.get(editor);
+  if (event.key === 'Enter') st.enter = true;
+  if (deletes) st.by = 'deleteByKey';
+}
+
 async function handleKeydown(event) {
   if (!isRecording || !selectorEngine || !redactor || isModalOpen) return;
   // T-25: ignore events a page script dispatched; only real user input is recorded.
@@ -1586,12 +1844,10 @@ async function handleKeydown(event) {
     recordEscape(deepTarget(event));
     return;
   }
-  if (event.key === 'Enter' && !event.isComposing) {
-    const editor = richTextHost(deepTarget(event));
-    if (editor) {
-      if (pendingInputs.has(editor)) enterText.set(editor, richText(editor));
-      return;
-    }
+  const editor = richTextHost(deepTarget(event));
+  if (editor) {
+    noteEditorKey(editor, event);
+    return;
   }
   if (event.key !== 'Enter' || event.isComposing ||
       event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -1697,7 +1953,7 @@ async function handleChange(event) {
       // Always run through redactor to catch PII in generic fields.
       // PERF-017: compute shouldIgnoreField once, reuse for both maskValue and isSensitive.
       const raw = fieldValue(element);
-      const isIgnored = redactor.shouldIgnoreField(element);
+      const isIgnored = isSecretField(element);
       const maskedValue = redactor.maskValue(raw, element, isIgnored);
       isSensitive = maskedValue !== raw || isIgnored;
       value = maskedValue;
@@ -1998,11 +2254,16 @@ function _finishStartRecording(sessionId, isRestoring, startTime) {
     autoScreenshotInterval = null;
   }
 
+  editorTyping = new WeakMap(); // what was typed before this recording isn't part of it
+
   // Use AbortController for automatic cleanup
   eventListenerController = new AbortController();
   var signal = eventListenerController.signal;
 
   document.addEventListener('click', handleClick, { capture: true, signal: signal });
+  ['beforeinput', 'paste', 'cut'].forEach(function(type) {
+    document.addEventListener(type, handleBeforeInput, { capture: true, signal: signal });
+  });
   document.addEventListener('input', handleInput, { capture: true, signal: signal });
   document.addEventListener('change', handleChange, { capture: true, signal: signal });
   document.addEventListener('focusout', handleFocusOut, { capture: true, signal: signal });
@@ -2132,6 +2393,7 @@ function resumeRecording() {
   if (isRecording) return;
   isRecording = true;
   isPaused = false;
+  editorTyping = new WeakMap(); // what was typed in an editor while paused is not recorded
   updateRecordingIndicator('RECORDING');
   window.Logger?.info('Content script: Recording resumed');
 }
@@ -2779,7 +3041,7 @@ chrome.storage.local.get('activeRecording').then(function(stored) {
 // `module`, so this does nothing in the extension.
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
-    commitInput, flushPendingInputs, handleClick, handleKeydown, handleChange, handleSubmit, handleInput, handleFocusOut, testSnapperFocusState,
+    commitInput, flushPendingInputs, handleClick, handleKeydown, handleChange, handleSubmit, handleBeforeInput, handleInput, handleFocusOut, testSnapperFocusState,
     handleContextMenu, handleDragStart, handleDrop, coverSensitiveFields,
     attachLocators,
     placePanel, processStepWithManualEntry, getEnhancedFieldName,
