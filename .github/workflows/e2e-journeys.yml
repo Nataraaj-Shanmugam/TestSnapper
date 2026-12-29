@@ -2,7 +2,7 @@
 # end-to-end suite in a real Chromium, without touching ci.yml. Runs on the
 # journeys branch, on fixes for what it found, and by hand. While tests are being written, "[only: words]"
 # in the last commit message runs just the tests whose file or title matches,
-# and "[repeat: n]" runs each test n times.
+# and "[repeat: n]" runs each test n times. Four jobs share the tests.
 name: End-to-end journeys
 
 on:
@@ -17,6 +17,10 @@ jobs:
   journeys:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,7 +29,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run setup-libs
-      - run: npm test
+      - if: matrix.part == 1
+        run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       # Presses Chrome's own keyboard shortcuts, which Playwright can't.
@@ -36,12 +41,12 @@ jobs:
         run: |
           only=$(printf '%s' "$MESSAGE" | sed -n 's/.*\[only: \([^]]*\)\].*/\1/p' | head -1)
           repeat=$(printf '%s' "$MESSAGE" | sed -n 's/.*\[repeat: \([0-9]*\)\].*/\1/p' | head -1)
-          args=(--repeat-each="${repeat:-1}")
+          args=(--repeat-each="${repeat:-1}" --shard=${{ matrix.part }}/4 --pass-with-no-tests)
           if [ -n "$only" ]; then args+=(-g "$only"); fi
           xvfb-run --auto-servernum --server-args='-screen 0 1400x1000x24' npx playwright test "${args[@]}"
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.part }}
           path: playwright-report/
           retention-days: 7

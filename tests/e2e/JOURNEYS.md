@@ -7,7 +7,7 @@ Every journey the extension offers on master c19fe18 (1.1.11), listed from the c
 | Before | 60 of 148 (41%) |
 | Now | 148 of 148 (100.0%) |
 
-Six product bugs turned up. They touch six of these journeys and are described at the end. The product code was not changed.
+Writing them turned up six product bugs, in six of these journeys. They are fixed on this branch and described at the end; every test here now has to pass.
 
 How a journey counts:
 - a test in `npm run test:e2e` drives the built extension in a real Chromium, and
@@ -60,7 +60,7 @@ Test titles in the `journeys-*.spec.js` files begin with the IDs below.
 | AC07 | Choosing a radio button | – | journeys-recording: AC05 AC06 AC07 |
 | AC08 | Typing a date is one step with the final date | release-1110: T-85 | same |
 | AC09 | Typing several lines in a text box | – | journeys-recording: AC09 |
-| AC10 | Choosing a file to upload | – | journeys-recording: AC10. The wording fails, bug 6 |
+| AC10 | Choosing a file to upload | – | journeys-recording: AC10 |
 | AC11 | Escape | defect-regressions: E-5 | same |
 | AC12 | Right-click | defect-regressions: E-5 | same |
 | AC13 | Drag and drop, naming the item and the target | defect-regressions: E-5 | same |
@@ -127,21 +127,21 @@ Test titles in the `journeys-*.spec.js` files begin with the IDs below.
 | RV02 | An unknown or missing session gives an error message | functionality: invalid sessionId, no sessionId | same |
 | RV03 | Renaming the session is saved | functionality: session name | same |
 | RV04 | Report details (author, test case, build, environment, ticket) are saved | – | journeys-review: RV04 RV06 |
-| RV05 | The last author is filled in for the next session and goes into its export | – | **Fails, product bug:** bug 3. journeys-review: RV05 |
+| RV05 | The last author is filled in for the next session and goes into its export | – | journeys-review: RV05 |
 | RV06 | Editing the start and end time | – | journeys-review: RV04 RV06 |
 | RV07 | Editing a step's description | – | journeys-review: RV07 |
-| RV08 | Pass and Fail with an actual result, and the summary | – | journeys-review: RV08. Clearing a result fails, bug 2 |
+| RV08 | Pass and Fail with an actual result, and the summary | – | journeys-review: RV08 |
 | RV09 | Searching the steps | functionality: filter input | same |
 | RV10 | Filtering by action | functionality: action filter | same |
 | RV11 | Filtering by "Failed steps" and "Needs a name", and Clear | – | journeys-review: RV11 |
 | RV12 | Deleting a step, then Undo by link, button and Ctrl+Z | – | journeys-review: RV12 |
-| RV13 | Deleting several selected steps | – | journeys-review: RV13. The button afterwards fails, bug 5 |
+| RV13 | Deleting several selected steps | – | journeys-review: RV13 |
 | RV14 | Adding a step at the end | – | journeys-review: RV14 RV15 |
 | RV15 | Adding a step in the middle with a picture | – | journeys-review: RV14 RV15 |
 | RV16 | Reordering with the arrow buttons and arrow keys | – | journeys-review: RV16 |
 | RV17 | Reordering by dragging | – | journeys-review: RV17 |
 | RV18 | Table view: editing a cell, and the view is remembered | – | journeys-review: RV18 |
-| RV19 | Naming a "Needs a name" step | – | journeys-review: RV19. One case fails, bug 2 |
+| RV19 | Naming a "Needs a name" step | – | journeys-review: RV19 |
 | RV20 | "Copy steps" puts the numbered list on the clipboard | – | journeys-review: RV20 |
 | RV21 | "Done" saves the last edit and closes the page | – | journeys-review: RV21 |
 | RV22 | Theme switch on the review page is remembered and shared with the popup | – | journeys-review: RV22 |
@@ -216,28 +216,30 @@ Test titles in the `journeys-*.spec.js` files begin with the IDs below.
 | BK03 | A file that isn't a backup is refused and nothing is lost | – | journeys-popup: BK03 BK04 |
 | BK04 | Saying no to the restore question changes nothing | – | journeys-popup: BK03 BK04 |
 | BK05 | Choosing a save folder moves the existing sessions into it | – | journeys-folder: BK05 BK07 BK08 |
-| BK06 | With a folder, recordings and screenshots are saved there and in backups | defect-regressions: T-73 | same, and journeys-folder: BK06. Part of it fails, bug 1 |
+| BK06 | With a folder, recordings and screenshots are saved there and in backups | defect-regressions: T-73 | same, and journeys-folder: BK06 |
 | BK07 | With a folder, renaming, deleting a step and deleting a session reach the folder | – | journeys-folder: BK05 BK07 BK08 |
 | BK08 | Lost folder access shows a banner, and "Re-authorize" brings the sessions back | – | journeys-folder: BK05 BK07 BK08 |
 
-## Bugs the tests found
+## Bugs the tests found, and their fixes
 
-Each has a test marked `test.fail` that names the bug. The run stays green while the bug is there and turns red once it is fixed, as a reminder to remove the mark. Priorities use the scale in TODO.md.
+Each has a test that failed before the fix. Priorities use the scale in TODO.md.
 
-| # | Priority | What happens | Steps | Test | Cause |
-|---|---|---|---|---|---|
-| 1 | P1 | With a save folder set, pressing Stop in the popup mostly opens a review page that says "Session not found" or stays on "Loading session...". It happened in 27 of 32 tries. Nothing is lost: a reload shows the steps | 1. Choose a save folder. 2. Record a click. 3. Open the popup and press Stop | journeys-folder: BK06 | The open popup moves the session from Chrome's storage to the folder while the review page is reading it (`flushBufferedSession` in popup.js, `getSession` in fs-storage.js) |
-| 2 | P2 | A cleared Pass or Fail comes back after a reload, and the export still has it. In the same way, "Needs a name" comes back on a step that was marked first and named after | 1. Press Pass on a step. 2. Press Pass again to clear it. 3. Export, or reload the page | journeys-review: RV08, RV19 | `updateStep` merges the step into the stored one, so a removed field survives (storage.js and file-sync.js) |
-| 3 | P2 | The review page fills in the last author, but the export says "Author: N/A" unless the field is clicked and left | 1. Enter an author on one session. 2. Record another. 3. Export it without touching Author | journeys-review: RV05 | The remembered name is only put in the box, never saved (`loadSession` in review-standalone.js) |
-| 4 | P2 | Typing in a rich-text editor (contenteditable) is not recorded; only the click into it is. The app doesn't say so | 1. Record on a page with such an editor. 2. Type in it. 3. Stop | journeys-recording: "Not in the list" | `commitInput` reads `element.value`, which these editors don't have (content.js) |
-| 5 | P3 | "Delete selection" stays on after a bulk delete, with nothing selected | 1. Select a step. 2. Press "Delete selection" | journeys-review: RV13 | Nothing refreshes the button after the delete |
-| 6 | P3 | Choosing a file reads `Type "C:\fakepath\photo.png" in Photo` | 1. Record choosing a file. 2. Stop | journeys-recording: AC10 | Chrome's stand-in path is recorded as typed text |
+| # | Priority | What happened | Steps | Test | Cause | Fix |
+|---|---|---|---|---|---|---|
+| 1 | P1 | With a save folder set, pressing Stop in the popup mostly opened a review page that said "Session not found" or had no steps. It happened in 27 of 32 tries. A reload showed the steps | 1. Choose a save folder. 2. Record a click. 3. Open the popup and press Stop | journeys-folder: BK06; unit: stop-with-save-folder | The popup moves the session from Chrome's storage to the folder while the review page is reading it. "Is it still in Chrome's storage?" and the read after it were separate steps | Everything a page does with recordings takes one Web Lock (`withLock` in fs-storage.js), and the move switches to the folder's copy before it empties the other, so a popup closed halfway loses nothing. Edits go to the copy that is being read |
+| 2 | P2 | A cleared Pass or Fail came back after a reload, and the export still had it. In the same way, "Needs a name" came back on a step that was marked first and named after | 1. Press Pass on a step. 2. Press Pass again to clear it. 3. Export, or reload the page | journeys-review: RV08, RV19 | `updateStep` merges the step into the stored one, so a field missing from it stayed | The review page sets a removed field to `undefined`, which the merge carries over and saving drops |
+| 3 | P2 | The review page filled in the last author, but the export said "Author: N/A" unless the field was clicked and left | 1. Enter an author on one session. 2. Record another. 3. Export it without touching Author | journeys-review: RV05 | The remembered name was only put in the box, never saved | It is saved with the session when the page opens |
+| 4 | P2 | Typing in a rich-text editor (contenteditable) was not recorded; only the click into it was. The app didn't say so | 1. Record on a page with such an editor. 2. Type in it. 3. Stop | journeys-recording: "Not in the list"; unit: rich-text | `commitInput` read `element.value`, which these editors don't have | The editor's text is read, masked like a field's, and recorded when typing stops or the focus leaves. Its text is kept out of names, labels and locators |
+| 5 | P3 | "Delete selection" stayed on after a bulk delete, with nothing selected | 1. Select a step. 2. Press "Delete selection" | journeys-review: RV13 | Nothing refreshed the button after the delete | Every redraw of the steps sets it from the steps that are selected |
+| 6 | P3 | Choosing a file read `Type "C:\fakepath\photo.png" in Photo` | 1. Record choosing a file. 2. Stop | journeys-recording: AC10; unit: rich-text | Chrome's stand-in path was recorded as typed text | The names come from the chosen files |
+
+Not covered by fix 4: Google Docs and other editors that draw their own text, where the page has no text to read; and Enter in a chat box is not a step of its own, though the message it sent is.
 
 Seen on the way, without a test: export image quality "Auto" looks only at the top left 200 by 200 pixels to tell text from photos, so a page of text with an empty corner is saved as JPEG (`detectContentType` in image-processor.js, P3).
 
 ## What the tests stand in for
 
-- **Folder picker and folder permission (BK05 to BK08):** these are Chrome's own windows. The picker is answered with a folder in the browser's private file system and the permission with a set reply. The files are really written and read, but a folder on a real disk may be slower or faster, which matters for how often bug 1 shows.
+- **Folder picker and folder permission (BK05 to BK08):** these are Chrome's own windows. The picker is answered with a folder in the browser's private file system and the permission with a set reply. The files are really written and read, but a folder on a real disk may be slower or faster.
 - **Keyboard shortcuts (RC15 to RC17):** pressed for real on Linux with xdotool, as in the `End-to-end journeys` workflow. Without xdotool the test checks that Chrome has the keys bound and hands the command to the background.
 - **Start in the popup:** a test can't open the real popup bubble, so the popup page is opened in a tab, as in the older tests.
 - **Old sessions (SE02, SE08, ST08):** come from a made-up backup file restored in the popup.
@@ -245,4 +247,4 @@ Seen on the way, without a test: export image quality "Auto" looks only at the t
 
 ## Running them
 
-`npm run build && npm run test:e2e` runs everything. The `End-to-end journeys` workflow does the same on this branch and by hand.
+`npm run build && npm run test:e2e` runs everything. The `End-to-end journeys` workflow does the same on this branch and by hand, split over four jobs.
