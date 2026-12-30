@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [probe-z-head, probe-z-prev]
+        what: [probe-z-head, probe-z-head2]
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
