@@ -243,6 +243,9 @@ Not covered by fix 4:
 - The same message sent twice in a row is one step, even minutes apart: "Smart duplicate detection" (ST10) has no time limit for typing.
 - A step says what was typed in an editor, not where, or what it replaced: `Type "Thursday" in Title`.
 - When everything typed is undone or deleted after its step was made, the step stays and no later one says that the text is gone. Undoing or deleting part of it adds a step with what is left.
+- In a sheet made of inline boxes with no space between them, a step can include the text of the boxes next to it (P3).
+- One replacement across bold, link and plain text can become two steps. All its words are there (P3).
+- A button or group named after a heading or legend that has a filled secret editor inside it takes the secret into its name. Rare in real pages (P3).
 
 Masked on purpose, though not always a secret: a field without a name, id, label or placeholder takes its name from the words next to it, and any secret word in those hides its value ("Forgot your password?", "Token name", "Boarding pass holder"). A looser rule was tried and showed real secrets ("What is your PIN?"), found by the third review as a P1.
 
