@@ -63,6 +63,8 @@ Popup ──stopRecording───▶ Background ──flushPendingInputs──�
 ### Start
 1. Create the session and persist `{ sessionId, tabId, state }` as `activeRecording`.
 2. Register the recorder (`registerRecorderScripts`, all frames) and inject it into the open tab.
+   `matchOriginAsFallback` adds frames without an address of their own (`about:blank`, `srcdoc`,
+   `blob:`, `data:`). Chrome before 119 refuses the option, so it is then registered without it.
 3. Attach API capture if it's on, then message the tab.
 
 `clearActiveRecording()` unregisters the recorder whenever a recording ends: on stop, on a failed

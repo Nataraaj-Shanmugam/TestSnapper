@@ -30,7 +30,8 @@ It also keeps what you add yourself on the review page — step names, Pass/Fail
 report details (test case ID, build, environment, ticket) and any image you attach to a step.
 
 It records nothing when you are not recording and nothing from other tabs. While a recording runs,
-the recorder is attached to the pages and frames that load, but only the recorded tab's actions are
+the recorder is attached to the pages and frames that load (from Chrome 119 also frames without an
+address of their own), but only the recorded tab's actions are
 kept. If you close the recorded tab, the recording stops and its steps are saved.
 
 ## 2. What is masked before saving

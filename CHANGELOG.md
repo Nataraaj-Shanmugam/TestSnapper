@@ -23,8 +23,11 @@
   leaves the recording whole.
 - A cleared Pass or Fail came back after a reload and in every export, and so did "Needs a name" on a
   step that was marked first and named after.
-- The review page filled in your last author, but the export said "Author: N/A". The name shown is
-  now saved with the session when the page opens, on any session that has no author.
+- The review page filled in your last author, but the export said "Author: N/A". A new recording now
+  gets that name at Start. Opening a session without an author no longer puts yours on it: a
+  colleague's, an older one or one you left blank stays blank, and the box offers the name instead.
+- Nothing was recorded in frames without an address of their own, which some text editors use, when
+  the page opened during a recording. This needs Chrome 119 or later; older versions work as before.
 - Typing in a rich-text editor (chat boxes, mail, document editors) wasn't recorded. It now is, as in
   a text box: each pause of about a second adds a step with what you have typed there so far, in
   whole words. Text you didn't type, paste or drop is left out: what was there, what a button or

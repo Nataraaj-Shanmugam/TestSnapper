@@ -24,14 +24,14 @@ Press **Stop** (`Ctrl+Shift+E`). The review page opens, and your changes save as
 
 | To | Do this |
 |---|---|
-| Name the session and add report details | Top of the page: the name, then author, times, test case ID, build, environment and ticket |
+| Name the session and add report details | Top of the page: the name, then author, times, test case ID, build, environment and ticket. The next recording starts with the same author |
 | Record the outcome | **Pass** / **Fail** on each step; a failed step asks what actually happened |
 | Fix a step | Edit the field name or value in place |
 | Reorder | Drag the dotted handle, or use the up and down arrows beside it |
 | Add or remove steps | **+** between steps; tick steps, then **Delete selection**; **Undo** reverses any of it |
 | Hide something in a screenshot | Open it, **Hide an area**, drag boxes, save |
 | Paste into a ticket | **Copy steps** |
-| Check what was masked | **Privacy Audit** |
+| Check what was masked | **Privacy Audit**. Words next to a field can hide its text too: a text editor under a heading like "How to reset your password" is masked, to be safe |
 
 You can reopen a session later from the popup: **Export** tab → pick it → **View steps**.
 
