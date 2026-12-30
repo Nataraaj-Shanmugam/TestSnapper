@@ -22,7 +22,7 @@ src/core/                      ES modules shared by the worker and the extension
   flush-utils.js               Which sessions still need flushing to the folder
   export-service.js            DOCX / PDF / CSV / JSON / Markdown
   image-processor.js           Compression, PNG/JPEG choice
-  privacy-utils.js             Worker-side masking backstop, URL sanitising
+  privacy-utils.js             Worker-side masking backstop, URL sanitising (`data:` addresses: kind only)
   recorder-utils.js            Duplicate detection, API-call filter, settings validation
   storage-keys.js              Every storage key name
   compression.js, logger.js, utils.js, quota-monitor.js, schema-migrator.js, orphan-cleaner.js
