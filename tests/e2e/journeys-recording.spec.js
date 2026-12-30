@@ -700,7 +700,7 @@ test('Not in the list: text composed, dropped, pasted as HTML or picked with a k
     await page.mouse.up();
     await page.waitForTimeout(1_100);
     expect((await page.locator('#Dropped').innerText()).trim()).toBe('Dropped words');
-    await page.evaluate(() => getSelection().setBaseAndExtent(document.querySelector('#Mixed b').firstChild, 0, document.querySelector('#Mixed').lastChild, 6));
+    await page.evaluate(() => getSelection().setBaseAndExtent(document.querySelector('#Mixed b').firstChild, 0, document.querySelector('#Mixed').lastChild, 7));
     await page.keyboard.type('Draft two of the', { delay: 12 });
     await page.waitForTimeout(1_100);
     await page.evaluate(() => navigator.clipboard.write([new ClipboardItem({
