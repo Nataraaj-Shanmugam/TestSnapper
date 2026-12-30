@@ -12,14 +12,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [probe-abc-head, probe-de-head, probe-fgh-head, probe-w-head, probe-vyn-head, probe-t-head, probe-r-head, probe-z-head, probe-q-head, probe-q-prev, repeat-head]
+        what: [probe-s-head, probe-s-prev, probe-s-prevmaster, probe-z-head, probe-y1-head]
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - uses: actions/setup-node@v4
         with: { node-version: 20, cache: npm }
       - if: contains(matrix.what, 'prev')
-        run: rm -r src && git checkout 61e0f95 -- src && git status --short | head -30
+        run: rm -r src && git checkout ${{ contains(matrix.what, 'master') && 'c19fe18' || '61e0f95' }} -- src && git status --short | head -30
       - run: npm ci
       - run: npm ci --ignore-scripts --prefix tests/e2e/editors
       - run: npm run setup-libs
@@ -33,7 +33,7 @@ jobs:
       - name: run
         run: |
           case "${{ matrix.what }}" in
-            probe-abc-*) a=(zz-probe-a zz-probe-b zz-probe-c);; probe-de-*) a=(zz-probe-d zz-probe-e);; probe-fgh-*) a=(zz-probe-f zz-probe-g zz-probe-h);; probe-q-*) a=(zz-probe-q);; probe-e-*) a=(zz-probe-e);; probe-v-*) a=(zz-probe-v);; probe-w-*) a=(zz-probe-w);; probe-vy-*) a=(zz-probe-v zz-probe-y);; probe-n-*) a=(zz-probe-n);; probe-n26-*) a=(zz-probe-n -g N26);; probe-t-*) a=(zz-probe-t1 zz-probe-t2);; probe-z-*) a=(zz-probe-z);; probe-vyn-*) a=(zz-probe-v zz-probe-y zz-probe-n);; probe-ravi-*) a=(journeys-recording -g 'not the mail or document already in it' --repeat-each=5);; probe-r-*) a=(zz-probe-r);; probe-perf-*) a=(zz-probe-perf);; probe-y-*) a=(zz-probe-y);; probe-gh-*) a=(zz-probe-g zz-probe-h);;
+            probe-abc-*) a=(zz-probe-a zz-probe-b zz-probe-c);; probe-de-*) a=(zz-probe-d zz-probe-e);; probe-fgh-*) a=(zz-probe-f zz-probe-g zz-probe-h);; probe-s-*) a=(zz-probe-s);; probe-y1-*) a=(zz-probe-y1);; probe-q-*) a=(zz-probe-q);; probe-e-*) a=(zz-probe-e);; probe-v-*) a=(zz-probe-v);; probe-w-*) a=(zz-probe-w);; probe-vy-*) a=(zz-probe-v zz-probe-y);; probe-n-*) a=(zz-probe-n);; probe-n26-*) a=(zz-probe-n -g N26);; probe-t-*) a=(zz-probe-t1 zz-probe-t2);; probe-z-*) a=(zz-probe-z);; probe-vyn-*) a=(zz-probe-v zz-probe-y zz-probe-n);; probe-ravi-*) a=(journeys-recording -g 'not the mail or document already in it' --repeat-each=5);; probe-r-*) a=(zz-probe-r);; probe-perf-*) a=(zz-probe-perf);; probe-y-*) a=(zz-probe-y);; probe-gh-*) a=(zz-probe-g zz-probe-h);;
             newtests-on-base) a=(journeys-folder journeys-recording journeys-review -g "BK06|Not in the list|AC10|RV05|RV08|RV13|RV19");;
             repeat-head) a=(journeys-recording rich-text-editors -g "Not in the list" --repeat-each=2);;
           esac
