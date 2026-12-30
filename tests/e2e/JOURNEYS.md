@@ -268,6 +268,9 @@ A separate review of these fixes then found the following, each now with a test 
 | P2 | Clicking the card around an editor named "Password" that already held a secret when the recording began saved the secret as the card's name (second review) | The names of the editors inside what was clicked are checked as well |
 | P1 | Making selected text bold, italic or underlined recorded it as typed (from the row on replaced text; found by the third review) | A change that only formats is never typing, and neither is one that leaves the text as it was |
 | P1 | Text that the page or a colleague added right next to the typing was recorded as typed: a quoted mail, a template, a line in a shared document (fourth review) | The code compared the text before and after and guessed whose the difference was. It now records only what an input event of the user's own accounts for; every other change is the page's |
+| P1 | Plain text pasted in TinyMCE gave a second step with the pasted words (fifth review) | TinyMCE puts a box of its own in the text between the two events of a paste. When the second event comes, what the first one had put aside is taken back |
+| P2 | Letters composed for Japanese, Tamil or Hindi and then given up were recorded, and the sentence was split (fifth review) | A composition left empty is the user's own deletion |
+| P3 | A secret asked for only by the words next to a CKEditor or TinyMCE editor was not masked (fifth review) | These editors name themselves when the page doesn't. For those names, the words beside the editor and the label of the field it replaced also count, for masking only |
 | P3 | A line made into a heading that the page shows in capitals was recorded whole (fourth review) | Capitals and white space don't count as a change |
 | P3 | Picking from a list with Enter recorded the text before the pick when the pick was shorter (":thumbsup" to an emoji) | Only text that the page took away counts as sent |
 

@@ -29,7 +29,8 @@
   a text box: each pause of about a second adds a step with what you have typed there so far, in
   whole words. Text you didn't type, paste or drop is left out: what was there, what a button or
   template adds, and what others write in a shared document. A message is kept when Enter or Send
-  empties the box or a click-to-edit field closes. An editor without a name is recorded as
+  empties the box or a click-to-edit field closes. A secret is masked there too, also when only the
+  words next to a CKEditor or TinyMCE editor ask for it. An editor without a name is recorded as
   "Unnamed field", to name on the review page.
 - With a save folder set, the test case ID, build, environment and ticket entered on the review page
   were lost, and so was the "Ended unexpectedly" mark. The folder now keeps every detail of a

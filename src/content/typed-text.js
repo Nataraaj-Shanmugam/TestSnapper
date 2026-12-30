@@ -143,8 +143,9 @@ class TypedText {
       if (act.oneBack && this.loose) this.loose = dropLast(this.loose);
       this.deletes = true;
     }
+    if (!act.text && act.group !== 'compose') return;
     if (act.group && act.group === this.group) this.pending = this.pending.slice(0, this.groupAt);
-    else if (act.text) this.groupAt = this.pending.length;
+    else this.groupAt = this.pending.length;
     if (!act.text) return;
     // TinyMCE puts a box of its own in the text between the two events of a paste,
     // so the first one could not be explained. It is told again now, so it counts once.
