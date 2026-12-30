@@ -11,6 +11,8 @@
  * a screenshot that isn't a base64 PNG/JPEG/WebP/GIF — rejects the backup.
  */
 
+import { dropPageContentOfSession, dropPageContentOfStep } from './privacy-utils.js';
+
 /**
  * Session and step ids become folder and file names in the save folder:
  * letters, digits, `-` and `_` only (no dots, slashes or spaces), and not a
@@ -46,7 +48,11 @@ const STEP_TEXT_FIELDS = {
 };
 const SESSION_TEXT_FIELDS = {
   sessionName: MAX_SESSION_NAME_LEN,
-  author: MAX_SESSION_NAME_LEN
+  author: MAX_SESSION_NAME_LEN,
+  testCaseId: MAX_SESSION_NAME_LEN,
+  buildVersion: MAX_SESSION_NAME_LEN,
+  testEnvironment: MAX_SESSION_NAME_LEN,
+  ticketRef: MAX_SESSION_NAME_LEN
 };
 
 function capText(obj, field, max) {
@@ -84,6 +90,8 @@ export function validateBackup(data) {
       throw new Error(`Invalid session ${s.sessionId}: assets must be an array`);
     }
     for (const [field, max] of Object.entries(SESSION_TEXT_FIELDS)) capText(s, field, max);
+    if (s.incomplete !== undefined) s.incomplete = s.incomplete === true;
+    Object.assign(s, dropPageContentOfSession(s));
 
     if (Array.isArray(s.steps)) {
       if (s.steps.length > MAX_STEPS_PER_SESSION) {
@@ -104,6 +112,7 @@ export function validateBackup(data) {
           else delete step.sequence;
         }
         for (const [field, max] of Object.entries(STEP_TEXT_FIELDS)) capText(step, field, max);
+        Object.assign(step, dropPageContentOfStep(step)); // a backup made before that was done on recording
         if (step.screenshotFile !== undefined &&
             (typeof step.screenshotFile !== 'string' || !SAFE_SCREENSHOT_FILE_RE.test(step.screenshotFile) ||
              step.screenshotFile.includes('..'))) {

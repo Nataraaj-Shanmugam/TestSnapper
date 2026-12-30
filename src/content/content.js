@@ -26,6 +26,7 @@ var timerInterval;
 var recordingSeconds;
 var isPaused;
 var eventListenerController;
+var pageWatcher; // in a frame: notices that the page wrote its document anew
 var isModalOpen;
 var modalTimeout;
 var navigationCheckInterval;
@@ -70,6 +71,7 @@ if (!window.__testSnapperInitialized) {
   recordingSeconds = 0;
   isPaused = false;
   eventListenerController = null;
+  pageWatcher = null;
   isModalOpen = false;
   modalTimeout = null;
   navigationCheckInterval = null;
@@ -111,6 +113,7 @@ function initModules() {
 
   selectorEngine = new window.SelectorEngine();
   redactor = new window.Redactor();
+  window.TestSnapperEditors.isNamedSecret = isSecretField;
   // 1.1.11: optional, like FieldNameResolver; without it steps simply carry no locators.
   locatorChecker = window.LocatorChecker ? new window.LocatorChecker(selectorEngine) : null;
   // Wire the superior FieldNameResolver when present. Cache a single instance
@@ -836,6 +839,327 @@ function isInputElement(element) {
   return tag === 'input' || tag === 'textarea' || tag === 'select';
 }
 
+// ==================== Reading what was typed or chosen ====================
+
+/**
+ * The rich-text editor (contenteditable) an element is, or sits in; else null.
+ * An editor the user typed in stays one after the page locks it.
+ */
+function richTextHost(element) {
+  return window.TestSnapperEditors.host(element);
+}
+
+/** Part of a rich-text editor. A real input inside one is still an input. */
+function isRichText(element) {
+  return !!richTextHost(element);
+}
+
+/** An editor's text as the user sees it, without the invisible characters editors insert. */
+function richText(host) {
+  var text = typeof host.innerText === 'string' ? host.innerText : host.textContent;
+  return (text || '')
+    .replace(/\u00a0/g, ' ')
+    .replace(/[\u200b\ufeff\r]/g, '')
+    .replace(/[ \t]*\n[ \t]*/g, '\n')
+    .replace(/\n{2,}/g, '\n')
+    .trim();
+}
+
+var MAX_FILE_NAMES = 5;
+
+/**
+ * What was chosen in a file field. Its value is "C:\\fakepath\\" and the first
+ * name only: Chrome never tells a page the real folder.
+ */
+function chosenFiles(element) {
+  var files = element.files ? Array.from(element.files) : [];
+  if (!files.length) return String(element.value || '').replace(/^.*[\\/]/, '');
+  // A folder picker lists every file inside; the folder is what was chosen.
+  var inFolder = files[0].webkitRelativePath;
+  if (inFolder) return inFolder.split('/')[0];
+  var names = files.slice(0, MAX_FILE_NAMES).map(function(f) { return f.name; }).join(', ');
+  return files.length > MAX_FILE_NAMES ? names + ' and ' + (files.length - MAX_FILE_NAMES) + ' more' : names;
+}
+
+/** What a field holds, before masking: typed text, an editor's text or file names. */
+function fieldValue(element) {
+  if (element.type === 'file') return chosenFiles(element);
+  return isRichText(element) ? richText(element) : element.value;
+}
+
+/** Input types with no typed text to hide; their name can't make them a secret. */
+var NOT_TYPED_TYPES = ['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'image', 'hidden', 'range', 'color'];
+
+/** Whether a field's value must be hidden whole, whatever it says. */
+function isSecretField(element) {
+  var editor = richTextHost(element);
+  var el = editor || element;
+  if (redactor.shouldIgnoreField(el)) return true;
+  if (editor) {
+    if (window.TestSnapperEditors.isSecret(editor)) return true;
+  } else if (!/^(input|textarea)$/i.test(el.tagName) || NOT_TYPED_TYPES.indexOf(el.type) !== -1) {
+    return false;
+  }
+  // The name the step will show can come from a label the page didn't link to
+  // the field ("Password" above it), which the redactor doesn't see.
+  if (redactor._namingIsSensitive((getEnhancedFieldName(el) || '').slice(0, 120))) return true;
+  return !!editor && wordsBeside(editor).some(function(words) { return redactor._namingIsSensitive((words || '').slice(0, 120)); });
+}
+
+/**
+ * CKEditor and TinyMCE give an editor that the page didn't name a name of
+ * their own, which hides that it has none. What stands next to it, or labels
+ * the field it took the place of, can still ask for a secret.
+ * @returns {string[]} empty for every other editor
+ */
+function wordsBeside(editor) {
+  try {
+    var name = editor.getAttribute('aria-label') || '';
+    var box = null;
+    if (/^(Rich Text Editor|Editor editing area)\b.*\bmain\b/i.test(name)) box = editor.closest('.ck-editor');
+    else if (editor.id === 'tinymce' && /^(Rich Text Area\b|$)/i.test(name) && window.frameElement) box = window.frameElement.closest('.tox-tinymce');
+    if (!box) return [];
+    var replaced = box.previousElementSibling;
+    var label = replaced && replaced.id && box.getRootNode().querySelector('label[for="' + CSS.escape(replaced.id) + '"]');
+    return [label ? label.textContent : '', fieldNameResolver._fromProximityText(box)];
+  } catch (e) {
+    return []; // a frame of another site
+  }
+}
+
+// ==================== What was typed in a rich-text editor ====================
+//
+// An editor often holds text that isn't the user's: the mail being answered, a
+// shared document. typed-text.js works out which part is, from the user's own
+// input events; here it is told about them and shown the editor's text.
+
+/**
+ * Per editor:
+ *   typing    a TypedText
+ *   gesture   when the user last clicked anywhere, or pressed Enter or Tab: a
+ *             change by the page right after may be a pick from a list
+ *   told      a beforeinput came, so the next input event is the user's
+ *   unread    the last reading was put off
+ *   soon      how many readings right after a key press or paste are still to come
+ *   cost, at  how long the last reading took, and when it was
+ */
+var editorTyping = new WeakMap();
+var lastEditor = null; // WeakRef to the editor last typed in
+var PICK_MS = 500;
+/** What changes the look and not the words. */
+var FORMATS = /^(format|insert(Ordered|Unordered)List|insertHorizontalRule|insertLink)/;
+/** Input events that some menus send without a beforeinput. Text that a page puts in by command has another type or none. */
+var BY_MENU = /^(insertReplacementText|insertFrom|insertTranspose|history)/;
+
+function startTyping(editor, text) {
+  var st = { typing: new window.TestSnapperTypedText(text), gesture: 0, told: false, unread: false, soon: 0, cost: 0, at: 0 };
+  editorTyping.set(editor, st);
+  window.TestSnapperEditors.remember(editor);
+  if (isSecretField(editor)) window.TestSnapperEditors.keepSecret(editor);
+  return st;
+}
+
+/** The selection in an editor, or null. */
+function selectionIn(editor) {
+  var root = editor.getRootNode();
+  var selection = (typeof root.getSelection === 'function' ? root : document).getSelection();
+  if (!selection || !selection.rangeCount) return null;
+  var range = selection.getRangeAt(0);
+  return editor.contains(range.startContainer) && editor.contains(range.endContainer) ? range : null;
+}
+
+function textBeforeCursor(editor) {
+  try {
+    var range = selectionIn(editor);
+    if (!range) return null;
+    range = range.cloneRange();
+    range.setStart(editor, 0);
+    return range.toString();
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * Show the editor's text as it is now. Typing that ended with what changed is
+ * recorded, as a step of its own. Reading a very long document takes a while,
+ * so that is done at most twice a second, unless it `must`.
+ */
+function readEditor(editor, how) {
+  how = how || {};
+  var st = editorTyping.get(editor);
+  if (!st) return null;
+  var from = performance.now();
+  if (!how.must && st.cost > 8 && from - st.at < 500) { st.unread = true; return st; }
+  var ended = st.typing.read(richText(editor), {
+    cursor: function() { return textBeforeCursor(editor); },
+    picking: Date.now() - st.gesture < PICK_MS,
+    instant: !!how.instant,
+    settling: st.soon > 0
+  });
+  st.at = performance.now();
+  st.cost = st.at - from;
+  st.unread = false;
+  ended.forEach(function(typed) { commitInput(editor, { immediate: true, typed: typed }); });
+  // A pick from a list comes without an event of its own.
+  if (!how.last && st.typing.fresh && !pendingInputs.has(editor)) recordWhenTypingStops(editor);
+  return st;
+}
+
+/**
+ * Read again once the page has answered an event. The instant after a key press
+ * or paste shows what the page made of it; after a click, a change is the page's.
+ */
+function readSoon(editor, delays, afterInput) {
+  var st = editorTyping.get(editor);
+  delays.forEach(function(ms) {
+    var instant = !!afterInput && ms === 0;
+    if (instant) st.soon++;
+    setTimeout(function() {
+      if (instant) st.soon--;
+      if (isRecording && !isModalOpen && editorTyping.get(editor) === st && (st.cost < 4 || st.typing.held)) readEditor(editor, { instant: instant });
+    }, ms);
+  });
+}
+
+/** What an input, paste or drop event puts in. */
+function textPutIn(event) {
+  var type = event.inputType || event.type;
+  if (FORMATS.test(type) || !/^(insert|paste$|drop$)/.test(type)) return {};
+  if (typeof event.data === 'string') return { text: event.data, group: /Composition/.test(type) ? 'compose' : '' };
+  if (/^insert(Paragraph|LineBreak)/.test(type)) return { text: '\n' };
+  var from = event.clipboardData || event.dataTransfer;
+  if (!from) return {};
+  var html = from.getData('text/html');
+  return {
+    text: from.getData('text/plain'),
+    other: html ? new DOMParser().parseFromString(html, 'text/html').body.textContent : '',
+    group: 'paste' // a paste event, then a beforeinput for the same text
+  };
+}
+
+/** Tell what the user is about to do. */
+function expectFrom(editor, st, event) {
+  var type = event.inputType || event.type;
+  var act = textPutIn(event);
+  var range = selectionIn(editor);
+  // A composition left empty was given up: the letters it showed go out again.
+  act.deletes = /^(delete|cut)/.test(type) || (!!act.text && !!range && !range.collapsed) || (act.group === 'compose' && !act.text);
+  act.again = event.type === 'beforeinput';
+  act.oneBack = type === 'deleteContentBackward';
+  act.history = /^history/.test(type);
+  act.unread = st.unread;
+  st.typing.expect(act);
+}
+
+/** beforeinput, paste, cut and drop, before the page's own handlers. */
+function handleBeforeInput(event) {
+  if (!isRecording || !selectorEngine || !redactor || isModalOpen || !event.isTrusted) return;
+  var editor = richTextHost(deepTarget(event));
+  if (!editor) return;
+  var st = readEditor(editor) || startTyping(editor, richText(editor));
+  lastEditor = new WeakRef(editor);
+  st.told = true;
+  expectFrom(editor, st, event);
+  recordWhenTypingStops(editor);
+  readSoon(editor, [0], true);
+}
+
+/** After a change by the user, or by a page's own editing command. */
+function noteEditorInput(editor, event) {
+  var st = editorTyping.get(editor);
+  if (!st) { startTyping(editor, richText(editor)); return; } // whose text this is isn't known
+  if (!st.told && BY_MENU.test(event.inputType || '')) expectFrom(editor, st, event);
+  st.told = false;
+  readEditor(editor);
+}
+
+/** Keys an editor's page may act on by itself: Enter sends the text, Backspace removes it, a shortcut pastes. */
+function noteEditorKey(editor, event) {
+  if (event.isComposing) return;
+  var key = event.key;
+  var picks = key === 'Enter' || key === 'Tab';
+  var deletes = key === 'Backspace' || key === 'Delete';
+  var moves = /^(Arrow|Home|End|Page)/.test(key);
+  if (editorTyping.has(editor) && !picks && !deletes && !moves && !event.ctrlKey && !event.metaKey) return;
+  // The cursor may go elsewhere: a change that was not read yet belongs here.
+  var st = readEditor(editor, { must: picks || moves }) || startTyping(editor, richText(editor));
+  lastEditor = new WeakRef(editor);
+  var history = (event.ctrlKey || event.metaKey) && /^[zy]$/i.test(key);
+  st.typing.expect({ deletes: deletes, history: history, unread: st.unread });
+  if (key === 'Enter') st.typing.sent = true;
+  if (picks) { st.gesture = Date.now(); readSoon(editor, [0, 100], true); }
+  if (deletes || history) recordWhenTypingStops(editor);
+}
+
+/** A press of the mouse may pick a name from a list, or move the cursor. */
+function noteEditorPress() {
+  var editor = lastEditor && lastEditor.deref();
+  var st = editor && editorTyping.get(editor);
+  if (!isRecording || isModalOpen || !st) return;
+  readEditor(editor, { must: st.unread });
+  st.typing.expect({});
+  st.gesture = Date.now();
+  readSoon(editor, [0, 100]);
+}
+
+/**
+ * Mask what was typed (see TypedText.typed). Half of a card number or address
+ * may have been there before: when masking the text as a whole hides something
+ * across an edge, the typed half is hidden whole.
+ */
+function maskTyped(typed, element, isSecret) {
+  if (!isSecret) {
+    isSecret = typed.edges.some(function(edge) {
+      var before = typed.text.slice(Math.max(0, edge - 100), edge);
+      var after = typed.text.slice(edge, edge + 100);
+      return before && after && redactor.maskValue(before + after, element, false) !==
+        redactor.maskValue(before, element, false) + redactor.maskValue(after, element, false);
+    });
+  }
+  return redactor.maskValue(typed.value, element, isSecret);
+}
+
+/**
+ * An editor the page has locked is ordinary text again once the user moves on
+ * to clicking it, unless it holds a secret. What was typed is recorded first.
+ */
+function releaseLockedEditor(node) {
+  var editor = richTextHost(node);
+  if (!editor || editor.isContentEditable) return;
+  if (pendingInputs.has(editor)) {
+    clearTimeout(pendingInputs.get(editor));
+    commitInput(editor, { immediate: true });
+  }
+  if (isSecretField(editor)) return;
+  window.TestSnapperEditors.forget(editor);
+  editorTyping.delete(editor);
+  // These were worked out without its text.
+  selectorEngine.selectorCache?.delete(editor);
+  fieldNameResolver?._cache?.delete(editor);
+}
+
+/**
+ * Record, now, the text still waiting in rich-text editors. An input's change
+ * event does this when focus leaves it; editors have none, and without it the
+ * click on Send was recorded before the message, or the message was cleared first.
+ * @param {Element} [exceptIn] - leave the editor that contains this element
+ */
+function commitPendingRichText(exceptIn) {
+  Array.from(pendingInputs.keys()).forEach(function(element) {
+    if (!isRichText(element)) return;
+    if (exceptIn && element.isContentEditable && element.contains(exceptIn)) return;
+    clearTimeout(pendingInputs.get(element));
+    commitInput(element, { immediate: true });
+  });
+}
+
+function handleFocusOut(event) {
+  if (!isRecording || !selectorEngine || !redactor || isModalOpen) return;
+  // Moving to something inside the same editor is not leaving it.
+  commitPendingRichText(event.relatedTarget);
+}
+
 /**
  * Q-3: event.target is the deepest node under the pointer. In any icon-button
  * design system that is an <svg> or its <path>, which has no id, no name, no
@@ -866,7 +1190,12 @@ function deepTarget(event) {
 
 function resolveInteractiveTarget(node) {
   if (!node || typeof node.closest !== 'function') return node;
-  return node.closest(INTERACTIVE_ANCESTOR_SELECTOR) || node;
+  var found = node.closest(INTERACTIVE_ANCESTOR_SELECTOR);
+  // Inside an editor the paragraph under the pointer is what the user typed,
+  // not a control: use the editor, unless this is a link or button in it.
+  var editor = richTextHost(node);
+  if (editor) return found && found !== editor && editor.contains(found) ? found : editor;
+  return found || node;
 }
 
 // ==================== Locator capture (1.1.11) ====================
@@ -904,7 +1233,7 @@ function maskForLocators(text) {
 function collectLocators(element, checkedAt) {
   var sensitive = false;
   try {
-    sensitive = !!(redactor && /^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName) && redactor.shouldIgnoreField(element));
+    sensitive = !!redactor && (isInputElement(element) || isRichText(element)) && isSecretField(element);
   } catch (e) { sensitive = true; }
   return locatorChecker.collect(element, {
     checkedAt: checkedAt,
@@ -991,6 +1320,8 @@ async function handleClick(event) {
   // T-25: ignore events a page script dispatched; only real user input is recorded.
   if (!event.isTrusted) return;
   try {
+    releaseLockedEditor(deepTarget(event));
+    noteEditorPress();
     const element = resolveInteractiveTarget(deepTarget(event));
 
     if (element.id?.startsWith('testsnapper-')) return;
@@ -1007,6 +1338,9 @@ async function handleClick(event) {
       return;
     }
 
+    // Text typed just before a click on a toolbar or Send button comes first.
+    commitPendingRichText(element);
+
     if (isInputElement(element) && element.type !== 'radio' && element.type !== 'checkbox' && element.type !== 'submit' && element.type !== 'button') {
       window.Logger?.debug('Skipping click on input field - will capture as type/change');
       return;
@@ -1019,6 +1353,8 @@ async function handleClick(event) {
 
     const selector = selectorEngine.generateSelector(element);
     const fieldName = getEnhancedFieldName(element);
+    // Like a click into an unnamed input: the typing that follows is the step.
+    if (!fieldName && richTextHost(element) === element) return;
 
     let action = 'click';
     let value = null;
@@ -1168,6 +1504,7 @@ async function commitInput(element, opts) {
   // naming prompt and without waiting for the reply, so it goes out before
   // the page's own Enter handler can navigate away.
   var immediate = !!(opts && opts.immediate);
+  var isRich = isRichText(element);
   try {
       // P2-11: the entry was only deleted on the success path, so the two
       // early returns below (duplicate input, and a skipped/timed-out
@@ -1175,11 +1512,22 @@ async function commitInput(element, opts) {
       // OBJECT, so each orphan pinned a live DOM node for the rest of the
       // session — nodes an SPA had since re-rendered away could never be
       // collected. Release it first.
-      pendingInputs.delete(element);
-      const elementKey = element;
-      const raw = element.value;
+      // Typing that has ended while the user goes on elsewhere leaves the
+      // entry for what comes next.
+      const endedTyping = opts && opts.typed;
+      if (!endedTyping) pendingInputs.delete(element);
+      // In an editor only what was typed counts; it may be gone from the page by now.
+      let typed = endedTyping || null;
+      if (isRich && !typed) {
+        const st = readEditor(element, { must: true, last: true });
+        const parts = st ? st.typing.take() : [];
+        if (!parts.length) return;
+        typed = parts.pop();
+        parts.forEach((part) => commitInput(element, { immediate: true, typed: part }));
+      }
+      const raw = isRich ? typed.value : fieldValue(element);
       // T-50: nothing new since this field was last recorded.
-      if (recordedValues.get(element) === raw) return;
+      if (!isRich && recordedValues.get(element) === raw) return;
 
       // generateSelector is now called here (deferred), not in the outer scope.
       const selector = selectorEngine.generateSelector(element);
@@ -1190,9 +1538,9 @@ async function commitInput(element, opts) {
       // so this is always safe to call.
       // PERF-017: compute shouldIgnoreField once and pass it in, instead of
       // maskValue computing it internally and this line recomputing it again.
-      const isIgnored = redactor.shouldIgnoreField(element);
-      const maskedValue = redactor.maskValue(element.value, element, isIgnored);
-      const isSensitive = maskedValue !== element.value || isIgnored;
+      const isIgnored = isSecretField(element);
+      const maskedValue = isRich ? maskTyped(typed, element, isIgnored) : redactor.maskValue(raw, element, isIgnored);
+      const isSensitive = maskedValue !== raw || isIgnored;
       const value = maskedValue;
 
       if (isDuplicateInteraction(element, 'type', value)) {
@@ -1211,18 +1559,20 @@ async function commitInput(element, opts) {
       };
       attachTypedLocators(stepData, element, immediate ? 'key' : 'change');
 
-      if (immediate) {
+      // The naming prompt takes the focus, and an editor gets it back with the
+      // cursor at the start: the rest of the sentence went in front of it.
+      if (immediate || isRich) {
         if (!stepData.fieldName) { stepData.fieldName = 'Unnamed field'; stepData.needsName = true; }
       } else {
         stepData = await processStepWithManualEntry(element, 'type', stepData);
         if (!stepData) return;
       }
 
-      recordedValues.set(element, raw);
+      if (!isRich) recordedValues.set(element, raw);
       updateLastInteraction(element, 'type', value);
       const sent = sendStepToBackground(stepData);
       if (!immediate) await sent;
-      pendingInputs.delete(elementKey);
+      if (!isRich) pendingInputs.delete(element);
 
       window.Logger?.info('Input captured:', stepData.fieldName, value);
   } catch (error) {
@@ -1235,19 +1585,26 @@ function handleInput(event) {
   // T-51: text typed while paused is not recorded, now or later: it becomes
   // the field's baseline, so the change event after Resume doesn't add it.
   if (isPaused && event.isTrusted && event.target && recordedValues) {
-    var pausedTarget = deepTarget(event);
+    var pausedTarget = richTextHost(deepTarget(event)) || deepTarget(event);
     if (pendingInputs.has(pausedTarget)) {
       clearTimeout(pendingInputs.get(pausedTarget));
       pendingInputs.delete(pausedTarget);
     }
-    recordedValues.set(pausedTarget, pausedTarget.value);
+    // An editor is read afresh when typing goes on after Resume.
+    if (isRichText(pausedTarget)) startTyping(pausedTarget, richText(pausedTarget));
+    else recordedValues.set(pausedTarget, fieldValue(pausedTarget));
     return;
   }
   if (!isRecording || !selectorEngine || !redactor || isModalOpen) return;
   // T-25: ignore events a page script dispatched; only real user input is recorded.
   if (!event.isTrusted) return;
 
-  const element = deepTarget(event);
+  const element = richTextHost(deepTarget(event)) || deepTarget(event);
+  if (isRichText(element)) noteEditorInput(element, event);
+  recordWhenTypingStops(element);
+}
+
+function recordWhenTypingStops(element) {
   // Use the element object itself as the Map key to avoid calling
   // generateSelector() synchronously on every keystroke. generateSelector() is
   // deferred to commitInput, where it runs only once per burst.
@@ -1353,7 +1710,9 @@ function dragName(el) {
   if (!el || el.nodeType !== 1) return '';
   var aria = el.getAttribute('aria-label');
   if (aria && aria.trim()) return aria.trim();
-  var text = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+  if (richTextHost(el) === el) return getEnhancedFieldName(el) || ''; // its text is what the user typed
+  var text = window.TestSnapperEditors.holdsSecret(el) ? window.TestSnapperEditors.textOutside(el)
+    : (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
   if (text && text.length <= 60) return text;
   return getEnhancedFieldName(el) || '';
 }
@@ -1411,7 +1770,7 @@ function handleDrop(event) {
 function collectFormFields(root, out, depth) {
   out = out || [];
   depth = depth || 0;
-  var found = root.querySelectorAll('input, textarea, select');
+  var found = root.querySelectorAll('input, textarea, select, [contenteditable]');
   for (var i = 0; i < found.length; i++) out.push(found[i]);
   if (depth >= 8) return out;
   var all = root.querySelectorAll('*');
@@ -1426,13 +1785,20 @@ function coverSensitiveFields() {
   var masks = [];
   if (!redactor) return masks;
   var fields = collectFormFields(document);
+  if (document.designMode === 'on') fields.push(document.body); // an editor with no attribute to find it by
+  window.TestSnapperEditors.secrets().forEach(function(editor) { // or one the page has locked
+    if (editor.isConnected && fields.indexOf(editor) === -1) fields.push(editor);
+  });
   for (var i = 0; i < fields.length; i++) {
     var el = fields[i];
-    if (el.type === 'hidden' || el.type === 'checkbox' || el.type === 'radio' || !el.value) continue;
+    var isEditor = richTextHost(el) === el;
+    if (!isInputElement(el) && !isEditor) continue; // contenteditable="false", or inside another editor
+    if (el.type === 'hidden' || el.type === 'checkbox' || el.type === 'radio' || !fieldValue(el)) continue;
     // T-77: also cover a value the step text would mask (a card number typed
-    // into a plainly named field), not only fields named as sensitive.
-    var ignored = redactor.shouldIgnoreField(el);
-    if (!ignored && (el.tagName === 'SELECT' || redactor.maskValue(el.value, el, false) === el.value)) continue;
+    // into a plainly named field), not only fields named as sensitive. An
+    // editor can be the whole page, so one is covered only for its name.
+    var ignored = isSecretField(el);
+    if (!ignored && (isEditor || el.tagName === 'SELECT' || redactor.maskValue(el.value, el, false) === el.value)) continue;
     var r = el.getBoundingClientRect();
     if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.right < 0 || r.top > window.innerHeight || r.left > window.innerWidth) continue;
     var mask = document.createElement('div');
@@ -1454,6 +1820,11 @@ async function handleKeydown(event) {
   if (!event.isTrusted) return;
   if (event.key === 'Escape' && !event.isComposing) {
     recordEscape(deepTarget(event));
+    return;
+  }
+  const editor = richTextHost(deepTarget(event));
+  if (editor) {
+    noteEditorKey(editor, event);
     return;
   }
   if (event.key !== 'Enter' || event.isComposing ||
@@ -1559,16 +1930,17 @@ async function handleChange(event) {
       action = 'type';
       // Always run through redactor to catch PII in generic fields.
       // PERF-017: compute shouldIgnoreField once, reuse for both maskValue and isSensitive.
-      const isIgnored = redactor.shouldIgnoreField(element);
-      const maskedValue = redactor.maskValue(element.value, element, isIgnored);
-      isSensitive = maskedValue !== element.value || isIgnored;
+      const raw = fieldValue(element);
+      const isIgnored = isSecretField(element);
+      const maskedValue = redactor.maskValue(raw, element, isIgnored);
+      isSensitive = maskedValue !== raw || isIgnored;
       value = maskedValue;
     }
 
     // T-50: Chrome fires 'change' on Enter and on blur; text already recorded
     // (or typed while paused, T-51) is not a new step. The old check only
     // compared with the last interaction, which after Enter was the keypress.
-    if (action === 'type' && recordedValues.get(element) === element.value) return;
+    if (action === 'type' && recordedValues.get(element) === fieldValue(element)) return;
 
     if (isDuplicateInteraction(element, action, value)) {
       window.Logger?.debug('Skipping duplicate change');
@@ -1587,7 +1959,7 @@ async function handleChange(event) {
     attachLocators(stepData, element, 'change');
 
     if (action === 'type') {
-      recordedValues.set(element, element.value);
+      recordedValues.set(element, fieldValue(element));
       // A text field's change fires as focus leaves it, usually on the
       // mousedown of the next click. Opening the naming prompt then put an
       // overlay under the pointer that swallowed that click (the form never
@@ -1692,7 +2064,7 @@ function captureNavigation() {
   // Suppress when auto-capture is off, the nav sub-option is off, or a sensitive
   // field is active (avoid capturing PII on screen).
   const suppressScreenshot = !autoCaptureOn || !navOptIn ||
-    (activeEl && redactor && redactor.shouldIgnoreField(activeEl));
+    (activeEl && redactor && isSecretField(activeEl));
 
   const stepData = {
     action: 'navigate',
@@ -1833,6 +2205,36 @@ function hasPendingWork() {
     (modalQueue && modalQueue.length > 0);
 }
 
+/** Attach the recorder's listeners to this document, in place of any earlier ones. */
+function listenToPage() {
+  if (eventListenerController) eventListenerController.abort();
+  // Use AbortController for automatic cleanup
+  eventListenerController = new AbortController();
+  var signal = eventListenerController.signal;
+
+  document.addEventListener('click', handleClick, { capture: true, signal: signal });
+  document.addEventListener('mousedown', function(event) { if (event.isTrusted) noteEditorPress(); }, { capture: true, signal: signal });
+  ['beforeinput', 'paste', 'cut', 'drop'].forEach(function(type) {
+    document.addEventListener(type, handleBeforeInput, { capture: true, signal: signal });
+  });
+  document.addEventListener('input', handleInput, { capture: true, signal: signal });
+  document.addEventListener('change', handleChange, { capture: true, signal: signal });
+  document.addEventListener('focusout', handleFocusOut, { capture: true, signal: signal });
+  document.addEventListener('submit', handleSubmit, { capture: true, signal: signal });
+  document.addEventListener('keydown', handleKeydown, { capture: true, signal: signal });
+  // E-5: right-click and drag-and-drop.
+  document.addEventListener('contextmenu', handleContextMenu, { capture: true, signal: signal });
+  document.addEventListener('dragstart', handleDragStart, { capture: true, signal: signal });
+  document.addEventListener('drop', handleDrop, { capture: true, signal: signal });
+
+  // document.open() takes every listener off, and Chrome doesn't run the scripts
+  // again. Pages fill a frame without an address that way, also later on.
+  if (window === window.top) return;
+  if (pageWatcher) pageWatcher.disconnect();
+  pageWatcher = new MutationObserver(function() { if (eventListenerController) listenToPage(); });
+  pageWatcher.observe(document, { childList: true });
+}
+
 /**
  * Shared setup helper — called from both normal start and the async
  * session-fetch path to avoid the previously broken recursive startRecording call.
@@ -1860,19 +2262,9 @@ function _finishStartRecording(sessionId, isRestoring, startTime) {
     autoScreenshotInterval = null;
   }
 
-  // Use AbortController for automatic cleanup
-  eventListenerController = new AbortController();
-  var signal = eventListenerController.signal;
+  editorTyping = new WeakMap(); // what was typed before this recording isn't part of it
 
-  document.addEventListener('click', handleClick, { capture: true, signal: signal });
-  document.addEventListener('input', handleInput, { capture: true, signal: signal });
-  document.addEventListener('change', handleChange, { capture: true, signal: signal });
-  document.addEventListener('submit', handleSubmit, { capture: true, signal: signal });
-  document.addEventListener('keydown', handleKeydown, { capture: true, signal: signal });
-  // E-5: right-click and drag-and-drop.
-  document.addEventListener('contextmenu', handleContextMenu, { capture: true, signal: signal });
-  document.addEventListener('dragstart', handleDragStart, { capture: true, signal: signal });
-  document.addEventListener('drop', handleDrop, { capture: true, signal: signal });
+  listenToPage();
 
   // Pre-fetch iframe label context for cross-frame field name resolution (MED-010)
   if (fieldNameResolver && typeof fieldNameResolver.initFrameContext === 'function') {
@@ -1941,7 +2333,12 @@ function startRecording(sessionId, isRestoring, startTimeStr, settings) {
   if (startTimeStr === undefined) startTimeStr = null;
   if (settings === undefined) settings = {};
 
-  if (isRecording) return;
+  if (isRecording) {
+    // An empty frame keeps its window when it goes to an address of the same site,
+    // but the document is another one. The scripts then run in it once more.
+    if (window !== window.top && sessionId === currentSessionId) listenToPage();
+    return;
+  }
 
   isRecording = true;
   isPaused = false;
@@ -1993,6 +2390,7 @@ function resumeRecording() {
   if (isRecording) return;
   isRecording = true;
   isPaused = false;
+  editorTyping = new WeakMap(); // what was typed in an editor while paused is not recorded
   updateRecordingIndicator('RECORDING');
   window.Logger?.info('Content script: Recording resumed');
 }
@@ -2034,6 +2432,7 @@ function stopRecording() {
     modalTimeout = null;
   }
 
+  if (pageWatcher) { pageWatcher.disconnect(); pageWatcher = null; }
   // Abort all event listeners at once
   if (eventListenerController) {
     eventListenerController.abort();
@@ -2425,7 +2824,7 @@ if (!window.__testSnapperListenerBound) {
 var testSnapperFocusState = function() {
   var el = document.activeElement;
   return {
-    sensitive: !!(el && redactor && redactor.shouldIgnoreField(el)),
+    sensitive: !!(el && redactor && isSecretField(el)),
     focused: document.hasFocus()
   };
 };
@@ -2560,6 +2959,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         for (var fi = 0; fi < frames.length; fi++) {
           if (frames[fi].src && frames[fi].src === message.frameUrl) matched.push(frames[fi]);
         }
+        // Frames without an address of their own all say "about:blank": with several, it can't be told which one asks.
+        if (/^about:/.test(message.frameUrl) && frames.length > 1) matched = [];
         if (matched.length) {
           var f = matched[0];
           frameLabel = f.title || f.getAttribute('aria-label') || f.name || null;
@@ -2640,7 +3041,7 @@ chrome.storage.local.get('activeRecording').then(function(stored) {
 // `module`, so this does nothing in the extension.
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
-    commitInput, flushPendingInputs, handleClick, handleKeydown, handleChange, handleSubmit, handleInput, testSnapperFocusState,
+    commitInput, flushPendingInputs, handleClick, handleKeydown, handleChange, handleSubmit, handleBeforeInput, handleInput, handleFocusOut, testSnapperFocusState,
     handleContextMenu, handleDragStart, handleDrop, coverSensitiveFields,
     attachLocators,
     placePanel, processStepWithManualEntry, getEnhancedFieldName,

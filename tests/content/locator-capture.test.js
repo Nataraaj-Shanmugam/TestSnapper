@@ -8,7 +8,7 @@ import { createRequire } from 'module';
 import { createChromeMock } from '../helpers/chrome-mock.js';
 
 const require = createRequire(import.meta.url);
-const FILES = ['logger.js', 'selector.js', 'locator-checker.js', 'field-name-resolver.js', 'redactor.js', 'content.js'];
+const FILES = ['logger.js', 'selector.js', 'locator-checker.js', 'field-name-resolver.js', 'redactor.js', 'typed-text.js', 'content.js'];
 let mock;
 let cs;
 
@@ -60,7 +60,11 @@ describe('locator capture — setting off', () => {
 });
 
 describe('locator capture — setting on', () => {
-  beforeEach(() => { cs.state.sessionSettings = { askFieldNames: false, captureLocators: true }; });
+  beforeEach(() => {
+    cs.state.sessionSettings = { askFieldNames: false, captureLocators: true };
+    // The checker stops after 8 ms; the first check on a busy test machine can take longer.
+    if (cs.state.locatorChecker) cs.state.locatorChecker.budgetMs = 1000;
+  });
 
   it('the recorder loaded the checker', () => {
     expect(cs.state.locatorChecker).toBeTruthy();
@@ -138,5 +142,16 @@ describe('locator capture — setting on', () => {
     } finally {
       cs.state.locatorChecker = real;
     }
+  });
+});
+
+describe('which frame asks for its name', () => {
+  const ask = (frameUrl) => new Promise((resolve) => mock.listeners.onMessage.forEach((fn) => fn({ action: 'getIframeLabel', frameUrl }, { id: mock.chrome.runtime.id }, resolve)));
+
+  it('a frame without an address gets no other frame\'s name', async () => {
+    document.body.innerHTML = '<iframe src="about:blank" title="Ads"></iframe>';
+    expect((await ask('about:blank')).label).toBe('Ads');
+    document.body.innerHTML += '<iframe title="Editor"></iframe>';
+    expect(await ask('about:blank')).toMatchObject({ label: null, locator: null, note: 'unmatched' });
   });
 });

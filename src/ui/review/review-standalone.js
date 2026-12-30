@@ -392,16 +392,16 @@ async function loadSession() {
       if (input) input.value = sessionData[key] || '';
     }
 
-    // Author — default to the last-used author (convenience) when this
-    // session doesn't have one set yet.
-    let author = sessionData.author || '';
-    if (!author) {
-      try {
-        const stored = await chrome.storage.local.get('lastAuthor');
-        author = stored.lastAuthor || '';
-      } catch (_) { /* ignore — leave blank */ }
-    }
-    sessionAuthorInput.value = author;
+    // Author: what the session holds and nothing else, since exports use that.
+    // A new recording gets the last author at Start (background.js). For a
+    // session without one (older, restored, left blank) it is only offered.
+    sessionAuthorInput.value = sessionData.author || '';
+    try {
+      const { lastAuthor } = await chrome.storage.local.get('lastAuthor');
+      const offer = document.createElement('option');
+      offer.value = lastAuthor || '';
+      document.getElementById('lastAuthor').replaceChildren(...(lastAuthor ? [offer] : []));
+    } catch (_) { /* no suggestion */ }
 
     // Start/End Time — Start defaults to createdAt, End defaults to now for
     // legacy sessions recorded before these fields existed (new sessions
@@ -477,7 +477,8 @@ async function saveSessionAuthor() {
     author = author.replace(/[\x00-\x1F\x7F]/g, '').substring(0, 200);
     sessionAuthorInput.value = author;
 
-    if (sessionData) {
+    // Only passing through the empty box must not forget the name for the next recording.
+    if (sessionData && author !== (sessionData.author || '')) {
       sessionData.author = author;
       await storage.updateSession(sessionData);
       // Remember as a convenience default for the next session.
@@ -755,6 +756,8 @@ async function resolveScreenshotUrl(asset) {
 
 async function renderSteps() {
   const container = stepsContainer;
+  // Every delete, undo and add ends here, and each can change what is selected.
+  updateBulkDeleteButton();
 
   if (!stepsData || stepsData.length === 0) {
     container.innerHTML = '<div class="loading" style="text-align: center; padding: 40px;">No steps recorded. Start a session to see steps here!</div>';
@@ -992,11 +995,12 @@ async function setVerdict(stepId, verdict) {
   const next = step.verdict === verdict ? null : verdict;
   const previous = step.verdict;
   saveToHistory('edit');
-  if (next) step.verdict = next; else delete step.verdict;
+  // undefined, not deleted: updateStep merges, so a missing field would stay stored.
+  step.verdict = next || undefined;
   try {
     await trackWrite(storage.updateStep(step));
   } catch (err) {
-    if (previous) step.verdict = previous; else delete step.verdict;
+    step.verdict = previous;
     showMessage(`Couldn't save the result — ${err.message}`, 'error');
   }
   const card = document.querySelector(`.step-card[data-step-id="${CSS.escape(stepId)}"]`);
@@ -1558,9 +1562,10 @@ function handleCheckboxChange(e) {
 }
 
 function updateBulkDeleteButton() {
-  const checkedCount = document.querySelectorAll('.step-checkbox:checked').length;
+  // From the steps, as handleBulkDelete reads them, not from the checkboxes:
+  // the cards may be about to be redrawn, or hidden behind the table.
   if (bulkDeleteBtn) {
-    bulkDeleteBtn.disabled = checkedCount === 0;
+    bulkDeleteBtn.disabled = !stepsData.some(s => s.selected);
   }
 }
 
@@ -1833,7 +1838,8 @@ async function handleTableCellEdit(e) {
   const previousNeedsName = step.needsName;
   step[field] = newVal;
   // Naming the field resolves a deferred "Name later" (F-4).
-  if (field === 'fieldName' && newVal) delete step.needsName;
+  // undefined, not deleted: updateStep merges, so a missing field would stay stored.
+  if (field === 'fieldName' && newVal) step.needsName = undefined;
   try {
     await trackWrite(storage.updateStep(step));
   } catch (err) {

@@ -85,6 +85,23 @@ describe('T-78: validateBackup', () => {
     expect(c.sequence).toBeUndefined();
   });
 
+  it('keeps only the kind of a data: address, and every other address as it is', () => {
+    const page = 'data:text/html,<input type="password" value="zq81-pw">';
+    const other = 'https://a.test/p?token=kept-as-before';
+    const data = { meta: {}, sessions: [goodSession({ env: { url: page }, steps: [
+      { id: 'aaaa1111', action: 'click', url: page },
+      { id: 'bbbb2222', action: 'navigate', url: page, value: page },
+      { id: 'cccc3333', action: 'navigate', url: other, value: other },
+      { id: 'dddd4444', action: 'click' },
+    ] })] };
+    validateBackup(data);
+    expect(JSON.stringify(data)).not.toContain('zq81');
+    const { env, steps: [a, b, c, d] } = data.sessions[0];
+    expect([env.url, a.url, b.url, b.value]).toEqual(Array(4).fill('data:text/html'));
+    expect([c.url, c.value]).toEqual([other, other]);
+    expect(d).toEqual({ id: 'dddd4444', action: 'click' });
+  });
+
   it.each([
     ['a path in the session id', { sessionId: '../../etc' }],
     ['a dotted session id', { sessionId: 'abc.def' }],
@@ -117,6 +134,13 @@ describe('T-78: validateBackup', () => {
     expect(s.steps[0].value).toBe('');
     expect(s.steps[0].screenshotFile).toBeUndefined();
     expect(s.steps[1].screenshotFile).toBe('screenshots/bbbb2222.jpg');
+  });
+
+  it('the "Ended unexpectedly" mark can only be true or false', () => {
+    const restored = (incomplete) => validateBackup({ meta: {}, sessions: [{ sessionId: 's1', steps: [], incomplete }] }).sessions[0];
+    expect(restored(true).incomplete).toBe(true);
+    expect(restored('<img src=x onerror=alert(1)>').incomplete).toBe(false);
+    expect('incomplete' in validateBackup({ meta: {}, sessions: [{ sessionId: 's1' }] }).sessions[0]).toBe(false);
   });
 
   it('ids accept real UUIDs and legacy test ids, nothing path-like', () => {

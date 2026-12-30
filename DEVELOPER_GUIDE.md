@@ -13,6 +13,7 @@ src/content/                   Recorder, attached to pages only while recording 
   locator-checker.js           Capture locators (1.1.11): builds and live-checks step.locators
   field-name-resolver.js       Readable field names: ordered strategies (form fields by label,
                                buttons and links by their own text); form submits (resolveForm)
+  typed-text.js                What the user typed in a rich-text editor, from their own input events
   redactor.js                  Sensitive-field detection, value masks, screenshot covers
   content.js                   Event capture, floating panel, field-name prompt
 src/core/                      ES modules shared by the worker and the extension pages
@@ -21,7 +22,7 @@ src/core/                      ES modules shared by the worker and the extension
   flush-utils.js               Which sessions still need flushing to the folder
   export-service.js            DOCX / PDF / CSV / JSON / Markdown
   image-processor.js           Compression, PNG/JPEG choice
-  privacy-utils.js             Worker-side masking backstop, URL sanitising
+  privacy-utils.js             Worker-side masking backstop, URL sanitising (`data:` addresses: kind only)
   recorder-utils.js            Duplicate detection, API-call filter, settings validation
   storage-keys.js              Every storage key name
   compression.js, logger.js, utils.js, quota-monitor.js, schema-migrator.js, orphan-cleaner.js
@@ -62,6 +63,8 @@ Popup ──stopRecording───▶ Background ──flushPendingInputs──�
 ### Start
 1. Create the session and persist `{ sessionId, tabId, state }` as `activeRecording`.
 2. Register the recorder (`registerRecorderScripts`, all frames) and inject it into the open tab.
+   `matchOriginAsFallback` adds frames without an address of their own (`about:blank`, `srcdoc`,
+   `blob:`, `data:`). Chrome before 119 refuses the option, so it is then registered without it.
 3. Attach API capture if it's on, then message the tab.
 
 `clearActiveRecording()` unregisters the recorder whenever a recording ends: on stop, on a failed

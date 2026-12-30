@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { sanitizeUrl, maskGenericPII, sanitizeSessionEnv } from '../../src/core/privacy-utils.js';
+import { sanitizeUrl, maskGenericPII, sanitizeSessionEnv, dropPageContentOfStep } from '../../src/core/privacy-utils.js';
 
 // ──────────────────────────────────────────────
 // sanitizeUrl (SEC-1 / SEC-6)
@@ -95,5 +95,38 @@ describe('sanitizeSessionEnv', () => {
     expect(sanitizeSessionEnv(clean)).toBe(clean);
     const legacy = { sessionId: 'old' };
     expect(sanitizeSessionEnv(legacy)).toBe(legacy);
+  });
+});
+
+describe('a data: address is the page itself: only its kind is kept', () => {
+  it.each([
+    ['data:text/html,<p>Your key: zq81-key</p><input type="password" value="zq81-pw">', 'data:text/html'],
+    ['data:text/html;charset=utf-8,zq81', 'data:text/html'],
+    ['data:text/html;base64,PHA+enE4MTwvcD4=', 'data:text/html'],
+    ['DATA:Text/HTML,zq81', 'data:text/html'],
+    ['  data:text/html,zq81', 'data:text/html'],
+    ['da\nta:text/html,zq81', 'data:text/html'],
+    ['data:text/html,zq81?token=x#zq81', 'data:text/html'],
+    ['data:image/svg+xml,<svg>zq81</svg>', 'data:image/svg+xml'],
+    ['data:,zq81', 'data:'],
+    ['data:;base64,enE4MQ==', 'data:'],
+    ['data:zq81 text/html,zq81', 'data:'],
+    ['data:text/html', 'data:text/html'],
+    ['data:', 'data:'],
+    ['data:text/html,100%', 'data:text/html'],
+  ])('%s', (url, kept) => {
+    expect(sanitizeUrl(url)).toBe(kept);
+    expect(sanitizeUrl(kept)).toBe(kept);
+    expect(sanitizeSessionEnv({ env: { url, title: 'T' } }).env).toEqual({ url: kept, title: 'T' });
+    expect(dropPageContentOfStep({ action: 'navigate', url, value: url })).toEqual({ action: 'navigate', url: kept, value: kept });
+    expect(dropPageContentOfStep({ action: 'type', url, value: url })).toEqual({ action: 'type', url: kept, value: url });
+  });
+
+  it.each([
+    'https://a.test/p?q=data:text/html,x', 'https://data.test/data:x', 'http://127.0.0.1:8080/x', 'about:blank', 'about:srcdoc',
+    'blob:https://a.test/0f8fad5b-d9cb-469f-a165-70867728950e', 'blob:null/0f8fad5b-d9cb-469f-a165-70867728950e', 'file:///C:/x.html', '/data:x', 'database/list',
+  ])('%s stays as it is', (url) => {
+    expect(sanitizeUrl(url)).toBe(url);
+    expect(dropPageContentOfStep({ action: 'navigate', url, value: url })).toEqual({ action: 'navigate', url, value: url });
   });
 });

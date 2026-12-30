@@ -5,6 +5,10 @@
  */
 const HEADLESS = process.env.HEADLESS === '1';
 
-const browserMode = HEADLESS ? { headless: true, channel: 'chromium' } : { headless: false };
+// CHROME_PATH runs the tests in another Chromium, such as an older one.
+const browserMode = {
+  ...(HEADLESS ? { headless: true, channel: 'chromium' } : { headless: false }),
+  ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}),
+};
 
 module.exports = { HEADLESS, browserMode };

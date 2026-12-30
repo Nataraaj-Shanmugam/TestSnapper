@@ -1,6 +1,6 @@
 # Privacy Policy for TestSnapper
 
-_Last updated: 2 December 2026_
+_Last updated: 30 December 2026_
 
 TestSnapper is a Chrome extension that records your interactions with web pages while you test them
 and turns them into step-by-step documentation. This policy explains what it handles and where that
@@ -12,7 +12,11 @@ Only while you are recording, and only in the tab you started recording in, Test
 
 - the actions you take — clicks and right-clicks, typing, selections, checkbox changes, form
   submits, Enter and Escape key presses, drag and drop, and page navigation;
-- the name of the field or button involved, the value you typed or chose, and the page URL;
+- the name of the field or button involved, the value you typed or chose, and the page URL (of a
+  `data:` address, which holds the page itself, only its kind). In a
+  rich-text editor (the kind used for messages and documents) that is the part you typed, pasted
+  or dropped, with the whole of any word you changed, not text that was already there
+  or that the page or another person adds. A name you pick from a list the page shows is included;
 - screenshots of the visible tab, when you take one or turn on automatic capture;
 - if you turn on **API Call Capture** (off by default): the HTTP method, URL and status code of
   XHR/fetch requests made by the recorded tab, with tokens removed from the URL and personal data
@@ -27,7 +31,8 @@ It also keeps what you add yourself on the review page — step names, Pass/Fail
 report details (test case ID, build, environment, ticket) and any image you attach to a step.
 
 It records nothing when you are not recording and nothing from other tabs. While a recording runs,
-the recorder is attached to the pages and frames that load, but only the recorded tab's actions are
+the recorder is attached to the pages and frames that load (from Chrome 119 also frames without an
+address of their own), but only the recorded tab's actions are
 kept. If you close the recorded tab, the recording stops and its steps are saved.
 
 ## 2. What is masked before saving
@@ -38,7 +43,7 @@ again in the extension's background process:
 - passwords (including one shown with a "show password" button), PINs, one-time and verification
   codes, security codes, and fields named or labelled as card numbers, IBANs, SSNs, tax IDs,
   passports, driver's licences, bank or routing numbers, private or access keys, or dates of birth —
-  including fields inside web components;
+  including fields inside web components and fields without a name of their own next to such words;
 - card numbers that pass a checksum, Social Security numbers, phone numbers, email addresses and dates
   written like `03/14/1985`, wherever they appear;
 - tokens, keys, signatures and codes in page URLs, under any spelling (for example `?token=`,
@@ -49,7 +54,9 @@ again in the extension's background process:
 numbers, security codes, ID numbers — and names and addresses if you turn that option on), and
 fields holding a value the step text masks (such as a card number or email address), are
 covered with a black box in every screenshot, and screenshots are skipped while such a field is
-focused. Sensitive text shown elsewhere on the page — in a table or a message — is not detected, so
+focused. A rich-text editor is covered when its name marks
+it as sensitive; a card number or email address inside other text there is masked in the step but not
+covered in a screenshot. Sensitive text shown elsewhere on the page — in a table or a message — is not detected, so
 a screenshot can still show it. The review page's Privacy Audit lists masked steps that have a
 screenshot, and *Hide an area* lets you black out anything else before you export.
 

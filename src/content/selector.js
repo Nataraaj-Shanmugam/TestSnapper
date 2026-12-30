@@ -6,12 +6,90 @@
 // Guard against re-injection SyntaxError — class declaration is lexical (not hoisted),
 // so re-running this script in the same context would throw "Identifier already declared".
 // Wrap with a guard so injection is idempotent.
-if (typeof window !== 'undefined' && window.SelectorEngine) {
+if (typeof window !== 'undefined' && window.SelectorEngine && window.TestSnapperEditors) {
   // Already defined — skip re-declaration entirely.
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = { SelectorEngine: window.SelectorEngine };
   }
 } else {
+
+/**
+ * Rich-text editors (contenteditable, or a document in design mode). The one
+ * test for them, used by every content script: their text is what the user
+ * typed, so it must never serve as a name, a label or a locator.
+ *
+ * An editor the user typed in is remembered. Click-to-edit fields turn
+ * contenteditable off on Enter or when the focus leaves, before the typing
+ * step is made; asking the page again then took the typed text for a label.
+ */
+const TestSnapperEditors = {
+  _typedIn: new WeakSet(),
+
+  /** The outermost editor an element is, or sits in; else null. A real input inside one is an input. */
+  host(element) {
+    if (!element || element.nodeType !== 1 || /^(input|textarea|select)$/i.test(element.tagName)) return null;
+    if (element.isContentEditable) {
+      let host = element;
+      while (host.parentElement && host.parentElement.isContentEditable) host = host.parentElement;
+      // A document in design mode is editable from <html> down; the body is the editor.
+      const doc = host.ownerDocument;
+      return host === doc.documentElement ? doc.body : host;
+    }
+    for (let node = element; node; node = node.parentElement) {
+      if (this._typedIn.has(node)) return node.isContentEditable ? null : node;
+    }
+    return null;
+  },
+
+  isEditor(element) {
+    return !!element && this.host(element) === element;
+  },
+
+  remember(editor) { this._typedIn.add(editor); },
+  forget(editor) { this._typedIn.delete(editor); },
+
+  /**
+   * Editors that were typed in and are named as a secret. The page can take the
+   * name away when it locks the editor; what was typed is a secret all the same.
+   */
+  secrets() { return this._secrets.map((ref) => ref.deref()).filter(Boolean); },
+  isSecret(editor) { return this.secrets().includes(editor); },
+  keepSecret(editor) {
+    if (!this.isSecret(editor)) this._secrets = this.secrets().concat(editor).map((e) => new WeakRef(e));
+  },
+  _secrets: [],
+
+  /** Set by content.js: does an editor's name mark a secret? */
+  isNamedSecret: null,
+  _asking: false,
+
+  /**
+   * Is a secret in an editor inside this element (a clicked card), so that the
+   * element's text would give it away? It may have been there before anyone typed.
+   */
+  holdsSecret(element) {
+    if (this.secrets().some((editor) => element.contains(editor))) return true;
+    if (!this.isNamedSecret || this._asking) return false; // finding an editor's name asks for texts around it
+    const inside = element.querySelectorAll('[contenteditable]');
+    if (inside.length > 200) return true; // too many to ask about one by one: a sheet of editable cells
+    this._asking = true;
+    try {
+      return Array.from(inside).some((el) => this.host(el) === el && el.textContent.trim() && this.isNamedSecret(el));
+    } catch (e) {
+      return true;
+    } finally {
+      this._asking = false;
+    }
+  },
+
+  /** An element's text without that of the editors in it. */
+  textOutside(element) {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let text = '';
+    while (walker.nextNode()) if (!this.host(walker.currentNode.parentElement)) text += walker.currentNode.data;
+    return text.replace(/\s+/g, ' ').trim();
+  }
+};
 
 class SelectorEngine {
   constructor() {
@@ -558,6 +636,8 @@ class SelectorEngine {
   }
 
   _addTextSelectors(element, candidates) {
+    // An editor's text is typed, private and about to change
+    if (TestSnapperEditors.isEditor(element) || TestSnapperEditors.holdsSecret(element)) return;
     const tag = element.tagName.toLowerCase();
     const text = (element.innerText || element.textContent || '').trim();
 
@@ -1068,6 +1148,12 @@ class SelectorEngine {
       return element.placeholder || element.getAttribute('aria-label') || '';
     }
 
+    // An editor's text is what the user typed: the same privacy rule.
+    if (TestSnapperEditors.isEditor(element)) {
+      return element.getAttribute('aria-label') || '';
+    }
+    if (TestSnapperEditors.holdsSecret(element)) return TestSnapperEditors.textOutside(element).slice(0, 50);
+
     if (tag === 'button') {
       return (element.innerText || element.textContent || '').trim();
     }
@@ -1153,6 +1239,7 @@ class SelectorEngine {
 // Make globally available for content script
 if (typeof window !== 'undefined') {
   window.SelectorEngine = SelectorEngine;
+  window.TestSnapperEditors = TestSnapperEditors;
 }
 
 if (typeof module !== 'undefined' && module.exports) {

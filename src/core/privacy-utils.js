@@ -56,13 +56,45 @@ function stripSensitiveParams(query) {
 }
 
 /**
+ * A `data:` address is no address but the page itself: its text, and any value
+ * already filled in. Only its kind is kept ("data:text/html"); every other
+ * address comes back as it is.
+ * @param {string} url
+ * @returns {string}
+ */
+export function dropPageContent(url) {
+  // What was kept before ("data:text/html") stays the same.
+  // Browsers skip spaces and line breaks here, and capitals don't matter.
+  const start = typeof url === 'string' ? url.slice(0, 200).replace(/^[\0-\x20]+|[\t\n\r]+/g, '') : '';
+  if (!/^data:/i.test(start)) return url;
+  const kind = /^data:([a-z0-9.+-]{1,40}\/[a-z0-9.+-]{1,60})(?:[;,]|$)/i.exec(start);
+  return `data:${kind ? kind[1].toLowerCase() : ''}`;
+}
+
+/** The same for a stored step: its page address, and a Navigate step's value. */
+export function dropPageContentOfStep(step) {
+  if (!step || typeof step !== 'object') return step;
+  const out = { ...step };
+  if (typeof out.url === 'string') out.url = dropPageContent(out.url);
+  if (out.action === 'navigate' && typeof out.value === 'string') out.value = dropPageContent(out.value);
+  return out;
+}
+
+/** And for a session: the address the recording started on. */
+export function dropPageContentOfSession(session) {
+  if (!session || !session.env || typeof session.env.url !== 'string') return session;
+  return { ...session, env: { ...session.env, url: dropPageContent(session.env.url) } };
+}
+
+/**
  * Strip sensitive query parameters from a URL, preserving everything else.
  * Applied at CAPTURE time (server-side, in the background) so tokens are never
  * written to storage/backups — not just masked at export (SEC-1 / SEC-6).
  *
  * T-76: also covers every fragment parameter (`#token_type=Bearer&access_token=…`),
  * a query inside a hash route (`#/reset?token=…`), and credentials written into
- * the URL itself (`https://user:pass@host`).
+ * the URL itself (`https://user:pass@host`). Of a `data:` address only the kind
+ * is left (dropPageContent).
  *
  * @param {string} url
  * @returns {string} URL with sensitive query params removed, or the original
@@ -70,6 +102,8 @@ function stripSensitiveParams(query) {
  */
 export function sanitizeUrl(url) {
   if (!url || typeof url !== 'string') return url || '';
+  const kind = dropPageContent(url);
+  if (kind !== url) return kind;
   try {
     const parsed = new URL(url);
     if (parsed.username || parsed.password) {

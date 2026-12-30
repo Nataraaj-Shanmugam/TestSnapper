@@ -242,6 +242,7 @@ const CONTENT_SCRIPT_FILES = [
   'src/content/locator-checker.js',
   'src/content/field-name-resolver.js',
   'src/content/redactor.js',
+  'src/content/typed-text.js',
   'src/content/content.js'
 ];
 
@@ -257,14 +258,23 @@ async function registerRecorderScripts() {
   try {
     const existing = await chrome.scripting.getRegisteredContentScripts({ ids: [RECORDER_SCRIPT_ID] });
     if (existing.length) return;
-    await chrome.scripting.registerContentScripts([{
+    const recorder = {
       id: RECORDER_SCRIPT_ID,
       matches: ['<all_urls>'],
       js: CONTENT_SCRIPT_FILES,
       runAt: 'document_end',
       allFrames: true,
       persistAcrossSessions: true
-    }]);
+    };
+    try {
+      // Also in frames without an address of their own (about:blank, srcdoc, blob:, data:),
+      // which some rich-text editors use. Chrome has had this option since version 119.
+      await chrome.scripting.registerContentScripts([{ ...recorder, matchOriginAsFallback: true }]);
+    } catch (err) {
+      // An older Chrome refuses an option it doesn't know: record there as before.
+      Logger.debug('Recorder registered without matchOriginAsFallback:', err);
+      await chrome.scripting.registerContentScripts([recorder]);
+    }
   } catch (err) {
     Logger.warn('Could not register recorder content scripts:', err);
   }
@@ -555,6 +565,16 @@ async function clearBufferForSession(sessionId) {
 
 // ==================== Session Management ====================
 
+/** The author last entered on a review page: the default for a new recording. */
+async function lastAuthor() {
+  try {
+    const { lastAuthor: author } = await chrome.storage.local.get('lastAuthor');
+    return typeof author === 'string' ? author : '';
+  } catch (_) {
+    return '';
+  }
+}
+
 async function createSession(tabInfo) {
   const sessionId = Utils.generateUUID();
   const session = {
@@ -563,7 +583,7 @@ async function createSession(tabInfo) {
     // Report metadata (user-editable on the review page): startTime defaults
     // to the moment recording began; endTime is set when recording stops.
     startTime: new Date().toISOString(),
-    author: '',
+    author: await lastAuthor(),
     env: {
       url: sanitizeUrl(tabInfo.url), // T-02: the start URL skipped the SEC-1 sanitiser
       title: tabInfo.title,

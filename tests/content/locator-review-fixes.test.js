@@ -9,7 +9,7 @@ import { sanitizeLocators, locatorTextIsUnsafe, locatorLines } from '../../src/c
 import { maskGenericPII } from '../../src/core/privacy-utils.js';
 
 const require = createRequire(import.meta.url);
-const FILES = ['logger.js', 'selector.js', 'locator-checker.js', 'field-name-resolver.js', 'redactor.js', 'content.js'];
+const FILES = ['logger.js', 'selector.js', 'locator-checker.js', 'field-name-resolver.js', 'redactor.js', 'typed-text.js', 'content.js'];
 const cssEscape = (value) => String(value).replace(/[^a-zA-Z0-9_-]/g, (c) => `\\${c}`);
 
 let mock;

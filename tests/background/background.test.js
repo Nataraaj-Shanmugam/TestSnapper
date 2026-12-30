@@ -66,6 +66,34 @@ describe('background — recording lifecycle', () => {
     expect(mock.registered.size).toBe(0);
   });
 
+  it('registers the recorder for frames without an address of their own too', async () => {
+    await start();
+    expect(mock.registered.get('testsnapper-recorder')).toMatchObject({ allFrames: true, matches: ['<all_urls>'], matchOriginAsFallback: true });
+  });
+
+  it('records as before in a Chrome that does not know that option (before 119)', async () => {
+    const { registerContentScripts } = mock.chrome.scripting;
+    const register = registerContentScripts.getMockImplementation();
+    registerContentScripts.mockImplementation((list) => {
+      if ('matchOriginAsFallback' in list[0]) throw new TypeError("Error at parameter 'scripts': Error at index 0: Unexpected property: 'matchOriginAsFallback'.");
+      return register(list);
+    });
+    await start();
+    const recorder = mock.registered.get('testsnapper-recorder');
+    expect(recorder).toMatchObject({ allFrames: true, matches: ['<all_urls>'], persistAcrossSessions: true });
+    expect(recorder).not.toHaveProperty('matchOriginAsFallback');
+    await send({ action: 'stopRecording', tabId: TAB });
+    expect(mock.registered.size).toBe(0);
+  });
+
+  it('gives a new recording the author last entered, and none when there is none', async () => {
+    const authorOf = async (sessionId) => (await send({ action: 'getSession', sessionId })).session.author;
+    expect(await authorOf(await start())).toBe('');
+    await send({ action: 'stopRecording', tabId: TAB });
+    await mock.chrome.storage.local.set({ lastAuthor: 'Asha Tester' });
+    expect(await authorOf(await start())).toBe('Asha Tester');
+  });
+
   it('asks the page to flush pending typing before it stops (text typed just before Stop)', async () => {
     await start();
     mock.chrome.tabs.sendMessage.mockClear();
