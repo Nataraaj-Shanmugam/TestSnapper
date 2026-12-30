@@ -547,6 +547,19 @@ describe('replacing selected text in an editor', () => {
     }
   });
 
+  it('with the same text is no step when the page did it, and is one when typed letter by letter', async () => {
+    document.body.innerHTML = EDITOR;
+    const ed = $('#ed');
+    ed.textContent = 'on';
+    edit(ed, [0, 2], 'insertText', 'on', { ownKeys: true });
+    await cs.flushPendingInputs();
+    expect(values()).toEqual(['on']);
+    edit(ed, [2, 2], 'insertText', ' and off');
+    ed.textContent = 'on'; // put back by the page
+    await cs.flushPendingInputs();
+    expect(values()).toEqual(['on', 'on and off']);
+  });
+
   it('leaves out the rest of the text, also when the page hides some of it', async () => {
     document.body.innerHTML = EDITOR;
     const ed = $('#ed');

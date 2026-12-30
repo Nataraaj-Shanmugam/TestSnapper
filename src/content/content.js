@@ -1112,9 +1112,11 @@ function userMadeIt(st, part) {
  */
 function pageTookText(editor, st, text) {
   if (USER_DELETES.test(st.by)) return false;
-  if (!text || text === st.start) return true;
-  if (!st.enter) return false;
+  if (!text) return true;
   var part = changedPart(editor, st.text, text);
+  // Back to the start; but by typing the same letters again, it is the user's.
+  if (text === st.start) return !st.by || part.newEnd === part.at;
+  if (!st.enter) return false;
   return part.newEnd === part.at && !!st.text.slice(part.at, part.oldEnd).trim();
 }
 
@@ -1193,6 +1195,14 @@ function noteEditorInput(editor, event) {
   st.by = event.inputType || 'input';
   noteChange(editor, st, text);
   st.by = '';
+}
+
+/** Before a step is made: a change not read yet may be somewhere else in the text, and is then its own step. */
+function noteEditorDone(editor) {
+  var st = editorTyping.get(editor);
+  if (!st || !st.by) return;
+  var text = richText(editor);
+  if (text !== st.text && !pageTookText(editor, st, text)) noteChange(editor, st, text);
 }
 
 /** What was typed since the last step, or null; a step now has it. */
@@ -1628,6 +1638,7 @@ async function commitInput(element, opts) {
   var immediate = !!(opts && opts.immediate);
   var isRich = isRichText(element);
   try {
+      if (isRich && !(opts && opts.asNoted)) noteEditorDone(element);
       // P2-11: the entry was only deleted on the success path, so the two
       // early returns below (duplicate input, and a skipped/timed-out
       // field-name modal) orphaned it. pendingInputs is keyed by the element
