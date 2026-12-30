@@ -199,7 +199,7 @@ class TypedText {
       return undefined;
     }
     // The page corrected it on the way in: a straight quote to a curly one.
-    if (how.instant && length && length <= out + wanted.length && this._allOwn(start, out) && oneWord(change.text, now, start, length)) {
+    if (how.instant && length && length <= out + wanted.length && this._allOwn(start, out) && oneWord(change.text, start, length)) {
       return put(start, out, length);
     }
     // Dragged from elsewhere in the editor, or typed over a selection: first the old text goes.
@@ -463,7 +463,7 @@ function afterChars(text, n) {
 }
 
 /** Is this stretch of characters one word in the text? */
-function oneWord(text, chars, at, length) {
+function oneWord(text, at, length) {
   const place = places(text);
   return !/\s/.test(text.slice(place[at], place[at + length - 1] + 1));
 }
