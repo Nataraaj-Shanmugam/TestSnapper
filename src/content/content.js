@@ -2959,6 +2959,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         for (var fi = 0; fi < frames.length; fi++) {
           if (frames[fi].src && frames[fi].src === message.frameUrl) matched.push(frames[fi]);
         }
+        // Frames without an address of their own all say "about:blank": with several, it can't be told which one asks.
+        if (/^about:/.test(message.frameUrl) && frames.length > 1) matched = [];
         if (matched.length) {
           var f = matched[0];
           frameLabel = f.title || f.getAttribute('aria-label') || f.name || null;

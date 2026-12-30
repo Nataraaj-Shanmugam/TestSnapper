@@ -144,3 +144,14 @@ describe('locator capture — setting on', () => {
     }
   });
 });
+
+describe('which frame asks for its name', () => {
+  const ask = (frameUrl) => new Promise((resolve) => mock.listeners.onMessage.forEach((fn) => fn({ action: 'getIframeLabel', frameUrl }, { id: mock.chrome.runtime.id }, resolve)));
+
+  it('a frame without an address gets no other frame\'s name', async () => {
+    document.body.innerHTML = '<iframe src="about:blank" title="Ads"></iframe>';
+    expect((await ask('about:blank')).label).toBe('Ads');
+    document.body.innerHTML += '<iframe title="Editor"></iframe>';
+    expect(await ask('about:blank')).toMatchObject({ label: null, locator: null, note: 'unmatched' });
+  });
+});

@@ -887,21 +887,24 @@ test('AC16 Route changes in a single-page app, and Back, add Navigate steps', as
 
 /** What each frame holds: a box and a button of its own. */
 const inFrame = (n) => `<label>Note ${n} <input id="t"></label> <button type="button">Press ${n}</button>`;
-/** [what kind, whether Chrome before 119 records it on a page opened while recording, how the page makes it] */
+/**
+ * [what kind, when Chrome before 119 records it, how the page makes it]
+ * 'open': only in a page already open at Start; 'always'; or 'never'.
+ */
 const FRAMES = [
-  ['srcdoc', false, 'f.srcdoc = html;'],
-  ['empty, filled at once', false, 'add(); f.contentDocument.body.innerHTML = html;'],
-  ['empty, filled later', false, 'add(); later(() => { f.contentDocument.body.innerHTML = html; });'],
-  ['written at once', false, 'add(); write();'],
-  ['written later', false, 'add(); later(write);'],
-  ['written twice', false, 'add(); write(); later(write);'],
-  ['added later', false, 'f.srcdoc = html; later(add);'],
-  ['sandboxed', false, 'f.sandbox = "allow-scripts"; f.srcdoc = html;'],
-  ['blob', false, 'f.src = URL.createObjectURL(new Blob([html], { type: "text/html" }));'],
-  ['data', false, 'f.src = "data:text/html," + encodeURIComponent(html);'],
-  ['in another frame', false, 'f.srcdoc = `<iframe></iframe><scr${"ipt"}>document.querySelector("iframe").contentDocument.body.innerHTML = ${JSON.stringify(html)};</scr${"ipt"}>`;'],
-  ['same site', true, 'f.src = `/in-frame-${n}`;'],
-  ['empty, then the same site', true, 'add(); later(() => { f.src = `/in-frame-${n}`; });'],
+  ['srcdoc', 'open', 'f.srcdoc = html;'],
+  ['empty, filled at once', 'open', 'add(); f.contentDocument.body.innerHTML = html;'],
+  ['empty, filled later', 'open', 'add(); later(() => { f.contentDocument.body.innerHTML = html; });'],
+  ['written at once', 'open', 'add(); write();'],
+  ['written later', 'open', 'add(); later(write);'],
+  ['written twice', 'open', 'add(); write(); later(write);'],
+  ['added later', 'open', 'f.srcdoc = html; later(add);'],
+  ['sandboxed', 'open', 'f.sandbox = "allow-scripts"; f.srcdoc = html;'],
+  ['blob', 'never', 'f.src = URL.createObjectURL(new Blob([html], { type: "text/html" }));'],
+  ['data', 'never', 'f.src = "data:text/html," + encodeURIComponent(html);'],
+  ['in another frame', 'open', 'f.srcdoc = `<iframe></iframe><scr${"ipt"}>document.querySelector("iframe").contentDocument.body.innerHTML = ${JSON.stringify(html)};</scr${"ipt"}>`;'],
+  ['same site', 'always', 'f.src = `/in-frame-${n}`;'],
+  ['empty, then the same site', 'always', 'add(); later(() => { f.src = `/in-frame-${n}`; });'],
 ];
 const framesPage = () => `<div id="all"></div><script>const later = (what) => setTimeout(what, 700);
   ${FRAMES.map(([kind, , how], n) => `{ const n = ${n}; const html = ${JSON.stringify(inFrame(n))}; const f = document.createElement('iframe');
@@ -939,14 +942,15 @@ for (const [when, opened] of [['opened while recording', true], ['already open a
     const steps = await kit.steps(sessionId);
     const got = inFrames(steps);
     console.log(`FRAMES ${when}, Chrome ${chromeVersion()} ${JSON.stringify(got)}`);
-    const old = opened && chromeVersion() < 119;
-    expect(got).toEqual(Object.fromEntries(FRAMES.map(([kind, before]) => [kind, old && !before ? [] : ['type', 'click']])));
+    const recorded = (before) => chromeVersion() >= 119 || before === 'always' || (before === 'open' && !opened);
+    expect(got).toEqual(Object.fromEntries(FRAMES.map(([kind, before]) => [kind, recorded(before) ? ['type', 'click'] : []])));
     // The frames' own loading is no step, and nothing is there twice.
     expect(steps.filter((s) => s.action === 'navigate')).toHaveLength(opened ? 2 : 1);
   });
 }
 
 test('Not in the list: secrets in frames without an address are stored and exported nowhere, and covered in screenshots', async () => {
+  test.skip(chromeVersion() < 119, 'nothing in these frames is recorded before Chrome 119');
   await kit.settings({ captureLocators: true });
   const page2 = kit.serve('/frame-secrets', `<iframe id="box" style="width:500px;height:90px"></iframe><iframe id="ed" style="width:500px;height:160px"></iframe>${button('Elsewhere')}<script>
     box.contentDocument.body.innerHTML = '<label>Password <input id="t" type="password" style="width:300px;height:40px"></label>';
