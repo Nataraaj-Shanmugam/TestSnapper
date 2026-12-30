@@ -63,10 +63,11 @@ function stripSensitiveParams(query) {
  * @returns {string}
  */
 export function dropPageContent(url) {
+  // What was kept before ("data:text/html") stays the same.
   // Browsers skip spaces and line breaks here, and capitals don't matter.
   const start = typeof url === 'string' ? url.slice(0, 200).replace(/^[\0-\x20]+|[\t\n\r]+/g, '') : '';
   if (!/^data:/i.test(start)) return url;
-  const kind = /^data:([a-z0-9.+-]{1,40}\/[a-z0-9.+-]{1,60})[;,]/i.exec(start);
+  const kind = /^data:([a-z0-9.+-]{1,40}\/[a-z0-9.+-]{1,60})(?:[;,]|$)/i.exec(start);
   return `data:${kind ? kind[1].toLowerCase() : ''}`;
 }
 

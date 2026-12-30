@@ -111,7 +111,8 @@ describe('a data: address is the page itself: only its kind is kept', () => {
     ['data:,zq81', 'data:'],
     ['data:;base64,enE4MQ==', 'data:'],
     ['data:zq81 text/html,zq81', 'data:'],
-    ['data:zq81/zq81', 'data:'],
+    ['data:text/html', 'data:text/html'],
+    ['data:', 'data:'],
     ['data:text/html,100%', 'data:text/html'],
   ])('%s', (url, kept) => {
     expect(sanitizeUrl(url)).toBe(kept);
