@@ -83,27 +83,17 @@ const plain = (p, text) => p.evaluate((t) => { const a = document.body.appendChi
 
 const T = (s) => ` ${s}`;
 const V = (p) => p.keyboard.press('Control+V');
-const left = async (p, n, k = 'Shift+ArrowLeft') => { for (let i = 0; i < n; i++) await p.keyboard.press(k); await p.waitForTimeout(100); };
-const paste = async (p, t) => { await plain(p, t); };
-const over = (t) => async (p) => { await left(p, 5); await p.keyboard.press('Control+V'); };
-const CASES = [
-  ['over the last word', 'Aaa 1', [O, 'one three'], over()],
-  ['over the last word again, other text', 'Bbb 2', [O, 'one three'], over()],
-  ['over the last word, the same text as before', 'Bbb 2', [O, 'one three'], over()],
-  ['over a word in the middle', 'Ccc 3', [O, 'one three four'], async (p) => { await left(p, 5, 'ArrowLeft'); await left(p, 5); await p.keyboard.press('Control+V'); }],
-  ['over a whole line', 'Ddd 4', [O, 'one three'], async (p) => { await left(p, 9); await p.keyboard.press('Control+V'); }],
-  ['over everything', 'Eee 5', [O, 'one three'], async (p) => { await p.keyboard.press('Control+A'); await p.waitForTimeout(100); await p.keyboard.press('Control+V'); }],
-  ['over own words', 'Fff 6', [O, ''], async (p) => { await type(p, 'own three'); await pause(p); await left(p, 5); await p.keyboard.press('Control+V'); }],
-  ['in the middle of a line', 'Ggg 7', [O, 'one three'], async (p) => { await left(p, 5, 'ArrowLeft'); await p.keyboard.press('Control+V'); }],
-  ['over a word with a word of it', 'three', [O, 'one three two'], async (p) => { await left(p, 3); await p.keyboard.press('Control+V'); }],
-  ['over a word, then type on', 'Hhh 8', [O, 'one three'], async (p) => { await left(p, 5); await p.keyboard.press('Control+V'); await p.waitForTimeout(200); await type(p, ' ok'); }],
-];
-for (const [name, [body, where]] of Object.entries(EDITORS)) {
+const mid = async (p) => { for (let i = 0; i < 5; i++) await p.keyboard.press('ArrowLeft'); await p.keyboard.press('Control+V'); };
+const over = async (p) => { for (let i = 0; i < 5; i++) await p.keyboard.press('Shift+ArrowLeft'); await p.keyboard.press('Control+V'); };
+const CASES = [];
+for (let i = 0; i < 6; i++) CASES.push([`same ${i} middle`, 'Order 7', [O, 'one three'], mid], [`same ${i} over`, 'Order 7', [O, 'one three'], over]);
+for (let i = 0; i < 6; i++) CASES.push([`other ${i} middle`, `Mmm ${i}`, [O, 'one three'], mid], [`other ${i} over`, `Ooo ${i}`, [O, 'one three'], over]);
+for (const [name, [body, where]] of Object.entries(EDITORS).filter(([n]) => /Tiny|CK/.test(n))) for (const nr of [1, 2]) {
   const at = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  test(`Z ${name}`, async () => {
+  test(`Z ${name} ${nr}`, async () => {
     test.setTimeout(170_000);
     const shown = {};
-    const { review, sessionId } = await kit.record(`/z-${at}`, `${body}<p><button type="button" id="next">Next</button></p>`, async (page) => {
+    const { review, sessionId } = await kit.record(`/z-${at}-${nr}`, `${body}<p><button type="button" id="next">Next</button></p>`, async (page) => {
       const editor = where(page);
       for (const [what, clipText, lines, act] of CASES) {
         await plain(page, clipText); await page.evaluate((l) => window.Editor.set(l), lines);
@@ -114,7 +104,7 @@ for (const [name, [body, where]] of Object.entries(EDITORS)) {
     }, { ready: (page) => page.waitForFunction(() => !!window.Editor) });
     const said = [[]];
     for (const s of await kit.steps(sessionId)) { if (s.action === 'type') said[said.length - 1].push(s.value); else if (s.action === 'click' && s.fieldName === 'Next') said.push([]); }
-    CASES.forEach(([what], i) => say(`Z ${name} | ${what}`, { page: shown[what], steps: said[i], alien: /zq81|Meera/.test(JSON.stringify(said[i])) }));
+    CASES.forEach(([what], i) => say(`Z ${name} ${nr} | ${what}`, { page: shown[what], steps: said[i], alien: /zq81|Meera/.test(JSON.stringify(said[i])) }));
     await review.close();
   });
 }
