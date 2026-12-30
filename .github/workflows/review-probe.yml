@@ -12,14 +12,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [probe-abc-head, probe-de-head, probe-fgh-head, probe-v-head, probe-w-head, probe-e-prev, probe-w-prev, repeat-head]
+        what: [probe-y-head, probe-y-prev, probe-y-prev1]
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - uses: actions/setup-node@v4
         with: { node-version: 20, cache: npm }
       - if: contains(matrix.what, 'prev')
-        run: rm -r src && git checkout eccaec6 -- src && git status --short | head -30
+        run: rm -r src && git checkout ${{ matrix.what == 'probe-y-prev1' && '7fad6c7' || '807329f' }} -- src && git status --short | head -30
       - run: npm ci
       - run: npm run setup-libs
       - if: matrix.what == 'newtests-on-base'
@@ -30,7 +30,7 @@ jobs:
       - name: run
         run: |
           case "${{ matrix.what }}" in
-            probe-abc-*) a=(zz-probe-a zz-probe-b zz-probe-c);; probe-de-*) a=(zz-probe-d zz-probe-e);; probe-fgh-*) a=(zz-probe-f zz-probe-g zz-probe-h);; probe-e-*) a=(zz-probe-e);; probe-v-*) a=(zz-probe-v);; probe-w-*) a=(zz-probe-w);; probe-gh-*) a=(zz-probe-g zz-probe-h);;
+            probe-abc-*) a=(zz-probe-a zz-probe-b zz-probe-c);; probe-de-*) a=(zz-probe-d zz-probe-e);; probe-fgh-*) a=(zz-probe-f zz-probe-g zz-probe-h);; probe-e-*) a=(zz-probe-e);; probe-v-*) a=(zz-probe-v);; probe-w-*) a=(zz-probe-w);; probe-y-*) a=(zz-probe-y);; probe-gh-*) a=(zz-probe-g zz-probe-h);;
             newtests-on-base) a=(journeys-folder journeys-recording journeys-review -g "BK06|Not in the list|AC10|RV05|RV08|RV13|RV19");;
             repeat-head) a=(journeys-recording -g "Not in the list" --repeat-each=3);;
           esac
