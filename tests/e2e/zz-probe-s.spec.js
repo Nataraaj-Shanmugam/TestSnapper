@@ -62,7 +62,7 @@ test('S5 a second recording, typing at once', async () => {
     kit.serve('/s5-in', IN(5)); const id = `${name}, ${write ? 'anew between' : 'as it was'}`;
     const rec = await kit.start('/s5', body, { ready: (p) => p.waitForTimeout(500) }); const page = rec.target; const at = name === 'top' ? page : F(page); const use = async (w) => { await at.locator('#t').click(); await page.keyboard.press('End'); await ty(page, w); await at.locator('#b').click(); await page.waitForTimeout(200); };
     await use('one'); await kit.send(rec.ctl, { action: 'stopRecording' }); await page.waitForTimeout(600); await page.bringToFront(); if (write) { await page.evaluate(() => window.again()); await page.waitForTimeout(500); } await use('mid');
-    const again = await kit.send(rec.ctl, { action: 'startRecording', tabId: rec.tabId, tabInfo: { url: rec.url, title: 'x', width: 1, height: 1, tabId: rec.tabId } }); await page.waitForTimeout(1200); await page.bringToFront(); await use('two'); await use('three'); await kit.send(rec.ctl, { action: 'stopRecording' }); say(`S5 ${id}`, brief(await kit.steps(again.sessionId)).slice(1));
+    const again = await kit.send(rec.ctl, { action: 'startRecording', tabId: rec.tabId, tabInfo: { url: rec.url, title: 'x', width: 1, height: 1, tabId: rec.tabId } }); await page.waitForTimeout(1200); await page.bringToFront(); await use('two'); await use('three'); await kit.send(rec.ctl, { action: 'stopRecording' }); say(`S5 ${id}`, brief(await kit.steps(again.sessionId)));
     for (const p of kit.context.pages()) if (/review/.test(p.url())) await p.close(); await rec.target.close(); await rec.ctl.close();
   }
 });
@@ -76,7 +76,7 @@ test('S6 the tab itself goes to a blob page, and back', async () => {
 test('S7 a frame written and never closed', async () => {
   test.setTimeout(60_000);
   const url = kit.serve('/s7', `<iframe id="f"></iframe><button type="button" id="o">Outside</button><script>setTimeout(() => { const d = f.contentDocument; d.open(); d.write(${J(IN(11))}); }, 300);</script>`);
-  const rec = await kit.start('/s7-before', `<button type="button" onclick="location.href='${url}'">Go on</button>`); const page = rec.target; await page.getByRole('button').click(); await page.waitForTimeout(2500);
+  const rec = await kit.start('/s7-before', `<a href="${url}">Go on</a>`); const page = rec.target; await page.getByRole("link").click({ noWaitAfter: true }); await page.waitForTimeout(2500);
   const f = page.frames().find((x) => x !== page.mainFrame()); say('S7 frame', !!f); const b = await page.locator('#f').boundingBox(); await f.evaluate(() => { const t = document.getElementById('t'); t.style = 'position:fixed;left:0;top:0;width:120px'; const x = document.getElementById('b'); x.style = 'position:fixed;left:0;top:60px'; }); await page.mouse.click(b.x + 20, b.y + 12); await ty(page, 'word11'); await page.mouse.click(b.x + 20, b.y + 72); await page.waitForTimeout(400);
   await kit.send(rec.ctl, { action: 'stopRecording' }); say('S7', brief(await kit.steps(rec.sessionId)).slice(1));
 });
