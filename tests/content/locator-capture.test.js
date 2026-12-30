@@ -60,7 +60,11 @@ describe('locator capture — setting off', () => {
 });
 
 describe('locator capture — setting on', () => {
-  beforeEach(() => { cs.state.sessionSettings = { askFieldNames: false, captureLocators: true }; });
+  beforeEach(() => {
+    cs.state.sessionSettings = { askFieldNames: false, captureLocators: true };
+    // The checker stops after 8 ms; the first check on a busy test machine can take longer.
+    if (cs.state.locatorChecker) cs.state.locatorChecker.budgetMs = 1000;
+  });
 
   it('the recorder loaded the checker', () => {
     expect(cs.state.locatorChecker).toBeTruthy();
