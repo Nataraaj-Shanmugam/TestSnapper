@@ -887,7 +887,7 @@ test('AC16 Route changes in a single-page app, and Back, add Navigate steps', as
 
 /** What each frame holds: a box and a button of its own. */
 const inFrame = (n) => `<label>Note ${n} <input id="t"></label> <button type="button">Press ${n}</button>`;
-/** [kind, whether Chrome before 119 records it on a page opened while recording, how the page makes it] */
+/** [what kind, whether Chrome before 119 records it on a page opened while recording, how the page makes it] */
 const FRAMES = [
   ['srcdoc', false, 'f.srcdoc = html;'],
   ['empty, filled at once', false, 'add(); f.contentDocument.body.innerHTML = html;'],
