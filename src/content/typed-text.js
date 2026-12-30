@@ -117,6 +117,7 @@ class TypedText {
     this.undone = []; // own characters that Undo took away, for Redo
     this.loose = ''; // typed, but never seen in the text as such
     this.aside = -1; // where in it a paste begins that the next event may tell of again
+    this.before = null; // everything as it was before a paste, until the page has settled
   }
 
   // ── What the user does ─────────────────────────────────────────────────────
@@ -136,6 +137,7 @@ class TypedText {
   expect(act) {
     const aside = this.aside;
     this.aside = -1;
+    if (!act.again) this.before = null;
     if (!act.unread) this.deletes = this.history = false;
     if (act.history) this.history = true;
     if (act.deletes) {
@@ -147,6 +149,9 @@ class TypedText {
     if (act.group && act.group === this.group) this.pending = this.pending.slice(0, this.groupAt);
     else this.groupAt = this.pending.length;
     if (!act.text) return;
+    if (act.group === 'paste' && !act.again && !act.unread) {
+      this.before = { text: this.text, chars: this.chars, whose: this.whose.slice(), fresh: this.fresh, piece: squash(act.text), deletes: !!act.deletes };
+    }
     // TinyMCE puts a box of its own in the text between the two events of a paste,
     // so the first one could not be explained. It is told again now, so it counts once.
     if (act.again && act.group === 'paste' && aside !== -1) this.loose = this.loose.slice(0, aside);
@@ -172,7 +177,8 @@ class TypedText {
     if (now === this.chars) { this.text = text; return ended; }
     const change = { text, now, how, ended };
     const wanted = squash(this.pending);
-    if (this.history) this._undo(change);
+    if (how.instant && !wanted && !this.history && this._pasted(change)) { /* the paste found its place */ }
+    else if (this.history) this._undo(change);
     else if (wanted) this._landed(change, wanted);
     else if (!(this.deletes && this._deleted(change))) this._page(change);
     this.text = text;
@@ -234,6 +240,28 @@ class TypedText {
     this.loose += this.pending;
     this.pending = '';
     return undefined;
+  }
+
+  /**
+   * TinyMCE first lets a paste land in a box of its own, and in the same instant
+   * takes out what was selected and puts the paste there. So when the text now
+   * is the one from before the paste with just the pasted piece put in, that
+   * alone is what the user did.
+   */
+  _pasted(change) {
+    const { before } = this;
+    this.before = null;
+    if (!before) return false;
+    const out = before.chars.length + before.piece.length - change.now.length;
+    if (!before.piece || (out > 0 && !before.deletes)) return false;
+    const { text, chars, whose, fresh } = this;
+    Object.assign(this, { text: before.text, chars: before.chars, whose: before.whose, fresh: before.fresh });
+    const at = this._find(change.now, before.piece, change.how);
+    if (at === -1) { Object.assign(this, { text, chars, whose, fresh }); return false; }
+    if (this.aside !== -1) this.loose = this.loose.slice(0, this.aside);
+    this.aside = -1;
+    this._own(change, at, out, before.piece.length);
+    return true;
   }
 
   /** Where `wanted` replaced one stretch of the text (or nothing) to give `now`; else -1. */
@@ -419,6 +447,7 @@ class TypedText {
       if (!listSign) ended.push(typed);
     }
     this.fresh = false;
+    if (this.before) this.before.fresh = false; // handed over
   }
 
   /**
@@ -457,6 +486,7 @@ class TypedText {
     }
     this.loose = '';
     this.aside = -1;
+    this.before = null;
     return out.filter(Boolean);
   }
 }

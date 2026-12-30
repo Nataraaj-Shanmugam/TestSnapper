@@ -882,3 +882,103 @@ test('AC16 Route changes in a single-page app, and Back, add Navigate steps', as
     kit.opens('/ac16'), 'Click "Orders"', `Navigate to ${kit.base}/ac16/orders`, `Navigate to ${kit.base}/ac16`,
   ]);
 });
+
+// ── Frames without an address of their own ───────────────────────────────────
+
+/** What each frame holds: a box and a button of its own. */
+const inFrame = (n) => `<label>Note ${n} <input id="t"></label> <button type="button">Press ${n}</button>`;
+/** [kind, whether Chrome before 119 records it on a page opened while recording, how the page makes it] */
+const FRAMES = [
+  ['srcdoc', false, 'f.srcdoc = html;'],
+  ['empty, filled at once', false, 'add(); f.contentDocument.body.innerHTML = html;'],
+  ['empty, filled later', false, 'add(); later(() => { f.contentDocument.body.innerHTML = html; });'],
+  ['written at once', false, 'add(); write();'],
+  ['written later', false, 'add(); later(write);'],
+  ['written twice', false, 'add(); write(); later(write);'],
+  ['added later', false, 'f.srcdoc = html; later(add);'],
+  ['sandboxed', false, 'f.sandbox = "allow-scripts"; f.srcdoc = html;'],
+  ['blob', false, 'f.src = URL.createObjectURL(new Blob([html], { type: "text/html" }));'],
+  ['data', false, 'f.src = "data:text/html," + encodeURIComponent(html);'],
+  ['in another frame', false, 'f.srcdoc = `<iframe></iframe><scr${"ipt"}>document.querySelector("iframe").contentDocument.body.innerHTML = ${JSON.stringify(html)};</scr${"ipt"}>`;'],
+  ['same site', true, 'f.src = `/in-frame-${n}`;'],
+  ['empty, then the same site', true, 'add(); later(() => { f.src = `/in-frame-${n}`; });'],
+];
+const framesPage = () => `<div id="all"></div><script>const later = (what) => setTimeout(what, 700);
+  ${FRAMES.map(([kind, , how], n) => `{ const n = ${n}; const html = ${JSON.stringify(inFrame(n))}; const f = document.createElement('iframe');
+    f.id = 'f${n}'; f.title = ${JSON.stringify(kind)}; f.style = 'width:420px;height:60px';
+    const add = () => all.append(f); const write = () => { const d = f.contentDocument; d.open(); d.write(html); d.close(); };
+    ${how} ${how.includes('add') ? '' : 'add();'} }`).join('\n')}</script>`;
+const chromeVersion = () => Number(kit.context.browser()?.version().split('.')[0] || 999);
+
+async function useFrames(page) {
+  await page.waitForTimeout(1_500);
+  for (const [n, [kind]] of FRAMES.entries()) {
+    let frame = page.frameLocator(`#f${n}`);
+    if (kind === 'in another frame') frame = frame.frameLocator('iframe');
+    await frame.locator('#t').click();
+    await page.keyboard.type(`word${n}`, { delay: 12 });
+    await frame.getByRole('button', { name: `Press ${n}` }).click();
+    await page.waitForTimeout(150);
+  }
+  await page.waitForTimeout(1_000);
+}
+const inFrames = (steps) => Object.fromEntries(FRAMES.map(([kind], n) => [kind, steps
+  .filter((s) => (s.action === 'type' && s.value === `word${n}`) || (s.action === 'click' && s.fieldName === `Press ${n}`)).map((s) => s.action)]));
+
+for (const [when, opened] of [['opened while recording', true], ['already open at Start', false]]) {
+  test(`Not in the list: actions in every kind of frame are recorded once, on a page ${when}`, async () => {
+    for (const n of FRAMES.keys()) kit.serve(`/in-frame-${n}`, inFrame(n));
+    let url = kit.serve('/frames', framesPage());
+    const { sessionId } = opened
+      ? await kit.record('/before-frames', `<a href="${url}">Go on</a>`, async (page) => {
+        await page.getByRole('link').click();
+        await page.waitForURL(url);
+        await useFrames(page);
+      })
+      : await kit.record('/frames', framesPage(), useFrames, { ready: (page) => page.waitForTimeout(1_500) });
+    const steps = await kit.steps(sessionId);
+    const got = inFrames(steps);
+    console.log(`FRAMES ${when}, Chrome ${chromeVersion()} ${JSON.stringify(got)}`);
+    const old = opened && chromeVersion() < 119;
+    expect(got).toEqual(Object.fromEntries(FRAMES.map(([kind, before]) => [kind, old && !before ? [] : ['type', 'click']])));
+    // The frames' own loading is no step, and nothing is there twice.
+    expect(steps.filter((s) => s.action === 'navigate')).toHaveLength(opened ? 2 : 1);
+  });
+}
+
+test('Not in the list: secrets in frames without an address are stored and exported nowhere, and covered in screenshots', async () => {
+  await kit.settings({ captureLocators: true });
+  const page2 = kit.serve('/frame-secrets', `<iframe id="box" style="width:500px;height:90px"></iframe><iframe id="ed" style="width:500px;height:160px"></iframe>${button('Elsewhere')}<script>
+    box.contentDocument.body.innerHTML = '<label>Password <input id="t" type="password" style="width:300px;height:40px"></label>';
+    const d = ed.contentDocument; d.open(); d.write("<body aria-label='API key' style='margin:0;min-height:150px;background:#fff'></body>"); d.close(); d.designMode = 'on';</script>`);
+  const spots = [];
+  let refused;
+  const { review, sessionId } = await kit.record('/before-secrets', `<a href="${page2}">Go on</a>`, async (page) => {
+    await page.getByRole('link').click();
+    await page.waitForURL(page2);
+    await page.waitForTimeout(600);
+    await page.frameLocator('#box').locator('#t').click();
+    await page.keyboard.type('zq81-secret', { delay: 12 });
+    await page.keyboard.press('Control+Shift+S');
+    refused = await kit.context.serviceWorkers()[0].evaluate(async () => {
+      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      const frames = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: () => (typeof testSnapperFocusState === 'function' ? testSnapperFocusState() : null) });
+      return frames.some((f) => f.result && f.result.focused && f.result.sensitive);
+    });
+    await page.frameLocator('#ed').locator('body').click();
+    await page.keyboard.type('wxq-77-key', { delay: 12 });
+    await page.waitForTimeout(1_100);
+    await page.getByRole('button', { name: 'Elsewhere' }).click();
+    for (const inner of [page.frameLocator('#box').locator('#t'), page.locator('#ed')]) {
+      const b = await inner.boundingBox();
+      spots.push([b.x + b.width - 30, b.y + b.height / 2]);
+    }
+    await page.locator(PANEL).locator('#btn-screenshot').click();
+    await page.waitForTimeout(1_500);
+  });
+  expect(refused, 'the background sees that the focused field is a secret').toBe(true);
+  const picture = await kit.picture(sessionId);
+  for (const at of spots) expect(await kit.colourAt(review, picture, ...at), 'covered').toEqual([31, 41, 55]);
+  const steps = await expectNowhere(review, sessionId, ['zq81-', 'wxq-77']);
+  expect(typed(steps)).toEqual(['••••••••', '••••••••']);
+});

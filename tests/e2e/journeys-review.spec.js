@@ -3,6 +3,7 @@
  * IDs are those in JOURNEYS.md.
  */
 const { test, expect } = require('@playwright/test');
+const fs = require('fs');
 const { JourneyKit, PANEL, readable } = require('./helpers/journey-kit');
 
 const kit = new JourneyKit();
@@ -45,6 +46,55 @@ test('RV05 The last author is filled in for the next session and goes into its e
   await expect(second.review.locator('#sessionAuthor')).toHaveValue('Asha Tester');
   // What the page shows as the author is what the file should say.
   expect(readable('markdown', await kit.exportReview(second.review, 'markdown'))).toContain('Author:** Asha Tester');
+});
+
+test('RV05 Opening a session without an author leaves it without one', async ({}, info) => {
+  const author = (review) => review.locator('#sessionAuthor');
+  const exported = async (review) => readable('markdown', await kit.exportReview(review, 'markdown'));
+  // A colleague's session, from their backup file.
+  const colleague = '5e551011-aaaa-4bbb-8ccc-000000000001';
+  const file = info.outputPath('from-a-colleague.json');
+  fs.writeFileSync(file, JSON.stringify({ meta: { version: 2, sessionCount: 1 }, sessions: [{
+    sessionId: colleague, sessionName: 'From a colleague', createdAt: '2026-12-01T10:00:00.000Z', stepCount: 1, assets: [],
+    steps: [{ id: 'step-0', sessionId: colleague, sequence: 1, action: 'click', fieldName: 'Save', url: 'http://127.0.0.1/x' }],
+  }] }));
+  const popup = await kit.popup('settings');
+  popup.once('dialog', (d) => d.accept());
+  await popup.locator('#restoreFileInput').setInputFiles(file);
+  await expect(popup.locator('#message')).toContainText('Restored 1 session');
+
+  const older = await kit.fourSteps('/rv05-older'); // recorded before any author was known
+  await older.review.close();
+  const blank = await kit.fourSteps('/rv05-blank');
+  await author(blank.review).fill('Asha Tester');
+  await author(blank.review).blur();
+  await author(blank.review).fill('');
+  await author(blank.review).blur();
+  await blank.review.waitForTimeout(600);
+  await blank.review.close();
+  const named = await kit.fourSteps('/rv05-named');
+  await author(named.review).fill('Asha Tester');
+  await author(named.review).blur();
+  await named.review.waitForTimeout(600);
+  await named.review.close();
+
+  for (const id of [older.sessionId, blank.sessionId, colleague]) {
+    const review = await kit.review(id);
+    await expect(author(review), id).toHaveValue('');
+    await expect(review.locator('#lastAuthor option'), 'the last author is offered').toHaveAttribute('value', 'Asha Tester');
+    await author(review).click(); // passing through the box changes nothing either
+    await author(review).blur();
+    await review.waitForTimeout(400);
+    expect(await exported(review)).not.toContain('Asha');
+    await reload(review);
+    await expect(author(review), id).toHaveValue('');
+    expect((await kit.send(review, { action: 'getSession', sessionId: id })).session.author || '', 'stored').toBe('');
+    await review.close();
+  }
+  // And the next recording still gets it.
+  const next = await kit.fourSteps('/rv05-next');
+  await expect(author(next.review)).toHaveValue('Asha Tester');
+  expect(await exported(next.review)).toContain('Author:** Asha Tester');
 });
 
 // ── Editing steps ────────────────────────────────────────────────────────────

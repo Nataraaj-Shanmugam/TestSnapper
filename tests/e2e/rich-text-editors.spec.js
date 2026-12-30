@@ -92,6 +92,12 @@ const SITUATIONS = [
   ['paste behind one\'s own words', [OTHERS, ''], async (p) => { await type(p, 'see '); await pause(p); await p.keyboard.press('Control+V'); }, ['see', 'see Order 7 is late']],
   ['paste behind others\' words, then type', [OTHERS, 'Agenda'], async (p) => { await type(p, ' '); await paste(p); await type(p, ' ok'); }, ['Order 7 is late ok']],
   ['paste twice, on new lines', [OTHERS, 'Agenda'], async (p) => { for (let i = 0; i < 2; i++) { await p.keyboard.press('Enter'); await paste(p); } }, ['Order 7 is late\nOrder 7 is late']],
+  ['paste over one\'s own word', [OTHERS, ''], async (p) => { await type(p, 'own three'); await pause(p); await selectBack(p, 5); await paste(p); await type(p, ' ok'); }, ['own three', 'own Order 7 is late ok']],
+  ['paste over one\'s own word at once', [OTHERS, ''], async (p) => { await type(p, 'own three'); await selectBack(p, 5); await paste(p); }, ['own Order 7 is late']],
+  ['paste over one\'s own word in the middle', [OTHERS, ''], async (p) => { await type(p, 'own three more'); for (let i = 0; i < 5; i++) await p.keyboard.press('ArrowLeft'); await selectBack(p, 5); await paste(p); }, ['own Order 7 is late more']],
+  ['paste over one\'s own word, a colleague\'s line below', [''], async (p) => { await type(p, 'own three'); await pause(p); await p.evaluate((t) => window.Editor.below(t), OTHERS); await selectBack(p, 5); await paste(p); }, ['own three', 'own Order 7 is late']],
+  ['paste over others\' word', [OTHERS, 'Agenda word'], async (p) => { await selectBack(p, 4); await paste(p); await type(p, ' ok'); }, ['Order 7 is late ok']],
+  ['paste over everything one typed', [OTHERS, ''], async (p) => { await type(p, 'three'); await pause(p); await selectBack(p, 5); await paste(p); }, ['three', 'Order 7 is late']],
   ['a composition given up', [OTHERS, ''], async (p) => {
     await type(p, 'ok ');
     const devtools = await p.context().newCDPSession(p);
@@ -136,6 +142,32 @@ for (const name of ['Quill 2', 'TinyMCE 8, in its frame', 'CKEditor 5', 'Lexical
     for (const [place, text] of Object.entries(kept)) expect(text, place).not.toMatch(/zq81-|-secret/);
   });
 }
+
+test('Not in the list: TinyMCE in its frame on a page opened while recording', async () => {
+  const [body, where] = EDITORS['TinyMCE 8, in its frame'];
+  const go = (name, label) => kit.serve(`/late-${name}`, body.replaceAll("'Body'", `'${label}'`) + (name === 'one' ? `<p><a href="${kit.base}/late-two">Go on</a></p>` : ''));
+  const [one, two] = [go('one', 'Body'), go('two', 'Password')];
+  const { review, sessionId } = await kit.record('/late', `<a href="${one}">Go on</a>`, async (page) => {
+    await page.getByRole('link').click();
+    await page.waitForURL(one);
+    await page.waitForFunction(() => !!window.Editor);
+    await page.waitForTimeout(500);
+    await where(page).click();
+    await type(page, 'Hello team');
+    await pause(page);
+    await page.getByRole('link').click();
+    await page.waitForURL(two);
+    await page.waitForFunction(() => !!window.Editor);
+    await page.waitForTimeout(500);
+    await where(page).click();
+    await type(page, 'zq81-secret');
+    await pause(page);
+  });
+  const steps = await kit.steps(sessionId);
+  expect(steps.filter((s) => s.action === 'type').map((s) => [s.fieldName, s.value])).toEqual([['Body', 'Hello team'], ['Password', '••••••••']]);
+  const kept = { steps: JSON.stringify(steps), ...(await kit.exportAll(review)) };
+  for (const [place, text] of Object.entries(kept)) expect(text, place).not.toMatch(/zq81-|-secret/);
+});
 
 // CKEditor and TinyMCE name an editor themselves when the page doesn't.
 for (const [name, words, hidden] of [

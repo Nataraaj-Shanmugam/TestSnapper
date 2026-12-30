@@ -39,6 +39,17 @@ jobs:
       - run: npm run setup-libs
       - run: npm run build
       - run: npx playwright install --with-deps chromium
+      # "[playwright: 1.38.1]" runs the tests in the Chromium of that older Playwright (here 117).
+      - env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          version=$(printf '%s' "$MESSAGE" | sed -n 's/.*\[playwright: \([0-9.]*\)\].*/\1/p' | head -1)
+          if [ -n "$version" ]; then
+            (mkdir -p "$RUNNER_TEMP/older" && cd "$RUNNER_TEMP/older" && PLAYWRIGHT_BROWSERS_PATH="$PWD/browsers" npx --yes "playwright@$version" install chromium)
+            path=$(find "$RUNNER_TEMP/older/browsers" -name chrome -type f | head -1)
+            "$path" --version
+            echo "CHROME_PATH=$path" >> "$GITHUB_ENV"
+          fi
       # Presses Chrome's own keyboard shortcuts, which Playwright can't.
       - run: sudo apt-get install -y xdotool
       - name: End-to-end tests

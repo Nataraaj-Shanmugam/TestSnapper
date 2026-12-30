@@ -85,6 +85,31 @@ const SITUATIONS = [
     e.typing.expect({ text: 'Order 7', group: 'paste', again: true });
     return e.page('ZQ see Order 7').see();
   }, ['see', 'see Order 7']],
+  ['pasted over one\'s own word through such a box', '\nzq81 below', (e) => {
+    e.go('\nzq81').type('own three').pause();
+    e.typing.expect({ text: 'Aaa 1', group: 'paste', deletes: true });
+    e.page('own three\nzq81 below\n%BIN%').see();
+    e.typing.expect({ text: 'Aaa 1', group: 'paste', again: true, deletes: true });
+    e.page('own three\nzq81 below\nAaa 1').see();
+    return e.page('own Aaa 1\nzq81 below', 9).see({ instant: true }).type(' ok');
+  }, ['own three', 'own Aaa 1 ok']],
+  ['pasted over one\'s own word before a step, through such a box', '', (e) => {
+    e.type('own three more');
+    e.typing.expect({ text: 'Aaa 1', group: 'paste', deletes: true });
+    e.page('own three more\nAaa 1').see();
+    return e.page('own Aaa 1 more', 9).see({ instant: true });
+  }, ['own Aaa 1 more']],
+  ['pasted over others\' word through such a box', 'zq81 word', (e) => {
+    e.typing.expect({ text: 'Aaa 1', group: 'paste', deletes: true });
+    e.page('zq81 word\nAaa 1').see();
+    return e.page('zq81 Aaa 1').see({ instant: true });
+  }, ['Aaa 1']],
+  ['pasted, and in the same instant a colleague\'s line', '', (e) => {
+    e.type('own three');
+    e.typing.expect({ text: 'Aaa 1', group: 'paste', deletes: true });
+    e.page('own Aaa 1').see();
+    return e.page('zq81\nown Aaa 1', 14).see({ instant: true });
+  }, ['own Aaa 1']],
   ['the same twice, pasted by the page as something else', '', (e) => {
     e.typing.expect({ text: 'http://a.b', group: 'paste' });
     e.page('[card]').see();

@@ -392,16 +392,16 @@ async function loadSession() {
       if (input) input.value = sessionData[key] || '';
     }
 
-    // Author — default to the last-used author (convenience) when this
-    // session doesn't have one set yet.
-    let author = sessionData.author || '';
-    if (!author) {
-      try {
-        const stored = await chrome.storage.local.get('lastAuthor');
-        author = stored.lastAuthor || '';
-      } catch (_) { /* ignore — leave blank */ }
-    }
-    sessionAuthorInput.value = author;
+    // Author: what the session holds and nothing else, since exports use that.
+    // A new recording gets the last author at Start (background.js). For a
+    // session without one (older, restored, left blank) it is only offered.
+    sessionAuthorInput.value = sessionData.author || '';
+    try {
+      const { lastAuthor } = await chrome.storage.local.get('lastAuthor');
+      const offer = document.createElement('option');
+      offer.value = lastAuthor || '';
+      document.getElementById('lastAuthor').replaceChildren(...(lastAuthor ? [offer] : []));
+    } catch (_) { /* no suggestion */ }
 
     // Start/End Time — Start defaults to createdAt, End defaults to now for
     // legacy sessions recorded before these fields existed (new sessions
@@ -424,7 +424,6 @@ async function loadSession() {
     }
 
     await renderSteps();
-    if (author && !sessionData.author) await saveFilledInAuthor(author);
     hideMessage();
 
     // F-7: the incomplete flag replaces the old "[INCOMPLETE]" name prefix.
@@ -478,7 +477,8 @@ async function saveSessionAuthor() {
     author = author.replace(/[\x00-\x1F\x7F]/g, '').substring(0, 200);
     sessionAuthorInput.value = author;
 
-    if (sessionData) {
+    // Only passing through the empty box must not forget the name for the next recording.
+    if (sessionData && author !== (sessionData.author || '')) {
       sessionData.author = author;
       await storage.updateSession(sessionData);
       // Remember as a convenience default for the next session.
@@ -486,20 +486,6 @@ async function saveSessionAuthor() {
     }
   } catch (error) {
     Logger.error('Failed to save author:', error);
-  }
-}
-
-/**
- * The last author is filled in for a session that has none. What the page
- * shows has to be what the session holds: the name was only put in the box, so
- * exports said "N/A" unless the field was clicked and left.
- */
-async function saveFilledInAuthor(author) {
-  sessionData.author = author;
-  try {
-    await trackWrite(storage.updateSession(sessionData));
-  } catch (error) {
-    Logger.error('Failed to save the filled-in author:', error);
   }
 }
 

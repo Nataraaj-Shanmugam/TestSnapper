@@ -2195,6 +2195,29 @@ function hasPendingWork() {
     (modalQueue && modalQueue.length > 0);
 }
 
+/** Attach the recorder's listeners to this document, in place of any earlier ones. */
+function listenToPage() {
+  if (eventListenerController) eventListenerController.abort();
+  // Use AbortController for automatic cleanup
+  eventListenerController = new AbortController();
+  var signal = eventListenerController.signal;
+
+  document.addEventListener('click', handleClick, { capture: true, signal: signal });
+  document.addEventListener('mousedown', function(event) { if (event.isTrusted) noteEditorPress(); }, { capture: true, signal: signal });
+  ['beforeinput', 'paste', 'cut', 'drop'].forEach(function(type) {
+    document.addEventListener(type, handleBeforeInput, { capture: true, signal: signal });
+  });
+  document.addEventListener('input', handleInput, { capture: true, signal: signal });
+  document.addEventListener('change', handleChange, { capture: true, signal: signal });
+  document.addEventListener('focusout', handleFocusOut, { capture: true, signal: signal });
+  document.addEventListener('submit', handleSubmit, { capture: true, signal: signal });
+  document.addEventListener('keydown', handleKeydown, { capture: true, signal: signal });
+  // E-5: right-click and drag-and-drop.
+  document.addEventListener('contextmenu', handleContextMenu, { capture: true, signal: signal });
+  document.addEventListener('dragstart', handleDragStart, { capture: true, signal: signal });
+  document.addEventListener('drop', handleDrop, { capture: true, signal: signal });
+}
+
 /**
  * Shared setup helper — called from both normal start and the async
  * session-fetch path to avoid the previously broken recursive startRecording call.
@@ -2224,24 +2247,7 @@ function _finishStartRecording(sessionId, isRestoring, startTime) {
 
   editorTyping = new WeakMap(); // what was typed before this recording isn't part of it
 
-  // Use AbortController for automatic cleanup
-  eventListenerController = new AbortController();
-  var signal = eventListenerController.signal;
-
-  document.addEventListener('click', handleClick, { capture: true, signal: signal });
-  document.addEventListener('mousedown', function(event) { if (event.isTrusted) noteEditorPress(); }, { capture: true, signal: signal });
-  ['beforeinput', 'paste', 'cut', 'drop'].forEach(function(type) {
-    document.addEventListener(type, handleBeforeInput, { capture: true, signal: signal });
-  });
-  document.addEventListener('input', handleInput, { capture: true, signal: signal });
-  document.addEventListener('change', handleChange, { capture: true, signal: signal });
-  document.addEventListener('focusout', handleFocusOut, { capture: true, signal: signal });
-  document.addEventListener('submit', handleSubmit, { capture: true, signal: signal });
-  document.addEventListener('keydown', handleKeydown, { capture: true, signal: signal });
-  // E-5: right-click and drag-and-drop.
-  document.addEventListener('contextmenu', handleContextMenu, { capture: true, signal: signal });
-  document.addEventListener('dragstart', handleDragStart, { capture: true, signal: signal });
-  document.addEventListener('drop', handleDrop, { capture: true, signal: signal });
+  listenToPage();
 
   // Pre-fetch iframe label context for cross-frame field name resolution (MED-010)
   if (fieldNameResolver && typeof fieldNameResolver.initFrameContext === 'function') {
@@ -2310,7 +2316,13 @@ function startRecording(sessionId, isRestoring, startTimeStr, settings) {
   if (startTimeStr === undefined) startTimeStr = null;
   if (settings === undefined) settings = {};
 
-  if (isRecording) return;
+  if (isRecording) {
+    // An empty frame keeps its window when the page fills it (document.write, or
+    // an address of the same site), but the document's listeners are gone. The
+    // scripts then run in it once more.
+    if (window !== window.top && sessionId === currentSessionId) listenToPage();
+    return;
+  }
 
   isRecording = true;
   isPaused = false;
