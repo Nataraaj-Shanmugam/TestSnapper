@@ -620,21 +620,77 @@ test('Not in the list: a secret already in an editor is stored and exported nowh
   expect(steps.slice(1).map((s) => [s.action, s.fieldName])).toEqual([['click', 'Login'], ['rightclick', 'Login']]);
 });
 
-test('Not in the list: a nameless text box near words that only mention a secret is recorded as typed', async () => {
-  const words = {
-    'Forgot your password?': 'plain', 'Sign in with your email and password': 'plain', 'Token name': 'plain',
-    'Boarding pass holder': 'plain', 'Secret Santa': 'plain', Password: 'masked', 'PIN code': 'masked',
-  };
-  const { sessionId } = await kit.record('/nearby-words', Object.keys(words).map((w) => `<section><p>${w}</p><input></section>`).join(''), async (page) => {
-    for (let i = 0; i < Object.keys(words).length; i++) {
-      await page.locator('input').nth(i).click();
-      await page.keyboard.type(`words ${i}`, { delay: 12 });
+test('Not in the list: formatting text in an editor is not typing', async () => {
+  const { review, sessionId } = await kit.record('/rich-format', `<div>${['bold', 'insertUnorderedList', 'justifyCenter'].map((c) => `<button type="button" class="cmd" data-c="${c}">${c}</button>`).join('')}<button type="button" id="smile">Smile</button></div>
+    <div id="ed" contenteditable="true" aria-label="Reply" ${BOX}><p id="top">Hello</p><p id="p">zq81 private words of a colleague</p><p id="own">Bye</p></div><script>
+    for (const b of document.querySelectorAll('button')) b.addEventListener('mousedown', (e) => e.preventDefault());
+    for (const b of document.querySelectorAll('.cmd')) b.addEventListener('click', () => document.execCommand(b.dataset.c));
+    smile.addEventListener('click', () => document.execCommand('insertText', false, ' :)'));</script>`, async (page) => {
+    const all = async () => { await page.locator('#own').click(); await page.keyboard.press('Control+A'); };
+    for (const keys of ['Control+B', 'Control+I', 'Control+U']) {
+      await page.locator('#p').click({ clickCount: 3 });
+      await page.keyboard.press(keys);
+      await page.waitForTimeout(1_100);
+      await all();
+      await page.keyboard.press(keys);
+      await page.waitForTimeout(1_100);
     }
+    // Copied, and then a button adds something elsewhere.
+    await page.getByText('zq81').first().click({ clickCount: 3 });
+    await page.keyboard.press('Control+C');
+    await page.getByText('Bye').click();
+    await page.keyboard.press('Control+End');
+    await page.locator('#smile').click();
     await page.waitForTimeout(1_100);
+    // One's own words, then everything, with the keys and the toolbar.
+    await page.keyboard.type(' Ok', { delay: 12 });
+    await page.waitForTimeout(1_100);
+    await page.keyboard.press('Control+Shift+ArrowLeft');
+    await page.keyboard.press('Control+B');
+    await page.waitForTimeout(1_100);
+    for (const name of ['bold', 'insertUnorderedList', 'justifyCenter']) {
+      await page.keyboard.press('Control+A');
+      await page.locator(`[data-c=${name}]`).click();
+      await page.waitForTimeout(1_100);
+    }
   });
-  const steps = (await kit.steps(sessionId)).filter((s) => s.action === 'type');
-  expect(steps.map((s) => [s.fieldName, s.value])).toEqual(
-    Object.entries(words).map(([w, kind], i) => [w, kind === 'plain' ? `words ${i}` : '••••••••']));
+  expect(typed(await expectNowhere(review, sessionId, ['zq81', 'colleague']))).toEqual([':)', ':) Ok']);
+});
+
+test('Not in the list: a secret under words that ask for it in any way is hidden in steps, screenshots and exports', async () => {
+  await kit.settings({ captureLocators: true, askFieldNames: false });
+  const WORDS = [
+    'What is your PIN?', 'What is your password?', "What's your social security number?", 'What is your date of birth?',
+    'Password. Forgot?', 'Lost card PIN', 'Mobile number / PIN', 'Check your phone, then enter the OTP',
+    'Password (type it twice)', "To continue, confirm it's you with your password", 'Step 2 of 3: choose a password',
+    'Password', 'Forgot your password?',
+  ];
+  const cell = (attrs, words, field) => `<section ${attrs} style="height:58px;overflow:hidden"><p style="margin:0;font:11px sans-serif">${words}</p>${field}</section>`;
+  const look = 'display:block;box-sizing:border-box;width:200px;height:28px;background:#fff;border:0;margin:0';
+  const body = `<div style="display:grid;grid-template-columns:repeat(5,230px)">${[
+    ...WORDS.map((w) => cell('', w, `<input class="field" style="${look}">`)),
+    ...WORDS.map((w) => cell('', w, `<div class="field" contenteditable="true" style="${look}"></div>`)),
+    ...WORDS.map((w) => cell('class="card" tabindex="0"', w, `<div class="field" contenteditable="true" style="${look}">zq81</div>`)),
+  ].join('')}</div>${button('Elsewhere')}`;
+  let spots;
+  const { review, sessionId } = await kit.record('/secret-words', body, async (page) => {
+    for (let i = 0; i < WORDS.length * 2; i++) {
+      await page.locator('.field').nth(i).click();
+      await page.keyboard.type('zq81', { delay: 12 });
+    }
+    for (let i = 0; i < WORDS.length; i++) await page.locator('.card p').nth(i).click();
+    await page.getByRole('button', { name: 'Elsewhere' }).click();
+    spots = await page.locator('.field').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return [r.right - 6, r.top + 4]; }));
+    await page.locator(PANEL).locator('#btn-screenshot').click();
+    await page.waitForTimeout(1_500);
+  });
+  const picture = await kit.picture(sessionId);
+  const colours = [];
+  for (const at of spots) colours.push((await kit.colourAt(review, picture, ...at)).join());
+  expect(colours, 'covered').toEqual(Array(WORDS.length * 3).fill('31,41,55'));
+  const steps = await expectNowhere(review, sessionId, ['zq81']);
+  expect(typed(steps)).toEqual(Array(WORDS.length * 2).fill('••••••••'));
+  expect(steps.filter((s) => s.action === 'click').map((s) => s.targetLabel)).toEqual(expect.arrayContaining(WORDS));
 });
 
 test('Not in the list: words typed before the same letters, and an emoji picked with Enter, are recorded as they read', async () => {

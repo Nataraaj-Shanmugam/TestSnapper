@@ -630,6 +630,51 @@ describe('replacing selected text in an editor', () => {
   });
 });
 
+describe('formatting an editor\'s text', () => {
+  const OTHERS = "Hi. Meera's salary goes to 42 lakh. Bye.";
+  it.each([
+    ['formatBold'], ['formatItalic'], ['formatUnderline'], ['formatFontColor'], ['formatJustifyCenter'], ['formatBlock'],
+    ['insertUnorderedList'], ['insertOrderedList'], ['insertLink'],
+  ])('%s is not typing, on part of it, all of it or the user\'s own words', async (inputType) => {
+    document.body.innerHTML = EDITOR;
+    const ed = $('#ed');
+    ed.textContent = OTHERS;
+    for (const [from, to] of [[4, 35], [0, OTHERS.length]]) {
+      edit(ed, [from, to], inputType, OTHERS.slice(from, to));
+      await cs.commitInput(ed);
+    }
+    expect(sentSteps()).toEqual([]);
+    edit(ed, [OTHERS.length, OTHERS.length], 'insertText', ' Ok');
+    await cs.commitInput(ed);
+    edit(ed, [OTHERS.length + 1, OTHERS.length + 3], inputType, 'Ok');
+    edit(ed, [0, OTHERS.length + 3], inputType, `${OTHERS} Ok`);
+    await cs.commitInput(ed);
+    expect(values()).toEqual(['Ok']);
+  });
+
+  it('is not typing when it changes the line breaks', async () => {
+    document.body.innerHTML = EDITOR;
+    $('#ed').textContent = 'Private words here';
+    edit($('#ed'), [0, 13], 'insertUnorderedList', 'Private\nwords');
+    await cs.flushPendingInputs();
+    expect(sentSteps()).toEqual([]);
+  });
+
+  it('or copying leaves no selection behind for what a toolbar button adds elsewhere', async () => {
+    document.body.innerHTML = EDITOR;
+    const ed = $('#ed');
+    ed.textContent = OTHERS;
+    const text = ed.firstChild;
+    document.getSelection().setBaseAndExtent(text, 0, text, 35);
+    await cs.handleKeydown(trusted(ed, { key: 'c', ctrlKey: true }));
+    text.data += ' :)';
+    document.getSelection().collapse(text, text.data.length);
+    cs.handleInput(trusted(ed, { type: 'input', inputType: 'insertText', data: ':)' })); // no beforeinput
+    await cs.flushPendingInputs();
+    expect(values()).toEqual([':)']);
+  });
+});
+
 describe('a secret that was in an editor before anyone typed', () => {
   it('is not the name of a card, button, link or label around it', async () => {
     cs.state.sessionSettings = { askFieldNames: false, captureLocators: true };
@@ -647,28 +692,32 @@ describe('a secret that was in an editor before anyone typed', () => {
   });
 });
 
-describe('a text box named by words that only stand near it', () => {
+describe('words near a nameless field that have a secret in them', () => {
+  // Hiding an ordinary value by mistake costs little; a secret that is shown can't be taken back.
   it.each([
-    ['Forgot your password?', false], ['Sign in with your email and password', false], ['Token name', false],
-    ['Boarding pass holder', false], ['Secret Santa', false], ['API key name', false], ['We never ask for your password', false],
-    ['Password', true], ['Enter your API key', true], ['Your new account password', true], ['PIN code', true],
-    ['Password (at least 8 characters)', true], ['One-time code sent to your phone, valid 5 minutes', true],
-    ['Card number, expiry and CVV', true], ['Password reset', true],
-  ])('%s: masked %s', async (words, masked) => {
+    'What is your PIN?', 'What is your password?', "What's your social security number?", 'What is your date of birth?',
+    'Password. Forgot?', 'Lost card PIN', 'Mobile number / PIN', 'Check your phone, then enter the OTP',
+    'Password (type it twice)', "To continue, confirm it's you with your password", 'Step 2 of 3: choose a password',
+    'Password', 'Enter your API key', 'PIN code', 'Forgot your password?', 'Sign in with your email and password',
+  ])('%s: the value is hidden everywhere', async (words) => {
     const rect = { left: 10, top: 10, right: 210, bottom: 40, width: 200, height: 30 };
     const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect);
     try {
-      document.body.innerHTML = `<section><p>${words}</p><input></section>`;
-      $('input').value = 'ordinary';
+      cs.state.sessionSettings = { askFieldNames: false, captureLocators: true };
+      document.body.innerHTML = `<section><p>${words}</p><input></section>` +
+        `<section><p>${words}</p><div contenteditable="true"></div></section>` +
+        `<section id="card" tabindex="0"><p>${words}</p><div contenteditable="true">zq81</div></section>`;
+      $('input').value = 'zq81';
       cs.handleInput(trusted($('input')));
+      type($('[contenteditable]'), 'zq81');
       await cs.flushPendingInputs();
-      expect(sentSteps().map((s) => [s.fieldName, s.value])).toEqual([[words, masked ? '••••••••' : 'ordinary']]);
-      // As the field's own label, the same words always hide it.
-      mock.chrome.runtime.sendMessage.mockClear();
-      document.body.innerHTML = `<label>${words} <input></label>`;
-      $('input').value = 'ordinary';
-      await cs.handleChange(trusted($('input')));
-      expect(values()).toEqual(['••••••••']);
+      await cs.handleClick(trusted($('#card p')));
+      await tick();
+      expect(sentSteps().map((s) => [s.action, s.value])).toEqual([['type', '••••••••'], ['type', '••••••••'], ['click', null]]);
+      expect(kept()).not.toContain('zq81');
+      const masks = cs.coverSensitiveFields();
+      masks.forEach((m) => m.remove());
+      expect(masks).toHaveLength(3);
     } finally {
       spy.mockRestore();
     }
