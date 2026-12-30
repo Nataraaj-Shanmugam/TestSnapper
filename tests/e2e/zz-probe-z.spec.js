@@ -83,12 +83,17 @@ const plain = (p, text) => p.evaluate((t) => { const a = document.body.appendChi
 
 const T = (s) => ` ${s}`;
 const V = (p) => p.keyboard.press('Control+V');
-const mid = async (p) => { for (let i = 0; i < 5; i++) await p.keyboard.press('ArrowLeft'); await p.keyboard.press('Control+V'); };
-const over = async (p) => { for (let i = 0; i < 5; i++) await p.keyboard.press('Shift+ArrowLeft'); await p.keyboard.press('Control+V'); };
-const CASES = [];
-for (let i = 0; i < 6; i++) CASES.push([`same ${i} middle`, 'Order 7', [O, 'one three'], mid], [`same ${i} over`, 'Order 7', [O, 'one three'], over]);
-for (let i = 0; i < 6; i++) CASES.push([`other ${i} middle`, `Mmm ${i}`, [O, 'one three'], mid], [`other ${i} over`, `Ooo ${i}`, [O, 'one three'], over]);
-for (const [name, [body, where]] of Object.entries(EDITORS).filter(([n]) => /Tiny|CK/.test(n))) for (const nr of [1, 2]) {
+const left = async (p, n) => { for (let i = 0; i < n; i++) await p.keyboard.press('Shift+ArrowLeft'); await p.waitForTimeout(150); };
+const CASES = [
+  ['over an own word, after a pause', 'Aaa 1', [O, ''], async (p) => { await type(p, 'own three'); await pause(p); await left(p, 5); await V(p); }],
+  ['over an own word, at once', 'Bbb 2', [O, ''], async (p) => { await type(p, 'own three'); await left(p, 5); await V(p); }],
+  ['over an own word, then type on', 'Ccc 3', [O, ''], async (p) => { await type(p, 'own three'); await pause(p); await left(p, 5); await V(p); await p.waitForTimeout(250); await type(p, ' ok'); }],
+  ['over all own words', 'Ddd 4', [O, ''], async (p) => { await type(p, 'own three'); await pause(p); await left(p, 9); await V(p); }],
+  ['over an own word, formatted text', '<p>Eee <b>5</b></p>', [O, ''], async (p) => { await type(p, 'own three'); await pause(p); await left(p, 5); await V(p); }],
+  ['own word deleted first, then pasted', 'Fff 6', [O, ''], async (p) => { await type(p, 'own three'); await pause(p); await left(p, 5); await p.keyboard.press('Delete'); await p.waitForTimeout(150); await V(p); }],
+  ['own word typed over', '', [O, ''], async (p) => { await type(p, 'own three'); await pause(p); await left(p, 5); await type(p, 'four'); }],
+];
+for (const [name, [body, where]] of Object.entries(EDITORS).filter(([n]) => /Tiny|CK/.test(n))) for (const nr of [1]) {
   const at = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   test(`Z ${name} ${nr}`, async () => {
     test.setTimeout(170_000);
@@ -96,7 +101,7 @@ for (const [name, [body, where]] of Object.entries(EDITORS).filter(([n]) => /Tin
     const { review, sessionId } = await kit.record(`/z-${at}-${nr}`, `${body}<p><button type="button" id="next">Next</button></p>`, async (page) => {
       const editor = where(page);
       for (const [what, clipText, lines, act] of CASES) {
-        await plain(page, clipText); await page.evaluate((l) => window.Editor.set(l), lines);
+        await (clipText[0] === '<' ? clip : plain)(page, clipText || 'x'); await page.evaluate((l) => window.Editor.set(l), lines);
         await editor.click(); await page.keyboard.press('Control+End'); await page.waitForTimeout(150);
         await act(page); await pause(page);
         shown[what] = (await editor.innerText()).replace(/zq81 a line by Meera( \d)?\s*/g, '').trim(); await page.locator('#next').click();

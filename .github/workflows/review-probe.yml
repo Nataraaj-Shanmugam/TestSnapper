@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 20, cache: npm }
       - if: contains(matrix.what, 'prev')
-        run: rm -r src && git checkout 9fdc73c -- src && git status --short | head -30
+        run: rm -r src && git checkout 731b817 -- src && git status --short | head -30
       - run: npm ci
       - run: npm ci --ignore-scripts --prefix tests/e2e/editors
       - run: npm run setup-libs
