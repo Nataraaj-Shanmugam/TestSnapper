@@ -796,6 +796,17 @@ describe('two events about the same words', () => {
     expect(typed()).toEqual(['see Order 7']);
   });
 
+  it('a word that a button of the page puts in place of one\'s own is not recorded', async () => {
+    document.body.innerHTML = `${EDITOR}<button id="b">Reset</button>`;
+    const ed = $('#ed');
+    type(ed, 'right');
+    await tick(1200);
+    cs.handleClick(trusted($('#b')));
+    ed.textContent = 'Agenda'; // in the click, before anything is read again
+    await tick(1200);
+    expect(typed()).toEqual(['right']);
+  });
+
   it('a composition that is given up leaves nothing, and the sentence whole', async () => {
     document.body.innerHTML = EDITOR;
     const ed = $('#ed');

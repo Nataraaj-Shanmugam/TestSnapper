@@ -118,6 +118,7 @@ class TypedText {
     this.loose = ''; // typed, but never seen in the text as such
     this.aside = -1; // where in it a paste begins that the next event may tell of again
     this.before = null; // everything as it was before a paste, until the page has settled
+    this.held = false; // a change after a paste waits for the reading that tells
   }
 
   // ── What the user does ─────────────────────────────────────────────────────
@@ -168,15 +169,19 @@ class TypedText {
    * @param {Object} [how]
    * @param {Function} [how.cursor] - the text before the cursor, or null
    * @param {boolean} [how.picking] - a click, Enter or Tab came just before
-   * @param {boolean} [how.instant] - this is the instant after a key press
+   * @param {boolean} [how.instant] - this is the instant after a key press or paste
+   * @param {boolean} [how.settling] - that reading is still to come
    * @returns {Object[]} typing that has ended with this change, for a step of its own (see typed)
    */
   read(text, how = {}) {
     const now = squash(text);
     const ended = [];
-    if (now === this.chars) { this.text = text; return ended; }
+    if (now === this.chars) { this.text = text; this.held = false; return ended; }
     const change = { text, now, how, ended };
     const wanted = squash(this.pending);
+    // Halfway through what the page does with a paste (see _pasted).
+    this.held = !!(this.before && how.settling && !wanted && !this.history);
+    if (this.held) return ended;
     if (how.instant && !wanted && !this.history && this._pasted(change)) { /* the paste found its place */ }
     else if (this.history) this._undo(change);
     else if (wanted) this._landed(change, wanted);

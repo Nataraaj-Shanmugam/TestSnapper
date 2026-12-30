@@ -26,6 +26,7 @@ var timerInterval;
 var recordingSeconds;
 var isPaused;
 var eventListenerController;
+var pageWatcher; // in a frame: notices that the page wrote its document anew
 var isModalOpen;
 var modalTimeout;
 var navigationCheckInterval;
@@ -70,6 +71,7 @@ if (!window.__testSnapperInitialized) {
   recordingSeconds = 0;
   isPaused = false;
   eventListenerController = null;
+  pageWatcher = null;
   isModalOpen = false;
   modalTimeout = null;
   navigationCheckInterval = null;
@@ -938,6 +940,7 @@ function wordsBeside(editor) {
  *             change by the page right after may be a pick from a list
  *   told      a beforeinput came, so the next input event is the user's
  *   unread    the last reading was put off
+ *   soon      how many readings right after a key press or paste are still to come
  *   cost, at  how long the last reading took, and when it was
  */
 var editorTyping = new WeakMap();
@@ -949,7 +952,7 @@ var FORMATS = /^(format|insert(Ordered|Unordered)List|insertHorizontalRule|inser
 var BY_MENU = /^(insertReplacementText|insertFrom|insertTranspose|history)/;
 
 function startTyping(editor, text) {
-  var st = { typing: new window.TestSnapperTypedText(text), gesture: 0, told: false, unread: false, cost: 0, at: 0 };
+  var st = { typing: new window.TestSnapperTypedText(text), gesture: 0, told: false, unread: false, soon: 0, cost: 0, at: 0 };
   editorTyping.set(editor, st);
   window.TestSnapperEditors.remember(editor);
   if (isSecretField(editor)) window.TestSnapperEditors.keepSecret(editor);
@@ -991,7 +994,8 @@ function readEditor(editor, how) {
   var ended = st.typing.read(richText(editor), {
     cursor: function() { return textBeforeCursor(editor); },
     picking: Date.now() - st.gesture < PICK_MS,
-    instant: !!how.instant
+    instant: !!how.instant,
+    settling: st.soon > 0
   });
   st.at = performance.now();
   st.cost = st.at - from;
@@ -1002,12 +1006,18 @@ function readEditor(editor, how) {
   return st;
 }
 
-/** Read again once the page has answered an event. */
-function readSoon(editor, delays) {
+/**
+ * Read again once the page has answered an event. The instant after a key press
+ * or paste shows what the page made of it; after a click, a change is the page's.
+ */
+function readSoon(editor, delays, afterInput) {
+  var st = editorTyping.get(editor);
   delays.forEach(function(ms) {
+    var instant = !!afterInput && ms === 0;
+    if (instant) st.soon++;
     setTimeout(function() {
-      var st = editorTyping.get(editor);
-      if (isRecording && !isModalOpen && st && st.cost < 4) readEditor(editor, { instant: ms === 0 });
+      if (instant) st.soon--;
+      if (isRecording && !isModalOpen && editorTyping.get(editor) === st && (st.cost < 4 || st.typing.held)) readEditor(editor, { instant: instant });
     }, ms);
   });
 }
@@ -1052,7 +1062,7 @@ function handleBeforeInput(event) {
   st.told = true;
   expectFrom(editor, st, event);
   recordWhenTypingStops(editor);
-  readSoon(editor, [0]);
+  readSoon(editor, [0], true);
 }
 
 /** After a change by the user, or by a page's own editing command. */
@@ -1078,7 +1088,7 @@ function noteEditorKey(editor, event) {
   var history = (event.ctrlKey || event.metaKey) && /^[zy]$/i.test(key);
   st.typing.expect({ deletes: deletes, history: history, unread: st.unread });
   if (key === 'Enter') st.typing.sent = true;
-  if (picks) { st.gesture = Date.now(); readSoon(editor, [0, 100]); }
+  if (picks) { st.gesture = Date.now(); readSoon(editor, [0, 100], true); }
   if (deletes || history) recordWhenTypingStops(editor);
 }
 
@@ -2216,6 +2226,13 @@ function listenToPage() {
   document.addEventListener('contextmenu', handleContextMenu, { capture: true, signal: signal });
   document.addEventListener('dragstart', handleDragStart, { capture: true, signal: signal });
   document.addEventListener('drop', handleDrop, { capture: true, signal: signal });
+
+  // document.open() takes every listener off, and Chrome doesn't run the scripts
+  // again. Pages fill a frame without an address that way, also later on.
+  if (window === window.top) return;
+  if (pageWatcher) pageWatcher.disconnect();
+  pageWatcher = new MutationObserver(function() { if (eventListenerController) listenToPage(); });
+  pageWatcher.observe(document, { childList: true });
 }
 
 /**
@@ -2317,9 +2334,8 @@ function startRecording(sessionId, isRestoring, startTimeStr, settings) {
   if (settings === undefined) settings = {};
 
   if (isRecording) {
-    // An empty frame keeps its window when the page fills it (document.write, or
-    // an address of the same site), but the document's listeners are gone. The
-    // scripts then run in it once more.
+    // An empty frame keeps its window when it goes to an address of the same site,
+    // but the document is another one. The scripts then run in it once more.
     if (window !== window.top && sessionId === currentSessionId) listenToPage();
     return;
   }
@@ -2416,6 +2432,7 @@ function stopRecording() {
     modalTimeout = null;
   }
 
+  if (pageWatcher) { pageWatcher.disconnect(); pageWatcher = null; }
   // Abort all event listeners at once
   if (eventListenerController) {
     eventListenerController.abort();

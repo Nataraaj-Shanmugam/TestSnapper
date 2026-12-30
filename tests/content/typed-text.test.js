@@ -93,10 +93,12 @@ const SITUATIONS = [
     e.page('own three\nzq81 below\nAaa 1').see();
     return e.page('own Aaa 1\nzq81 below', 9).see({ instant: true }).type(' ok');
   }, ['own three', 'own Aaa 1 ok']],
-  ['pasted over one\'s own word before a step, through such a box', '', (e) => {
+  ['pasted over one\'s own word through such a box, which goes first', '', (e) => {
     e.type('own three more');
     e.typing.expect({ text: 'Aaa 1', group: 'paste', deletes: true });
     e.page('own three more\nAaa 1').see();
+    e.page('own three more', 9).see({ settling: true });
+    e.page('own  more', 4).see({ settling: true });
     return e.page('own Aaa 1 more', 9).see({ instant: true });
   }, ['own Aaa 1 more']],
   ['pasted over others\' word through such a box', 'zq81 word', (e) => {
