@@ -90,6 +90,11 @@ const SITUATIONS = [
   ['bold, others\' words and one\'s own', [OTHERS, 'Agenda'], async (p) => { await p.keyboard.press('Control+A'); await p.keyboard.press('Control+B'); await pause(p); await p.keyboard.press('Control+End'); await type(p, ' ok'); await p.keyboard.press('Control+B'); await type(p, ' now'); }, ['ok now']],
   ['a line shown below, then type on', [''], async (p) => { await type(p, 'Thanks'); await pause(p); await p.evaluate((t) => window.Editor.below(t), OTHERS); await type(p, ' Tom'); }, ['Thanks', 'Thanks Tom']],
   ['a line shown above while typing', ['Agenda'], async (p) => { await type(p, ' one'); await p.evaluate((t) => window.Editor.above(t), OTHERS); await type(p, ' two'); }, ['one two']],
+  ['a colleague adds lines all the while', ['Agenda'], async (p) => {
+    await p.evaluate((t) => { let n = 0; const timer = setInterval(() => { if (++n > 12) clearInterval(timer); else window.Editor[n % 2 ? 'above' : 'below'](`${t} ${n}`); }, 70); }, OTHERS);
+    await type(p, ' my own words, typed at the same time');
+    await p.waitForTimeout(500);
+  }, ['my own words, typed at the same time']],
   ['the page empties it, as a chat box does', [''], async (p) => { await type(p, 'ok'); await p.evaluate(() => window.Editor.set([''])); await p.waitForTimeout(50); await type(p, 'no'); }, ['ok', 'no']],
   ['a list', [''], async (p) => { await type(p, '- milk'); }, null],
   ['quotes', [''], async (p) => { await type(p, 'say "hi" now'); }, null],
