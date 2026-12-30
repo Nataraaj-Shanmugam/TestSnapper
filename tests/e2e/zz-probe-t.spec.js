@@ -82,15 +82,13 @@ const clip = (p, html) => p.evaluate((h) => { const d = document.createElement('
 const plain = (p, text) => p.evaluate((t) => { const a = document.body.appendChild(document.createElement('textarea')); a.value = t; a.select(); document.execCommand('copy'); a.remove(); }, text);
 
 const LOG = `(ed) => { const w = ed.ownerDocument.defaultView; w.log = []; const s = () => (ed.innerText || '').replace(/\\u00a0/g, '_'); for (const t of ['keydown', 'paste', 'beforeinput', 'input']) w.addEventListener(t, (e) => { w.log.push([t, e.isTrusted, e.inputType || e.key || '', e.data === undefined ? undefined : e.data, s(), e.defaultPrevented]); if (t !== 'keydown') w.setTimeout(() => w.log.push(['0ms after ' + t, s()]), 0); }, true); }`;
+const H = '<p>Head <b>line</b></p>';
 const CASES = [
-  ['behind own words', [O, ''], async (p) => { await type(p, 'see '); await pause(p); await p.keyboard.press('Control+V'); }],
-  ['behind own words, no space', [O, ''], async (p) => { await type(p, 'see:'); await pause(p); await p.keyboard.press('Control+V'); }],
-  ['in an empty line', [O, ''], async (p) => { await p.keyboard.press('Control+V'); }],
-  ['behind others\' words', [O, 'Agenda'], async (p) => { await p.keyboard.press('Control+V'); }],
-  ['in the middle', [O, 'one three'], async (p) => { for (let i = 0; i < 5; i++) await p.keyboard.press('ArrowLeft'); await p.keyboard.press('Control+V'); }],
-  ['over a word', [O, 'one three'], async (p) => { for (let i = 0; i < 5; i++) await p.keyboard.press('Shift+ArrowLeft'); await p.keyboard.press('Control+V'); }],
-  ['then type on after a moment', [O, ''], async (p) => { await type(p, 'see '); await p.waitForTimeout(150); await p.keyboard.press('Control+V'); await p.waitForTimeout(150); await type(p, ' please'); }],
-  ['twice', [O, ''], async (p) => { await p.keyboard.press('Control+V'); await pause(p); await p.keyboard.press('Control+V'); }],
+  ['html behind own words', [O, ''], async (p) => { await type(p, 'see '); await pause(p); await p.keyboard.press('Control+V'); }],
+  ['html behind others\' words', [O, 'Agenda'], async (p) => { await p.keyboard.press('Control+V'); }],
+  ['own words copied in the editor and pasted behind', [O, ''], async (p) => { await type(p, 'one two '); for (let i = 0; i < 4; i++) await p.keyboard.press('Shift+ArrowLeft'); await p.keyboard.press('Control+C'); await p.keyboard.press('End'); await pause(p); await p.keyboard.press('Control+V'); }],
+  ['pasted without formatting behind own words', [O, ''], async (p) => { await type(p, 'see '); await pause(p); await p.keyboard.press('Control+Shift+V'); }],
+  ['pasted on a new line', [O, 'Agenda'], async (p) => { await p.keyboard.press('Enter'); await type(p, 'x'); await p.keyboard.press('Enter'); await pause(p); await p.keyboard.press('Control+V'); }],
 ];
 for (const [name, [body, where]] of Object.entries(EDITORS)) {
   const at = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -100,11 +98,11 @@ for (const [name, [body, where]] of Object.entries(EDITORS)) {
     const { review, sessionId } = await kit.record(`/t-${at}`, `${body}<p><button type="button" id="next">Next</button></p>`, async (page) => {
       const editor = where(page);
       for (const [what, lines, act] of CASES) {
-        await plain(page, 'Order 7'); await page.evaluate((l) => window.Editor.set(l), lines);
-        await editor.click(); await page.keyboard.press('Control+End');
-        if (what === 'behind own words') await editor.evaluate((ed, f) => eval(f)(ed), LOG);
+        if (/html|without/.test(what)) await clip(page, H); else await plain(page, 'Order 7'); await page.evaluate((l) => window.Editor.set(l), lines);
+        if (/new line/.test(what)) await plain(page, 'Order 7'); await editor.click(); await page.keyboard.press('Control+End');
+        if (what === 'html behind own words') await editor.evaluate((ed, f) => eval(f)(ed), LOG);
         await act(page); await pause(page);
-        if (what === 'behind own words') log = await editor.evaluate((ed) => ed.ownerDocument.defaultView.log.filter((x) => !(x[0] === 'keydown' && x[2] !== 'v')).slice(-14));
+        if (what === 'html behind own words') log = await editor.evaluate((ed) => ed.ownerDocument.defaultView.log.filter((x) => !(x[0] === 'keydown' && x[2] !== 'v')).slice(-14));
         shown[what] = (await editor.innerText()).trim(); await page.locator('#next').click();
       }
     }, { ready: (page) => page.waitForFunction(() => !!window.Editor) });
@@ -115,14 +113,3 @@ for (const [name, [body, where]] of Object.entries(EDITORS)) {
     await review.close();
   });
 }
-test('X CKEditor 5 named', async () => {
-  await kit.settings({ captureLocators: true, askFieldNames: false });
-  const [body, where] = EDITORS['CKEditor 5']; let spot;
-  const { review, sessionId } = await kit.record('/x-ck', `${body.replaceAll("'Body'", "'Password'")}<p><button type="button" id="next">Next</button></p>`, async (page) => {
-    const ed = where(page); await ed.click(); await type(page, 'zq81-'); await pause(page); await type(page, 'secret'); await plain(page, 'zq81-pasted'); await ed.click(); await page.keyboard.press('Control+End'); await page.keyboard.press('Control+V'); await pause(page); await ed.click({ button: 'right' }); await page.keyboard.press('Escape'); await page.locator('#next').click();
-    const b = await ed.boundingBox(); spot = [b.x + b.width - 8, b.y + 5]; await page.locator('#testsnapper-control-panel-container').locator('#btn-screenshot').click(); await page.waitForTimeout(1500);
-  }, { ready: (page) => page.waitForFunction(() => !!window.Editor) });
-  const steps = await kit.steps(sessionId); const files = await kit.exportAll(review); const all = { steps: JSON.stringify(steps), ...files };
-  say('X CKEditor 5 named', { leaks: Object.keys(all).filter((k) => /zq81-|-secret|pasted/.test(all[k])), steps: steps.slice(1).map((s) => [s.action, s.fieldName, s.value]), colour: await kit.colourAt(review, await kit.picture(sessionId), ...spot) });
-  await review.close();
-});
