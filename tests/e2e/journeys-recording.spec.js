@@ -428,13 +428,24 @@ const typed = (steps) => steps.filter((s) => s.action === 'type').map((s) => s.v
 /** The words are in no stored step, nowhere else in Chrome's storage, and in none of the five export formats. */
 async function expectNowhere(review, sessionId, words) {
   const steps = await kit.steps(sessionId);
-  // Without the pictures of earlier tests: four letters turn up in their encoding by chance.
-  const stored = await review.evaluate(async () => JSON.stringify(await chrome.storage.local.get(null),
-    (key, value) => (typeof value === 'string' && value.startsWith('data:image/') ? 'picture' : value)));
+  // Steps are stored packed, so this session's are unpacked to look inside. Pictures and other
+  // tests' packed steps are left out: four letters turn up in such an encoding by chance.
+  const stored = await review.evaluate(async (id) => {
+    const PACKED = 'COMPRESSED::GZIP::';
+    const all = await chrome.storage.local.get(null);
+    for (const [key, value] of Object.entries(all)) {
+      if (typeof value !== 'string' || !value.startsWith(PACKED)) continue;
+      const bytes = Uint8Array.from(atob(value.slice(PACKED.length)), (c) => c.charCodeAt(0));
+      all[key] = key.includes(id) ? await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text() : 'packed';
+    }
+    return JSON.stringify(all, (key, value) => (typeof value !== 'string' ? value : value.startsWith('data:image/') ? 'picture' : value.startsWith(PACKED) ? 'packed' : value));
+  }, sessionId);
+  expect(stored, 'this session is in the storage, readable').toContain(sessionId);
   const places = { steps: JSON.stringify(steps), stored, ...(await kit.exportAll(review)) };
   expect(Object.keys(places)).toEqual(['steps', 'stored', 'docx', 'pdf', 'csv', 'markdown', 'json']);
   for (const word of words) {
-    expect(Object.keys(places).filter((name) => places[name].includes(word)), word).toEqual([]);
+    const found = Object.keys(places).filter((name) => places[name].includes(word));
+    expect(found.map((name) => `${name}: ${places[name].slice(Math.max(0, places[name].indexOf(word) - 60), places[name].indexOf(word) + 60)}`), word).toEqual([]);
   }
   return steps;
 }

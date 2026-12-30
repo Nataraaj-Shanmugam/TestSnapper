@@ -77,6 +77,9 @@ const type = async (page, text) => { await page.keyboard.type(text, { delay: 15 
 /** Select the last `n` characters with the keyboard. */
 const selectBack = async (page, n) => { for (let i = 0; i < n; i++) await page.keyboard.press('Shift+ArrowLeft'); };
 
+/** Some editors put it in a moment later. */
+const paste = async (page) => { await page.waitForTimeout(100); await page.keyboard.press('Control+V'); await page.waitForTimeout(150); };
+
 /** [what the user does, the lines at first, the doing, the steps] */
 const SITUATIONS = [
   ['type, pause, type on', [''], async (p) => { await type(p, 'Hello team'); await pause(p); await type(p, ' again'); }, ['Hello team', 'Hello team again']],
@@ -87,8 +90,8 @@ const SITUATIONS = [
   ['two lines', [''], async (p) => { await type(p, 'One'); await p.keyboard.press('Enter'); await type(p, 'Two'); }, ['One\nTwo']],
   ['paste', [OTHERS, ''], async (p) => { await p.keyboard.press('Control+V'); }, ['Order 7 is late']],
   ['paste behind one\'s own words', [OTHERS, ''], async (p) => { await type(p, 'see '); await pause(p); await p.keyboard.press('Control+V'); }, ['see', 'see Order 7 is late']],
-  ['paste behind others\' words, then type', [OTHERS, 'Agenda '], async (p) => { await p.keyboard.press('Control+V'); await type(p, ' ok'); }, ['Order 7 is late ok']],
-  ['paste twice, on new lines', [OTHERS, 'Agenda'], async (p) => { for (let i = 0; i < 2; i++) { await p.keyboard.press('Enter'); await p.keyboard.press('Control+V'); } }, ['Order 7 is late\nOrder 7 is late']],
+  ['paste behind others\' words, then type', [OTHERS, 'Agenda'], async (p) => { await type(p, ' '); await paste(p); await type(p, ' ok'); }, ['Order 7 is late ok']],
+  ['paste twice, on new lines', [OTHERS, 'Agenda'], async (p) => { for (let i = 0; i < 2; i++) { await p.keyboard.press('Enter'); await paste(p); } }, ['Order 7 is late\nOrder 7 is late']],
   ['a composition given up', [OTHERS, ''], async (p) => {
     await type(p, 'ok ');
     const devtools = await p.context().newCDPSession(p);
@@ -162,7 +165,7 @@ for (const [name, words, hidden] of [
 }
 
 for (const [name, [body, where]] of Object.entries(EDITORS)) {
-  test(`Not in the list: typing in in ${name}`, async () => {
+  test(`Not in the list: typing in ${name}`, async () => {
     test.setTimeout(150_000);
     const at = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     const shown = {};
