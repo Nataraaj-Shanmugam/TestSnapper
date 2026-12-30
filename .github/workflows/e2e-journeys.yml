@@ -34,6 +34,8 @@ jobs:
           source=$(printf '%s' "$MESSAGE" | sed -n 's/.*\[source: \([0-9a-f]\{40\}\)\].*/\1/p' | head -1)
           if [ -n "$source" ]; then git fetch --depth 1 origin "$source" && rm -r src && git checkout "$source" -- src; fi
       - run: npm ci
+      # Real rich-text editors to type in, for the tests only.
+      - run: npm ci --ignore-scripts --prefix tests/e2e/editors
       - run: npm run setup-libs
       - run: npm run build
       - run: npx playwright install --with-deps chromium

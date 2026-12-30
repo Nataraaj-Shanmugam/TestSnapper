@@ -906,357 +906,182 @@ function isSecretField(element) {
 // ==================== What was typed in a rich-text editor ====================
 //
 // An editor often holds text that isn't the user's: the mail being answered, a
-// shared document. A step holds only what was typed, so the editor's text is
-// compared before and after each change. That also keeps the text for pages
-// that empty or lock the editor on Enter or when the focus leaves.
+// shared document. typed-text.js works out which part is, from the user's own
+// input events; here it is told about them and shown the editor's text.
 
 /**
  * Per editor:
- *   text      its text after the last change seen
- *   start     its text before the typing began
- *   from, to  the part of `text` that was typed
- *   fresh     something was typed since the last step
- *   enter     Enter was the last key: a chat box may now send the text
- *   by        what the user did since `text` was read (an inputType), or ''.
- *             Many editors make the change themselves and no input event says so
- *   selected  the part of `text` the user had selected, which typing replaces, or null
+ *   typing    a TypedText
+ *   gesture   when the user last clicked anywhere, or pressed Enter or Tab: a
+ *             change by the page right after may be a pick from a list
+ *   told      a beforeinput came, so the next input event is the user's
+ *   unread    the last reading was put off
  *   cost, at  how long the last reading took, and when it was
  */
 var editorTyping = new WeakMap();
-var USER_DELETES = /^(delete|cut)/;
+var lastEditor = null; // WeakRef to the editor last typed in
+var PICK_MS = 500;
+/** What changes the look and not the words. */
 var FORMATS = /^(format|insert(Ordered|Unordered)List|insertHorizontalRule|insertLink)/;
-/** Changes that type nothing: formatting, and Undo, which can bring back others' text. */
-function typesNothing(by) {
-  return FORMATS.test(by) || /^history/.test(by);
-}
-
-/** The editor's text now; null when reading it is slow (a very long document) and was just done, unless `must`. */
-function readEditor(editor, st, must) {
-  var now = performance.now();
-  if (st && !must && st.cost > 8 && now - st.at < 500) return null;
-  var text = richText(editor);
-  if (st) { st.at = performance.now(); st.cost = st.at - now; }
-  return text;
-}
+/** Input events that some menus send without a beforeinput. Text that a page puts in by command has another type or none. */
+var BY_MENU = /^(insertReplacementText|insertFrom|insertTranspose|history)/;
 
 function startTyping(editor, text) {
-  var st = { text: text, start: text, from: 0, to: 0, fresh: false, enter: false, by: '', selected: null, cost: 0, at: 0 };
+  var st = { typing: new window.TestSnapperTypedText(text), gesture: 0, told: false, unread: false, cost: 0, at: 0 };
   editorTyping.set(editor, st);
   window.TestSnapperEditors.remember(editor);
   if (isSecretField(editor)) window.TestSnapperEditors.keepSecret(editor);
   return st;
 }
 
-/** A copy of the selection (or cursor) in an editor, or null. */
+/** The selection in an editor, or null. */
 function selectionIn(editor) {
   var root = editor.getRootNode();
   var selection = (typeof root.getSelection === 'function' ? root : document).getSelection();
   if (!selection || !selection.rangeCount) return null;
-  var range = selection.getRangeAt(0).cloneRange();
+  var range = selection.getRangeAt(0);
   return editor.contains(range.startContainer) && editor.contains(range.endContainer) ? range : null;
 }
 
-/**
- * Where the selected words are in the editor's text: { start, end }, or null.
- * Line breaks differ between a range's text and innerText, so the other
- * characters are counted.
- */
-function selectedPart(editor, text) {
-  try {
-    var range = selectionIn(editor);
-    if (!range || range.collapsed) return null;
-    var count = function(s) { return s.replace(/[\s\u200b]/g, '').length; };
-    var selected = count(range.toString());
-    if (!selected) return null;
-    var upTo = range.cloneRange();
-    upTo.setStart(editor, 0);
-    var last = count(upTo.toString());
-    var first = last - selected + 1;
-    var part = { start: 0, end: text.length };
-    range.selectNodeContents(editor);
-    var all = count(range.toString());
-    if (selected === all) return part;
-    // Hidden words in the page, which innerText leaves out: the counts say nothing.
-    if (all !== count(text)) return null;
-    for (var i = 0, n = 0; i < text.length && n < last; i++) {
-      if (/\s/.test(text[i])) continue;
-      if (++n === first) part.start = i;
-      if (n === last) part.end = i + 1;
-    }
-    return part;
-  } catch (e) {
-    return null;
-  }
-}
-
-/** How many characters of the editor's text come after the cursor; null when there is no cursor in it. */
-function textAfterCursor(editor, text) {
+function textBeforeCursor(editor) {
   try {
     var range = selectionIn(editor);
     if (!range) return null;
-    range.collapse(false);
-    range.setEnd(editor, editor.childNodes.length);
-    // Line breaks differ between a range's text and innerText, so count the rest.
-    var left = range.toString().replace(/[\s\u200b]/g, '').length;
-    var i = text.length;
-    while (left > 0 && i > 0) if (/\S/.test(text[--i])) left--;
-    return text.length - i;
+    range = range.cloneRange();
+    range.setStart(editor, 0);
+    return range.toString();
   } catch (e) {
     return null;
   }
 }
 
 /**
- * The one stretch in which two texts differ: old[at..oldEnd] became new[at..newEnd].
- * "hey" typed in front of "hello" could be read as "yhe" after its "he" ("heyhello"
- * against "hello"); the cursor, which follows what was typed, tells which it is.
+ * Show the editor's text as it is now. Typing that ended with what changed is
+ * recorded, as a step of its own. Reading a very long document takes a while,
+ * so that is done at most twice a second, unless it `must`.
  */
-function changedPart(editor, before, after) {
-  var max = Math.min(before.length, after.length);
-  var at = 0;
-  var tail = 0;
-  while (at < max && before[at] === after[at]) at++;
-  while (tail < max && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++;
-  if (at + tail > max) {
-    var cursor = textAfterCursor(editor, after);
-    tail = cursor === null ? max - at : Math.min(tail, Math.max(max - at, cursor));
-    at = max - tail;
-  }
-  return { at: at, oldEnd: before.length - tail, newEnd: after.length - tail };
-}
-
-/**
- * The part a reading changed. Words typed or pasted over a selection replace
- * all of it: "Draft 2" over "Draft 1" is not just the "2" the texts differ in.
- */
-function partOf(editor, st, text) {
-  var part = changedPart(editor, st.text, text);
-  var selected = st.selected;
-  st.selected = null;
-  if (selected && st.by && !typesNothing(st.by) && !USER_DELETES.test(st.by)) {
-    part.at = Math.min(part.at, selected.start);
-    part.oldEnd = Math.max(part.oldEnd, selected.end);
-    part.newEnd = part.oldEnd + text.length - st.text.length;
-  }
-  return part;
-}
-
-var MAX_WORD = 100;
-// Scripts written without spaces between words (Chinese, Japanese, Thai and
-// their neighbours): there a run of letters is a sentence, not a word.
-var NO_SPACES = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
-
-/**
- * Widen a part of a text so that it starts and ends with whole words: "15"
- * typed into "150" is recorded as the number now there. Never cuts an emoji.
- */
-function wholeWords(text, from, to) {
-  var joined = function(i) { // is the character before `i` in one word with the one after it?
-    return i > 0 && i < text.length &&
-      ![text[i - 1], text[i]].some(function(c) { return /\s/.test(c) || NO_SPACES.test(c); });
-  };
-  var start = from;
-  var end = to;
-  while (from - start < MAX_WORD && joined(start)) start--;
-  while (end - to < MAX_WORD && joined(end)) end++;
-  // Too long for a word (minified code, a long key): leave it at what was typed.
-  if (joined(start)) start = from;
-  if (joined(end)) end = to;
-  var base = Math.max(0, start - MAX_WORD);
-  var around = text.slice(base, end + MAX_WORD);
-  var pieces = new Intl.Segmenter(undefined, { granularity: 'word' }).segment(around);
-  var first = pieces.containing(start - base);
-  var last = pieces.containing(end - 1 - base);
-  var lastEnd = last.index + last.segment.length;
-  if (first.index > 0 || base === 0) start = base + first.index;
-  if (lastEnd < around.length || base + lastEnd === text.length) end = base + lastEnd;
-  return { from: start, to: end };
-}
-
-/** Does a change touch what was typed so far? */
-function touchesTyped(st, part) {
-  return st.to > st.from && part.at <= st.to && part.oldEnd >= st.from;
-}
-
-/** Take a change into account. */
-function applyChange(st, text, part) {
-  var typed = userMadeIt(st, part);
-  var grew = part.newEnd - part.oldEnd;
-  if (touchesTyped(st, part)) {
-    st.from = Math.min(st.from, part.at);
-    st.to = Math.max(st.to, part.oldEnd) + grew;
-    // Undoing some of what was typed: a step then shows what is left, as in a text box.
-    if (typed || (/^history/.test(st.by) && part.newEnd === part.at)) st.fresh = true;
-  } else if (typed && part.newEnd > part.at) {
-    st.from = part.at;
-    st.to = part.newEnd;
-    st.fresh = true;
-  } else if (part.oldEnd <= st.from) {
-    st.from += grew;
-    st.to += grew;
-  }
-  st.text = text;
-}
-
-/**
- * Did the user, not the page, make this change by typing? A deletion adds no text.
- */
-function userMadeIt(st, part) {
-  if (!st.by || typesNothing(st.by)) return false;
-  return !USER_DELETES.test(st.by) || part.newEnd === part.at;
-}
-
-/**
- * Did the page take the text away (a chat box that sends it, a field put back
- * as it was)? Then what was typed is `st.text`. Any other change by the page,
- * like a name picked from a list, is part of the text.
- */
-function pageTookText(editor, st, text) {
-  if (USER_DELETES.test(st.by)) return false;
-  if (!text) return true;
-  var part = changedPart(editor, st.text, text);
-  // Back to the start; but by typing the same letters again, it is the user's.
-  if (text === st.start) return !st.by || part.newEnd === part.at;
-  if (!st.enter) return false;
-  return part.newEnd === part.at && !!st.text.slice(part.at, part.oldEnd).trim();
-}
-
-/** Record, as its own step, what was typed up to the last reading. */
-function commitAsNoted(editor) {
-  if (!pendingInputs.has(editor)) return;
-  clearTimeout(pendingInputs.get(editor));
-  commitInput(editor, { immediate: true, asNoted: true });
-}
-
-function noteChange(editor, st, text) {
-  var part = partOf(editor, st, text);
-  // Typing went on somewhere else in the text: a step of its own.
-  if (st.fresh && userMadeIt(st, part) && part.newEnd > part.at && !touchesTyped(st, part)) commitAsNoted(editor);
-  applyChange(st, text, part);
-}
-
-/** "- " at the start of a line, which the page turned into a list: the sign was a command, not text. */
-function isListSign(st) {
-  return !st.enter && /^([-*+>]|\d+[.)]|#{1,6})$/.test(st.text.slice(st.from, st.to).trim());
-}
-
-/**
- * Before the user changes an editor: note its text, and what happened to it
- * since the last change. `must`: read it however long that takes.
- */
-function noteEditorBefore(editor, must) {
+function readEditor(editor, how) {
+  how = how || {};
   var st = editorTyping.get(editor);
-  var text = readEditor(editor, st, must);
-  if (text === null) return;
-  if (st && text !== st.text) {
-    if (pageTookText(editor, st, text)) {
-      if (!isListSign(st)) commitAsNoted(editor); // a new message starts here: keep the one before it apart
-      st = null;
-    } else {
-      noteChange(editor, st, text);
-    }
-  }
-  if (!st) st = startTyping(editor, text);
-  st.by = '';
-  st.selected = null;
+  if (!st) return null;
+  var from = performance.now();
+  if (!how.must && st.cost > 8 && from - st.at < 500) { st.unread = true; return st; }
+  var text = richText(editor);
+  st.at = performance.now();
+  st.cost = st.at - from;
+  st.unread = false;
+  st.typing.read(text, {
+    cursor: function() { return textBeforeCursor(editor); },
+    picking: Date.now() - st.gesture < PICK_MS,
+    instant: !!how.instant
+  }).forEach(function(typed) { commitInput(editor, { immediate: true, typed: typed }); });
+  // A pick from a list comes without an event of its own.
+  if (!how.last && st.typing.fresh && !pendingInputs.has(editor)) recordWhenTypingStops(editor);
+  return st;
 }
 
-/** The cursor may go elsewhere: read a change that was put off first, or the two would be taken for one. */
-function noteEditorLeft(editor) {
-  var st = editor && editorTyping.get(editor);
-  if (st && st.by) noteEditorBefore(editor, true);
+/** Read again once the page has answered an event. */
+function readSoon(editor, delays) {
+  delays.forEach(function(ms) {
+    setTimeout(function() {
+      var st = editorTyping.get(editor);
+      if (isRecording && !isModalOpen && st && st.cost < 4) readEditor(editor, { instant: ms === 0 });
+    }, ms);
+  });
 }
 
-/** beforeinput, paste and cut, before the page's own handlers. */
+/** What an input, paste or drop event puts in. */
+function textPutIn(event) {
+  var type = event.inputType || event.type;
+  if (FORMATS.test(type) || !/^(insert|paste$|drop$)/.test(type)) return {};
+  if (typeof event.data === 'string') return { text: event.data, group: /Composition/.test(type) ? 'compose' : '' };
+  if (/^insert(Paragraph|LineBreak)/.test(type)) return { text: '\n' };
+  var from = event.clipboardData || event.dataTransfer;
+  if (!from) return {};
+  var html = from.getData('text/html');
+  return {
+    text: from.getData('text/plain'),
+    other: html ? new DOMParser().parseFromString(html, 'text/html').body.textContent : '',
+    group: 'paste' // a paste event, then a beforeinput for the same text
+  };
+}
+
+/** Tell what the user is about to do. */
+function expectFrom(editor, st, event) {
+  var type = event.inputType || event.type;
+  var act = textPutIn(event);
+  var range = selectionIn(editor);
+  act.deletes = /^(delete|cut)/.test(type) || (!!act.text && !!range && !range.collapsed);
+  act.oneBack = type === 'deleteContentBackward';
+  act.history = /^history/.test(type);
+  act.unread = st.unread;
+  st.typing.expect(act);
+}
+
+/** beforeinput, paste, cut and drop, before the page's own handlers. */
 function handleBeforeInput(event) {
   if (!isRecording || !selectorEngine || !redactor || isModalOpen || !event.isTrusted) return;
   var editor = richTextHost(deepTarget(event));
   if (!editor) return;
-  noteEditorBefore(editor, FORMATS.test(event.inputType || ''));
-  var st = editorTyping.get(editor);
-  if (!st.by) st.selected = selectedPart(editor, st.text); // else an earlier change is still to be read
-  st.by = event.inputType || event.type;
+  var st = readEditor(editor) || startTyping(editor, richText(editor));
+  lastEditor = new WeakRef(editor);
+  st.told = true;
+  expectFrom(editor, st, event);
   recordWhenTypingStops(editor);
+  readSoon(editor, [0]);
 }
 
-/** After a change by the user. */
+/** After a change by the user, or by a page's own editing command. */
 function noteEditorInput(editor, event) {
   var st = editorTyping.get(editor);
-  if (st && FORMATS.test(event.inputType || '')) {
-    st.by = st.by || event.inputType; // typing not read yet stays typing
-    noteEditorLeft(editor);
-    return;
-  }
-  var text = readEditor(editor, st);
-  if (text === null) { st.by = event.inputType || 'input'; return; }
-  if (!st) {
-    // The page typed for the user (an emoji button) before any key was
-    // pressed: what the editor held before is not known, only what was added.
-    st = startTyping(editor, text);
-    var added = (event.data || '').trim();
-    var end = text.length - (textAfterCursor(editor, text) || 0);
-    var at = added ? text.lastIndexOf(added, end - added.length) : -1;
-    if (at !== -1) { st.from = at; st.to = at + added.length; st.fresh = true; }
-    return;
-  }
-  st.enter = false;
-  st.by = event.inputType || 'input';
-  if (text !== st.text) noteChange(editor, st, text);
-  st.by = '';
-  st.selected = null;
+  if (!st) { startTyping(editor, richText(editor)); return; } // whose text this is isn't known
+  if (!st.told && BY_MENU.test(event.inputType || '')) expectFrom(editor, st, event);
+  st.told = false;
+  readEditor(editor);
 }
 
-/** Before a step is made: a change not read yet may be somewhere else in the text, and is then its own step. */
-function noteEditorDone(editor) {
-  var st = editorTyping.get(editor);
-  if (!st || !st.by) return;
-  var text = richText(editor);
-  if (text !== st.text && !pageTookText(editor, st, text)) noteChange(editor, st, text);
+/** Keys an editor's page may act on by itself: Enter sends the text, Backspace removes it, a shortcut pastes. */
+function noteEditorKey(editor, event) {
+  if (event.isComposing) return;
+  var key = event.key;
+  var picks = key === 'Enter' || key === 'Tab';
+  var deletes = key === 'Backspace' || key === 'Delete';
+  var moves = /^(Arrow|Home|End|Page)/.test(key);
+  if (editorTyping.has(editor) && !picks && !deletes && !moves && !event.ctrlKey && !event.metaKey) return;
+  // The cursor may go elsewhere: a change that was not read yet belongs here.
+  var st = readEditor(editor, { must: picks || moves }) || startTyping(editor, richText(editor));
+  lastEditor = new WeakRef(editor);
+  var history = (event.ctrlKey || event.metaKey) && /^[zy]$/i.test(key);
+  st.typing.expect({ deletes: deletes, history: history, unread: st.unread });
+  if (key === 'Enter') st.typing.sent = true;
+  if (picks) { st.gesture = Date.now(); readSoon(editor, [0, 100]); }
+  if (deletes || history) recordWhenTypingStops(editor);
 }
 
-/** What was typed since the last step, or null; a step now has it. */
-function takeTyped(editor, asNoted) {
-  var st = editorTyping.get(editor);
-  if (!st) return null;
-  var left = null;
-  if (!asNoted) {
-    var text = richText(editor);
-    if (text !== st.text) {
-      // Once the page has locked or removed the editor, its text is the page's.
-      var isPages = !st.by && !editor.isContentEditable;
-      if (isPages || pageTookText(editor, st, text)) left = text;
-      else applyChange(st, text, partOf(editor, st, text));
-    }
-    st.by = '';
-  }
-  var from = st.from;
-  var to = st.to;
-  while (from < to && /\s/.test(st.text[from])) from++;
-  while (to > from && /\s/.test(st.text[to - 1])) to--;
-  var typed = null;
-  if (st.fresh && to > from && !(left !== null && isListSign(st))) {
-    var words = wholeWords(st.text, from, to);
-    typed = { text: st.text, from: words.from, to: words.to, value: st.text.slice(words.from, words.to) };
-  }
-  st.fresh = false;
-  if (left !== null) startTyping(editor, left);
-  return typed;
+/** A press of the mouse may pick a name from a list, or move the cursor. */
+function noteEditorPress() {
+  var editor = lastEditor && lastEditor.deref();
+  var st = editor && editorTyping.get(editor);
+  if (!isRecording || isModalOpen || !st) return;
+  readEditor(editor, { must: st.unread });
+  st.typing.expect({});
+  st.gesture = Date.now();
+  readSoon(editor, [0, 100]);
 }
 
 /**
- * Mask what was typed. Half of a card number or address may have been there
- * before: when masking the text as a whole hides something across the edge,
- * the typed half is hidden whole.
+ * Mask what was typed (see TypedText.typed). Half of a card number or address
+ * may have been there before: when masking the text as a whole hides something
+ * across an edge, the typed half is hidden whole.
  */
 function maskTyped(typed, element, isSecret) {
   if (!isSecret) {
-    var crosses = [typed.from, typed.to].some(function(edge) {
+    isSecret = typed.edges.some(function(edge) {
       var before = typed.text.slice(Math.max(0, edge - 100), edge);
       var after = typed.text.slice(edge, edge + 100);
       return before && after && redactor.maskValue(before + after, element, false) !==
         redactor.maskValue(before, element, false) + redactor.maskValue(after, element, false);
     });
-    isSecret = crosses;
   }
   return redactor.maskValue(typed.value, element, isSecret);
 }
@@ -1462,7 +1287,7 @@ async function handleClick(event) {
   if (!event.isTrusted) return;
   try {
     releaseLockedEditor(deepTarget(event));
-    noteEditorLeft(richTextHost(deepTarget(event)));
+    noteEditorPress();
     const element = resolveInteractiveTarget(deepTarget(event));
 
     if (element.id?.startsWith('testsnapper-')) return;
@@ -1647,18 +1472,25 @@ async function commitInput(element, opts) {
   var immediate = !!(opts && opts.immediate);
   var isRich = isRichText(element);
   try {
-      if (isRich && !(opts && opts.asNoted)) noteEditorDone(element);
       // P2-11: the entry was only deleted on the success path, so the two
       // early returns below (duplicate input, and a skipped/timed-out
       // field-name modal) orphaned it. pendingInputs is keyed by the element
       // OBJECT, so each orphan pinned a live DOM node for the rest of the
       // session — nodes an SPA had since re-rendered away could never be
       // collected. Release it first.
-      pendingInputs.delete(element);
-      const elementKey = element;
+      // Typing that has ended while the user goes on elsewhere leaves the
+      // entry for what comes next.
+      const endedTyping = opts && opts.typed;
+      if (!endedTyping) pendingInputs.delete(element);
       // In an editor only what was typed counts; it may be gone from the page by now.
-      const typed = isRich ? takeTyped(element, !!(opts && opts.asNoted)) : null;
-      if (isRich && !typed) return;
+      let typed = endedTyping || null;
+      if (isRich && !typed) {
+        const st = readEditor(element, { must: true, last: true });
+        const parts = st ? st.typing.take() : [];
+        if (!parts.length) return;
+        typed = parts.pop();
+        parts.forEach((part) => commitInput(element, { immediate: true, typed: part }));
+      }
       const raw = isRich ? typed.value : fieldValue(element);
       // T-50: nothing new since this field was last recorded.
       if (!isRich && recordedValues.get(element) === raw) return;
@@ -1706,7 +1538,7 @@ async function commitInput(element, opts) {
       updateLastInteraction(element, 'type', value);
       const sent = sendStepToBackground(stepData);
       if (!immediate) await sent;
-      pendingInputs.delete(elementKey);
+      if (!isRich) pendingInputs.delete(element);
 
       window.Logger?.info('Input captured:', stepData.fieldName, value);
   } catch (error) {
@@ -1946,17 +1778,6 @@ function coverSensitiveFields() {
     masks.push(mask);
   }
   return masks;
-}
-
-/** Keys an editor's page may act on by itself: Enter sends the text, Backspace removes it, a shortcut pastes. */
-function noteEditorKey(editor, event) {
-  if (event.isComposing) return;
-  var deletes = event.key === 'Backspace' || event.key === 'Delete';
-  if (/^(Arrow|Home|End|Page|Enter)/.test(event.key)) noteEditorLeft(editor);
-  if (event.key === 'Enter' || deletes || event.ctrlKey || event.metaKey || !editorTyping.has(editor)) noteEditorBefore(editor);
-  var st = editorTyping.get(editor);
-  if (event.key === 'Enter') st.enter = true;
-  if (deletes) st.by = 'deleteByKey';
 }
 
 async function handleKeydown(event) {
@@ -2384,7 +2205,8 @@ function _finishStartRecording(sessionId, isRestoring, startTime) {
   var signal = eventListenerController.signal;
 
   document.addEventListener('click', handleClick, { capture: true, signal: signal });
-  ['beforeinput', 'paste', 'cut'].forEach(function(type) {
+  document.addEventListener('mousedown', function(event) { if (event.isTrusted) noteEditorPress(); }, { capture: true, signal: signal });
+  ['beforeinput', 'paste', 'cut', 'drop'].forEach(function(type) {
     document.addEventListener(type, handleBeforeInput, { capture: true, signal: signal });
   });
   document.addEventListener('input', handleInput, { capture: true, signal: signal });

@@ -26,12 +26,15 @@ const doc = (body, title = 'Journey') =>
 class JourneyKit {
   constructor() {
     this.pages = new Map(); // path → html, or (req, res) handler
+    this.folders = []; // [path prefix, folder on disk]
   }
 
   async open({ userDataDir = '' } = {}) {
     if (!this.server) {
       this.server = http.createServer((req, res) => {
         const p = req.url.split('?')[0];
+        const file = this.fileFor(p);
+        if (file) { this.sendFile(res, file); return; }
         const page = this.pages.get(p);
         if (typeof page === 'function') { page(req, res); return; }
         res.writeHead(page ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' });
@@ -60,6 +63,24 @@ class JourneyKit {
   async close() {
     await this.context?.close().catch(() => {});
     await new Promise((r) => (this.server ? this.server.close(r) : r()));
+  }
+
+  /** Serve the files of a folder under a path that ends with a slash. */
+  folder(prefix, dir) { this.folders.push([prefix, dir]); }
+
+  fileFor(p) {
+    const [prefix, dir] = this.folders.find(([start]) => p.startsWith(start)) || [];
+    if (!dir) return null;
+    const file = path.join(dir, decodeURIComponent(p.slice(prefix.length)));
+    return file.startsWith(dir + path.sep) ? file : null;
+  }
+
+  sendFile(res, file) {
+    const kinds = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
+    fs.readFile(file, (error, data) => {
+      res.writeHead(error ? 404 : 200, { 'content-type': `${kinds[path.extname(file)] || 'application/octet-stream'}; charset=utf-8` });
+      res.end(error ? 'not found' : data);
+    });
   }
 
   /** Default settings, no recording left running, no tabs left over from a failed test. */
@@ -128,11 +149,12 @@ class JourneyKit {
     return `${this.base}${pathname}`;
   }
 
-  /** Open `body` in a tab and start recording it. */
-  async start(pathname, body, { title } = {}) {
+  /** Open `body` in a tab, wait until it is `ready`, and start recording it. */
+  async start(pathname, body, { title, ready } = {}) {
     const url = this.serve(pathname, body, title);
     const target = await this.context.newPage();
     await target.goto(url);
+    if (ready) await ready(target);
     const ctl = await this.ext(POPUP);
     const tabId = await this.tabIdOf(ctl, url);
     expect(tabId, 'the page to record is open').not.toBeNull();

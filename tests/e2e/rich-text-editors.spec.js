@@ -1,0 +1,138 @@
+/**
+ * Typing in real rich-text editors (bug 4 in JOURNEYS.md): Quill, TinyMCE in a
+ * frame and inline, CKEditor 5, ProseMirror and Lexical. They come from npm,
+ * for these tests only: `npm ci --prefix tests/e2e/editors`. Each runs on a
+ * page of the test's own server; nothing goes to the makers' sites.
+ */
+const { test, expect } = require('@playwright/test');
+const fs = require('fs');
+const path = require('path');
+const { JourneyKit } = require('./helpers/journey-kit');
+
+const HERE = path.join(__dirname, 'editors');
+const INSTALLED = fs.existsSync(path.join(HERE, 'node_modules'));
+const kit = new JourneyKit();
+
+test.skip(!INSTALLED, 'the editors are not installed: npm ci --prefix tests/e2e/editors');
+test.beforeAll(async ({}, info) => {
+  if (!INSTALLED) return;
+  test.setTimeout(180_000);
+  const out = path.join(info.project.outputDir, 'editor-pages');
+  await new Promise((resolve, reject) => {
+    require('webpack')({
+      mode: 'production',
+      context: HERE,
+      entry: { prosemirror: './prosemirror.js', lexical: './lexical.js' },
+      output: { path: out, filename: '[name].js' },
+      performance: { hints: false },
+    }, (error, stats) => (error || stats.hasErrors() ? reject(error || new Error(stats.toString('errors-only'))) : resolve()));
+  });
+  kit.folder('/lib/', path.join(HERE, 'node_modules'));
+  kit.folder('/built/', out);
+  await kit.open();
+});
+test.afterAll(() => INSTALLED && kit.close());
+test.beforeEach(() => INSTALLED && kit.reset());
+
+const P = '(t) => { const p = document.createElement("p"); p.textContent = t; return p.outerHTML; }';
+const TINY = (inline) => `<div id="editor"></div><script src="/lib/tinymce/tinymce.min.js"></script><script>
+  const html = ${P};
+  tinymce.init({ selector: '#editor', inline: ${inline}, license_key: 'gpl', menubar: false, height: 260, promotion: false, branding: false,
+    plugins: 'lists', toolbar: 'bold italic bullist', init_instance_callback(ed) {
+      ed.getBody().setAttribute('aria-label', 'Body');
+      window.Editor = {
+        set: (lines) => ed.setContent(lines.map(html).join('')),
+        below: (t) => ed.getBody().insertAdjacentHTML('beforeend', html(t)),
+        above: (t) => ed.getBody().insertAdjacentHTML('afterbegin', html(t)),
+      };
+    } });</script>`;
+
+/** name: [the page, where to type] */
+const EDITORS = {
+  'Quill 2': [`<link rel="stylesheet" href="/lib/quill/dist/quill.snow.css"><div id="editor"></div><script src="/lib/quill/dist/quill.js"></script><script>
+    const q = new Quill('#editor', { theme: 'snow' });
+    q.root.setAttribute('aria-label', 'Body');
+    window.Editor = {
+      set: (lines) => q.setText(lines.join('\\n') + '\\n', 'api'),
+      below: (t) => q.insertText(q.getLength() - 1, '\\n' + t, 'api'),
+      above: (t) => q.insertText(0, t + '\\n', 'api'),
+    };</script>`, (page) => page.locator('.ql-editor')],
+  'TinyMCE 8, in its frame': [TINY(false), (page) => page.frameLocator('iframe').locator('body')],
+  'TinyMCE 8, inline': [TINY(true), (page) => page.locator('#editor')],
+  'CKEditor 5': [`<link rel="stylesheet" href="/lib/ckeditor5/dist/browser/ckeditor5.css"><div id="editor"></div><script src="/lib/ckeditor5/dist/browser/ckeditor5.umd.js"></script><script>
+    const { ClassicEditor, Essentials, Paragraph, Bold, Italic, List, Autoformat } = CKEDITOR;
+    const html = ${P};
+    ClassicEditor.create(document.getElementById('editor'), { licenseKey: 'GPL', plugins: [Essentials, Paragraph, Bold, Italic, List, Autoformat], toolbar: ['bold', 'italic', 'bulletedList'] }).then((ed) => {
+      ed.editing.view.change((w) => w.setAttribute('aria-label', 'Body', ed.editing.view.document.getRoot()));
+      const add = (t, where) => ed.model.change((w) => { const p = w.createElement('paragraph'); w.insertText(t, p); w.insert(p, ed.model.document.getRoot(), where); });
+      window.Editor = { set: (lines) => ed.setData(lines.map(html).join('')), below: (t) => add(t, 'end'), above: (t) => add(t, 0) };
+    });</script>`, (page) => page.locator('.ck-editor__editable')],
+  ProseMirror: ['<div id="editor"></div><script src="/built/prosemirror.js"></script>', (page) => page.locator('.ProseMirror')],
+  Lexical: ['<div id="editor" style="min-height:120px;border:1px solid"></div><script src="/built/lexical.js"></script>', (page) => page.locator('#editor')],
+};
+
+const OTHERS = 'zq81 a line by Meera';
+const pause = (page) => page.waitForTimeout(1_100);
+const type = async (page, text) => { await page.keyboard.type(text, { delay: 15 }); };
+/** Select the last `n` characters with the keyboard. */
+const selectBack = async (page, n) => { for (let i = 0; i < n; i++) await page.keyboard.press('Shift+ArrowLeft'); };
+
+/** [what the user does, the lines at first, the doing, the steps] */
+const SITUATIONS = [
+  ['type, pause, type on', [''], async (p) => { await type(p, 'Hello team'); await pause(p); await type(p, ' again'); }, ['Hello team', 'Hello team again']],
+  ['type behind others\' words', [OTHERS, 'Agenda'], async (p) => { await type(p, ' for Monday'); }, ['for Monday']],
+  ['type over a selection', [OTHERS, 'Draft 1'], async (p) => { await selectBack(p, 7); await type(p, 'Draft 2'); }, ['Draft 2']],
+  ['correct a word', [OTHERS, 'mail recieve'], async (p) => { await p.keyboard.press('ArrowLeft'); await p.keyboard.press('ArrowLeft'); await selectBack(p, 2); await type(p, 'ei'); }, ['receive']],
+  ['delete and type on', [OTHERS, ''], async (p) => { await type(p, 'helo'); await p.keyboard.press('Backspace'); await type(p, 'lo'); }, ['hello']],
+  ['two lines', [''], async (p) => { await type(p, 'One'); await p.keyboard.press('Enter'); await type(p, 'Two'); }, ['One\nTwo']],
+  ['paste', [OTHERS, ''], async (p) => { await p.keyboard.press('Control+V'); }, ['Order 7 is late']],
+  ['undo, then type', [OTHERS, 'Agenda'], async (p) => { await type(p, ' wrong'); await pause(p); for (let i = 0; i < 6; i++) await p.keyboard.press('Control+Z'); await p.waitForTimeout(100); await p.keyboard.press('Control+End'); await type(p, ' right'); }, null],
+  ['bold, others\' words and one\'s own', [OTHERS, 'Agenda'], async (p) => { await p.keyboard.press('Control+A'); await p.keyboard.press('Control+B'); await pause(p); await p.keyboard.press('Control+End'); await type(p, ' ok'); await p.keyboard.press('Control+B'); await type(p, ' now'); }, ['ok now']],
+  ['a line shown below, then type on', [''], async (p) => { await type(p, 'Thanks'); await pause(p); await p.evaluate((t) => window.Editor.below(t), OTHERS); await type(p, ' Tom'); }, ['Thanks', 'Thanks Tom']],
+  ['a line shown above while typing', ['Agenda'], async (p) => { await type(p, ' one'); await p.evaluate((t) => window.Editor.above(t), OTHERS); await type(p, ' two'); }, ['one two']],
+  ['the page empties it, as a chat box does', [''], async (p) => { await type(p, 'ok'); await p.evaluate(() => window.Editor.set([''])); await p.waitForTimeout(50); await type(p, 'no'); }, ['ok', 'no']],
+  ['a list', [''], async (p) => { await type(p, '- milk'); }, null],
+  ['quotes', [''], async (p) => { await type(p, 'say "hi" now'); }, null],
+];
+
+for (const [name, [body, where]] of Object.entries(EDITORS)) {
+  test(`Not in the list: typing in ${name}`, async () => {
+    test.setTimeout(150_000);
+    const at = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const shown = {};
+    const { review, sessionId } = await kit.record(`/editor-${at}`, `${body}<p><button type="button" id="next">Next</button></p>`, async (page) => {
+      const editor = where(page);
+      for (const [what, lines, act] of SITUATIONS) {
+        if (what === 'paste') {
+          await page.evaluate(() => {
+            const from = document.body.appendChild(document.createElement('textarea'));
+            from.value = 'Order 7 is late';
+            from.select();
+            document.execCommand('copy');
+            from.remove();
+          });
+        }
+        await page.evaluate((l) => window.Editor.set(l), lines);
+        await editor.click();
+        await page.keyboard.press('Control+End');
+        await act(page);
+        await pause(page);
+        shown[what] = (await editor.innerText()).trim();
+        await page.locator('#next').click();
+      }
+    }, { ready: (page) => page.waitForFunction(() => !!window.Editor) });
+    const steps = await kit.steps(sessionId);
+    const said = [[]];
+    for (const step of steps) {
+      if (step.action === 'type') said[said.length - 1].push(step.value);
+      else if (step.action === 'click' && step.fieldName === 'Next') said.push([]);
+    }
+    SITUATIONS.forEach(([what], i) => console.log(`EDITOR ${name} | ${what} | page: ${JSON.stringify(shown[what])} | steps: ${JSON.stringify(said[i])}`));
+    // Whatever an editor makes of it, nobody else's words are in a step or an export.
+    expect(JSON.stringify(steps)).not.toMatch(/zq81|Meera/i);
+    for (const [format, text] of Object.entries(await kit.exportAll(review))) expect(text, format).not.toMatch(/zq81|Meera/i);
+    const wanted = Object.fromEntries(SITUATIONS.filter(([, , , s]) => s).map(([what, , , s]) => [what, s]));
+    const got = Object.fromEntries(SITUATIONS.map(([what], i) => [what, said[i]]).filter(([what]) => wanted[what]));
+    expect(got).toEqual(wanted);
+  });
+}

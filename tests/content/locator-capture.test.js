@@ -8,7 +8,7 @@ import { createRequire } from 'module';
 import { createChromeMock } from '../helpers/chrome-mock.js';
 
 const require = createRequire(import.meta.url);
-const FILES = ['logger.js', 'selector.js', 'locator-checker.js', 'field-name-resolver.js', 'redactor.js', 'content.js'];
+const FILES = ['logger.js', 'selector.js', 'locator-checker.js', 'field-name-resolver.js', 'redactor.js', 'typed-text.js', 'content.js'];
 let mock;
 let cs;
 

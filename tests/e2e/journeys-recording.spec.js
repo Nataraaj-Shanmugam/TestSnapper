@@ -620,6 +620,101 @@ test('Not in the list: a secret already in an editor is stored and exported nowh
   expect(steps.slice(1).map((s) => [s.action, s.fieldName])).toEqual([['click', 'Login'], ['rightclick', 'Login']]);
 });
 
+test('Not in the list: words the page or a colleague puts next to the typing are in no step', async () => {
+  test.setTimeout(150_000);
+  const MAIL = 'On Monday Meera wrote: zq81 salary goes to 42 lakh.';
+  // name: [the editor's content, what a button does (`ed` is the editor, `own` its first line), what the user does, the steps]
+  const add = `const q = document.createElement('blockquote'); q.textContent = '${MAIL}';`;
+  const line = '<div class="own"><br></div>';
+  const rows = {
+    QuoteBelow: [line, `${add} ed.append(q);`, async (t) => { await t.type('Thanks'); await t.press(); await t.type(' Tom'); }, ['Thanks', 'Thanks Tom']],
+    QuoteAtOnce: [line, `${add} ed.append(q);`, async (t) => { await t.type('Thanks', 100); await t.press(); }, ['Thanks']],
+    QuoteShown: [`${line}<blockquote hidden>${MAIL}</blockquote>`, `ed.querySelector('blockquote').hidden = false;`, async (t) => { await t.type('Thanks'); await t.press(); await t.type(' Tom'); }, ['Thanks', 'Thanks Tom']],
+    QuoteHidden: [`${line}<blockquote>${MAIL}</blockquote>`, `ed.querySelector('blockquote').hidden = true;`, async (t) => { await t.type('Thanks'); await t.press(); await t.type(' Tom'); }, ['Thanks', 'Thanks Tom']],
+    LineBelow: ['<p class="own">Agenda</p>', `${add} ed.append(q);`, async (t) => { await t.type(' one', 0); await t.run(); await t.type(' two'); }, ['one two']],
+    LineAbove: [line, `${add} ed.prepend(q);`, async (t) => { await t.type('one'); await t.run(); await t.type(' two'); }, ['one', 'one two']],
+    LineBetween: [line, `${add} own.after(q);`, async (t) => { await t.type('one', 0); await t.key('Enter'); await t.type('two', 0); await t.run(); await t.type(' three'); }, ['one … two three']],
+    Template: [line, `own.append(document.createTextNode(', zq81 template')); getSelection().selectAllChildren(own); getSelection().collapseToEnd();`, async (t) => { await t.type('Hi Tom'); await t.press(); await t.type(' ok'); }, ['Hi Tom', 'ok']],
+    TemplateInstead: [line, `ed.textContent = 'Dear zq81,'; getSelection().selectAllChildren(ed); getSelection().collapseToEnd();`, async (t) => { await t.type('Hi Tom'); await t.press(); await t.type(' ok'); }, ['Hi Tom', 'ok']],
+    TemplateCommand: [line, `document.execCommand('insertHTML', false, 'zq81 <b>template</b>');`, async (t) => { await t.type('Hi '); await t.press(); await t.type(' ok'); }, ['Hi', 'ok']],
+    TextCommand: [line, `document.execCommand('insertText', false, ' zq81');`, async (t) => { await t.type('Hi'); await t.press(); await t.type(' ok'); }, ['Hi', 'ok']],
+    WordReplaced: [line, `own.textContent = own.textContent.replace('two', 'zq81'); getSelection().selectAllChildren(own); getSelection().collapseToEnd();`, async (t) => { await t.type('one two'); await t.run(); await t.type(' three'); }, ['one two', 'three']],
+    Capitals: ['<p class="own">zq81 numbers</p>', `document.execCommand('formatBlock', false, 'h1');`, async (t) => { await t.type(' ok'); await t.press(); await t.type(' now'); }, ['ok', 'OK NOW']],
+    Rebuilt: ['<p class="own">zq81 numbers</p>', `ed.innerHTML = '<p>zq81 new</p>' + ed.innerHTML; getSelection().selectAllChildren(ed); getSelection().collapseToEnd();`, async (t) => { await t.type(' one'); await t.run(); await t.type(' two'); }, ['one', 'one two']],
+    Name: [line, `own.textContent = own.textContent.replace('@Me', '@Meena Nair'); getSelection().selectAllChildren(own); getSelection().collapseToEnd();`, async (t) => { await t.type('Ask @Me', 100); await t.press(); await t.type(' today'); }, ['Ask @Me', 'Ask @Meena Nair', 'Ask @Meena Nair today']],
+  };
+  const body = `<style>h1 { text-transform: uppercase; font-size: 14px } [contenteditable] { border: 1px solid; min-height: 20px; margin: 2px } .own { margin: 0 }</style>${
+    Object.entries(rows).map(([name, [html, act]]) => `<button type="button" id="b${name}">Act</button><div id="${name}" contenteditable="true" aria-label="${name}">${html}</div>
+      <script>(() => { const ed = document.getElementById('${name}'); const b = document.getElementById('b${name}');
+        b.addEventListener('mousedown', (e) => e.preventDefault());
+        b.act = () => { const own = ed.querySelector('.own') || ed; ${act} };
+        b.addEventListener('click', b.act); })();</script>`).join('')}`;
+  const { review, sessionId } = await kit.record('/rich-others', body, async (page) => {
+    for (const [name, [, , act]] of Object.entries(rows)) {
+      const own = page.locator(`#${name} .own`);
+      await own.click();
+      await page.keyboard.press('End');
+      await act({
+        type: async (text, wait = 1_100) => { await page.keyboard.type(text, { delay: 12 }); await page.waitForTimeout(wait); },
+        key: (key) => page.keyboard.press(key),
+        press: async () => { await page.locator(`#b${name}`).click(); await page.waitForTimeout(1_100); },
+        run: () => page.locator(`#b${name}`).evaluate((b) => b.act()),
+      });
+    }
+  });
+  const steps = (await expectNowhere(review, sessionId, ['zq81', 'Meera', 'ZQ81'])).filter((s) => s.action === 'type');
+  const said = Object.fromEntries(Object.keys(rows).map((name) => [name, steps.filter((s) => s.fieldName === name).map((s) => s.value)]));
+  expect(said).toEqual(Object.fromEntries(Object.entries(rows).map(([name, row]) => [name, row[3]])));
+});
+
+test('Not in the list: text composed, dropped, pasted as HTML or picked with a key is recorded as it reads', async () => {
+  const { sessionId } = await kit.record('/rich-ways', `
+    <div id="Composed" contenteditable="true" aria-label="Composed" ${BOX}>zq81 </div>
+    <p id="from">Dropped words</p><div id="Dropped" contenteditable="true" aria-label="Dropped" ${BOX}></div>
+    <div id="Pasted" contenteditable="true" aria-label="Pasted" ${BOX}></div>
+    <div id="Picked" contenteditable="true" aria-label="Picked" ${BOX}></div>
+    <div id="Late" contenteditable="true" aria-label="Late" ${BOX}></div>
+    <div id="Corrected" contenteditable="true" aria-label="Corrected" ${BOX}></div><script>
+    const end = (el) => { getSelection().selectAllChildren(el); getSelection().collapseToEnd(); };
+    const pick = (el, wait) => el.addEventListener('keydown', (e) => { if (e.key !== 'Enter') return; e.preventDefault();
+      const now = () => { el.textContent = el.textContent.replace('@Me', '@Meena Nair'); end(el); }; if (wait) setTimeout(now, 40); else now(); });
+    pick(Picked); pick(Late, true);
+    Corrected.addEventListener('input', () => { if (/teh\\s$/.test(Corrected.textContent)) { Corrected.textContent = 'the\\u00a0'; end(Corrected); } });
+    </script>`, async (page) => {
+    await page.locator('#Composed').click();
+    await page.keyboard.press('End');
+    const devtools = await page.context().newCDPSession(page);
+    for (const t of ['வ', 'வண', 'வணக்', 'வணக்கம்']) { await devtools.send('Input.imeSetComposition', { text: t, selectionStart: t.length, selectionEnd: t.length }); await page.waitForTimeout(60); }
+    await devtools.send('Input.insertText', { text: 'வணக்கம்' });
+    await page.waitForTimeout(1_100);
+    await page.locator('#from').click({ clickCount: 3 });
+    await page.locator('#from').dragTo(page.locator('#Dropped'));
+    await page.waitForTimeout(1_100);
+    await page.evaluate(() => navigator.clipboard.write([new ClipboardItem({
+      'text/plain': new Blob(['* one\n* two'], { type: 'text/plain' }), 'text/html': new Blob(['<ul><li>one</li><li>two</li></ul>'], { type: 'text/html' }),
+    })]).then(() => null, (e) => String(e)));
+    await page.locator('#Pasted').click();
+    await page.keyboard.press('Control+V');
+    await page.waitForTimeout(1_100);
+    for (const name of ['Picked', 'Late']) {
+      await page.locator(`#${name}`).click();
+      await page.keyboard.type('Ask @Me', { delay: 12 });
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(200);
+      await page.keyboard.type(' today', { delay: 12 });
+      await page.waitForTimeout(1_100);
+    }
+    await page.locator('#Corrected').click();
+    await page.keyboard.type('teh cat', { delay: 30 });
+    await page.waitForTimeout(1_100);
+  });
+  const steps = (await kit.steps(sessionId)).filter((s) => s.action === 'type');
+  const said = Object.fromEntries(['Composed', 'Dropped', 'Pasted', 'Picked', 'Late', 'Corrected'].map((name) => [name, steps.filter((s) => s.fieldName === name).map((s) => s.value.replace(/\s+/g, ' '))]));
+  expect(said).toEqual({
+    Composed: ['வணக்கம்'], Dropped: ['Dropped words'], Pasted: ['one two'], Picked: ['Ask @Meena Nair today'], Late: ['Ask @Meena Nair today'], Corrected: ['the cat'],
+  });
+});
+
 test('Not in the list: formatting text in an editor is not typing', async () => {
   const { review, sessionId } = await kit.record('/rich-format', `<div>${['bold', 'insertUnorderedList', 'justifyCenter'].map((c) => `<button type="button" class="cmd" data-c="${c}">${c}</button>`).join('')}<button type="button" id="smile">Smile</button></div>
     <div id="ed" contenteditable="true" aria-label="Reply" ${BOX}><p id="top">Hello</p><p id="p">zq81 private words of a colleague</p><p id="own">Bye</p></div><script>
@@ -654,7 +749,7 @@ test('Not in the list: formatting text in an editor is not typing', async () => 
       await page.waitForTimeout(1_100);
     }
   });
-  expect(typed(await expectNowhere(review, sessionId, ['zq81', 'colleague']))).toEqual([':)', ':) Ok']);
+  expect(typed(await expectNowhere(review, sessionId, ['zq81', 'colleague']))).toEqual(['Ok']);
 });
 
 test('Not in the list: a secret under words that ask for it in any way is hidden in steps, screenshots and exports', async () => {

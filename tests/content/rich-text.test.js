@@ -9,7 +9,7 @@ import { createRequire } from 'module';
 import { createChromeMock } from '../helpers/chrome-mock.js';
 
 const require = createRequire(import.meta.url);
-const FILES = ['logger.js', 'selector.js', 'locator-checker.js', 'field-name-resolver.js', 'redactor.js', 'content.js'];
+const FILES = ['logger.js', 'selector.js', 'locator-checker.js', 'field-name-resolver.js', 'redactor.js', 'typed-text.js', 'content.js'];
 let mock;
 let cs;
 
@@ -408,16 +408,17 @@ describe('an editor whose page changes it', () => {
   it('that makes each change itself, with no input event, is recorded; so is a paste, and emptying it is not', async () => {
     document.body.innerHTML = EDITOR;
     const ed = $('#ed');
-    const press = (inputType, next, type_ = 'beforeinput') => {
-      cs.handleBeforeInput(trusted(ed, { type: type_, inputType }));
+    const press = (event, next) => {
+      cs.handleBeforeInput(trusted(ed, { type: 'beforeinput', ...event }));
       ed.textContent = next;
     };
-    press('insertText', 'H');
-    press('insertText', 'Hi');
-    press(undefined, 'Hi, see order 7', 'paste');
+    press({ inputType: 'insertText', data: 'H' }, 'H');
+    press({ inputType: 'insertText', data: 'i' }, 'Hi');
+    const clipboardData = { getData: (kind) => (kind === 'text/plain' ? ', see order 7' : '') };
+    press({ type: 'paste', clipboardData }, 'Hi, see order 7');
     await cs.flushPendingInputs();
     expect(values()).toEqual(['Hi, see order 7']);
-    press('deleteContentBackward', '');
+    press({ inputType: 'deleteContentBackward' }, '');
     await cs.flushPendingInputs();
     expect(values()).toHaveLength(1);
   });
@@ -503,12 +504,21 @@ describe('an editor that already holds text', () => {
     expect(sentSteps()).toEqual([]);
   });
 
-  it('gives only the emoji when a toolbar button adds one before any key is pressed', async () => {
+  it('gives no step for what a page button puts in by command, before or after typing', async () => {
     document.body.innerHTML = EDITOR;
-    $('#ed').textContent = `${MAIL} :)`;
-    cs.handleInput(trusted($('#ed'), { type: 'input', inputType: 'insertText', data: ':)' }));
+    const ed = $('#ed');
+    const command = (text) => { // execCommand sends input, but no beforeinput
+      ed.textContent += text;
+      cs.handleInput(trusted(ed, { type: 'input', inputType: 'insertText', data: text }));
+    };
+    ed.textContent = MAIL;
+    command(' :)');
+    await cs.commitInput(ed);
+    expect(sentSteps()).toEqual([]);
+    type(ed, ' Ok');
+    command(' zq81 a template');
     await cs.flushPendingInputs();
-    expect(values()).toEqual([':)']);
+    expect(values()).toEqual(['Ok']);
   });
 });
 
@@ -692,7 +702,7 @@ describe('formatting an editor\'s text', () => {
     document.getSelection().collapse(text, text.data.length);
     cs.handleInput(trusted(ed, { type: 'input', inputType: 'insertText', data: ':)' })); // no beforeinput
     await cs.flushPendingInputs();
-    expect(values()).toEqual([':)']);
+    expect(values()).toEqual([]);
   });
 });
 

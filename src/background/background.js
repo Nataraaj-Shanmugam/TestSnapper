@@ -242,6 +242,7 @@ const CONTENT_SCRIPT_FILES = [
   'src/content/locator-checker.js',
   'src/content/field-name-resolver.js',
   'src/content/redactor.js',
+  'src/content/typed-text.js',
   'src/content/content.js'
 ];
 

@@ -1,0 +1,19 @@
+{
+  "name": "testsnapper-editor-pages",
+  "private": true,
+  "description": "Real rich-text editors for tests/e2e/rich-text-editors.spec.js. For tests only: nothing here is built into the extension.",
+  "dependencies": {
+    "@lexical/history": "0.54.0",
+    "@lexical/rich-text": "0.54.0",
+    "ckeditor5": "49.3.2",
+    "lexical": "0.54.0",
+    "prosemirror-example-setup": "1.2.4",
+    "prosemirror-model": "1.26.0",
+    "prosemirror-schema-basic": "1.2.5",
+    "prosemirror-schema-list": "1.6.1",
+    "prosemirror-state": "1.4.4",
+    "prosemirror-view": "1.46.0",
+    "quill": "2.0.3",
+    "tinymce": "8.12.0"
+  }
+}
