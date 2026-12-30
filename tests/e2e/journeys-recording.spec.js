@@ -986,3 +986,44 @@ test('Not in the list: secrets in frames without an address are stored and expor
   const steps = await expectNowhere(review, sessionId, ['zq81-', 'wxq-77']);
   expect(typed(steps)).toEqual(['••••••••', '••••••••']);
 });
+
+/** A page as a data: address: text, a filled password box, a box and a button. */
+const DATA_PAGE = '<p>Your key: zq81-key</p><input type="password" value="zq81-pw"><input id="t" aria-label="Note"><button type="button">Ok</button>';
+/** What must not be found, plain or in base64 at any of its three places in a group. */
+const DATA_WORDS = ['zq81', 'Your key', 'Your%20key', ...['', ' ', '  '].map((pad) => Buffer.from(`${pad}Your key: zq81`).toString('base64').slice(4, 16))];
+
+for (const opened of [true, false]) {
+  test(`Not in the list: a data: frame ${opened ? 'on a page opened while recording' : 'already open at Start'} leaves none of its content behind`, async () => {
+    test.skip(chromeVersion() < 119, 'nothing in these frames is recorded before Chrome 119');
+    await kit.settings({ captureLocators: true });
+    // Without a name or an id, so that the frame's own locator could only come from its address.
+    const page2 = `<div id="all"></div>${button('Elsewhere')}<script>const html = ${JSON.stringify(DATA_PAGE)};
+      for (const src of ['data:text/html,' + html, 'data:text/html;charset=utf-8;base64,' + btoa(html), 'DATA:TEXT/HTML,' + encodeURIComponent(html)]) {
+        const f = document.createElement('iframe'); f.src = src; f.style = 'width:600px;height:110px'; all.append(f);
+      }</script>`;
+    const url = kit.serve('/data-frames', page2);
+    const act = async (page) => {
+      await page.waitForTimeout(700);
+      for (let n = 0; n < 3; n++) {
+        const frame = page.frameLocator('iframe').nth(n);
+        await frame.locator('#t').click();
+        await page.keyboard.type(`word${n}`, { delay: 12 });
+        await frame.getByRole('button', { name: 'Ok' }).click();
+        await page.waitForTimeout(300);
+      }
+      await page.getByRole('button', { name: 'Elsewhere' }).click();
+      await page.locator(PANEL).locator('#btn-screenshot').click();
+      await page.waitForTimeout(1_200);
+    };
+    const { review, sessionId } = opened
+      ? await kit.record('/before-data', `<a href="${url}">Go on</a>`, async (page) => { await page.getByRole('link').click(); await page.waitForURL(url); await act(page); })
+      : await kit.record('/data-frames', page2, act, { ready: (page) => page.waitForTimeout(700) });
+    const steps = await expectNowhere(review, sessionId, DATA_WORDS);
+    const inside = steps.filter((s) => s.url.startsWith('data:'));
+    expect(typed(inside)).toEqual(['word0', 'word1', 'word2']);
+    expect(inside.filter((s) => s.action === 'click' && s.fieldName === 'Ok')).toHaveLength(3);
+    expect(new Set(inside.map((s) => s.url))).toEqual(new Set(['data:text/html']));
+    expect(inside.every((s) => s.locators), 'they have locators').toBe(true);
+    expect(await kit.exportAll(review).then((all) => all.docx)).toContain('Page: data:text/html');
+  });
+}

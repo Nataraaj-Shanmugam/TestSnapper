@@ -28,6 +28,7 @@
  */
 
 import { Logger } from './logger.js';
+import { dropPageContentOfSession, dropPageContentOfStep } from './privacy-utils.js';
 
 const DB_NAME = 'testsnapper_filesync';
 const STORE_NAME = 'handles';
@@ -730,6 +731,7 @@ export class FileSync {
   async writeSession(session, steps, assets) {
     const handle = await this.getHandle();
     if (!handle) throw new Error('No filesystem handle — storage folder not configured');
+    session = dropPageContentOfSession(session);
 
     // Build step-to-asset map
     const assetMap = new Map();
@@ -780,7 +782,8 @@ export class FileSync {
       // Strip the raw dataUrl / screenshot fields from on-disk representation.
       // Add screenshotFile reference if we have screenshot data.
       const { dataUrl: _du, screenshot: _sc, ...stepFields } = step;
-      const serializedStep = { ...stepFields };
+      // Steps recorded by an older version can hold a whole page as their address.
+      const serializedStep = dropPageContentOfStep(stepFields);
 
       if (dataUrl) {
         pendingWrites.push({ serializedStep, stepId: step.id, dataUrl });

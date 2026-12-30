@@ -26,6 +26,9 @@
 - The review page filled in your last author, but the export said "Author: N/A". A new recording now
   gets that name at Start. Opening a session without an author no longer puts yours on it: a
   colleague's, an older one or one you left blank stays blank, and the box offers the name instead.
+- A step in a frame with a `data:` address kept that address, which is the frame's whole content, with
+  any password already filled in. Now only its kind is kept (`data:text/html`). Older sessions lose
+  the content too when they are exported, backed up, restored or saved to a folder.
 - Nothing was recorded in frames without an address of their own, which some text editors use, when
   the page opened during a recording. This needs Chrome 119 or later; older versions work as before.
 - Typing in a rich-text editor (chat boxes, mail, document editors) wasn't recorded. It now is, as in

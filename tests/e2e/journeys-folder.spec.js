@@ -306,3 +306,119 @@ test('BK06 RC24 With a save folder, a recording that ended unexpectedly still sa
   await expect(popup.locator('#sessionSummary')).toContainText('Ended unexpectedly');
   await popup.close();
 });
+
+// ── A frame whose address is its own content ─────────────────────────────────
+
+const CONTENT = '<p>Your key: zq81-key</p><input type="password" value="zq81-pw"><button type="button">Ok</button>';
+const ADDRESSES = [`data:text/html,${CONTENT}`, `data:text/html;base64,${Buffer.from(CONTENT).toString('base64')}`, `DATA:text/html,${encodeURIComponent(CONTENT)}`];
+const LEAK = new RegExp(`zq81|Your.{1,3}key|${Buffer.from(CONTENT).toString('base64').slice(0, 24)}`);
+const OLD_ID = '5e551011-aaaa-4bbb-8ccc-0000000000da';
+/** A session as a version before this fix recorded it. */
+const oldSession = () => ({
+  sessionId: OLD_ID, sessionName: 'Before the fix', createdAt: new Date().toISOString(), stepCount: 5, env: { url: ADDRESSES[0], title: 'Page' },
+  steps: [
+    { id: 'old-0', action: 'navigate', fieldName: 'Page Navigation', url: 'http://127.0.0.1/x?page=2', value: 'http://127.0.0.1/x?page=2' },
+    ...ADDRESSES.map((url, i) => ({ id: `old-${i + 1}`, action: 'click', fieldName: `Ok ${i + 1}`, url })),
+    { id: 'old-4', action: 'navigate', fieldName: 'Page Navigation', url: ADDRESSES[1], value: ADDRESSES[1] },
+  ].map((step, i) => ({ ...step, sessionId: OLD_ID, sequence: i + 1 })),
+  assets: [],
+});
+const URLS = ['http://127.0.0.1/x?page=2', ...Array(4).fill('data:text/html')];
+
+/** The text of every session.json and of the list in the save folder. */
+const folderText = (p) => p.evaluate(async () => {
+  const parent = await (await navigator.storage.getDirectory()).getDirectoryHandle('My recordings');
+  const read = async (dir) => {
+    let out = '';
+    for await (const [name, entry] of dir.entries()) out += entry.kind === 'directory' ? await read(entry) : name.endsWith('.json') ? await (await entry.getFile()).text() : '';
+    return out;
+  };
+  return read(await parent.getDirectoryHandle('.TestSnapper'));
+});
+async function backup(popup, info) {
+  await popup.locator('#tab-settings').click();
+  const [download] = await Promise.all([popup.waitForEvent('download'), popup.locator('#backupAllBtn').click()]);
+  const file = info.outputPath(`backup-${Date.now()}.json`);
+  await download.saveAs(file);
+  return { file, text: require('fs').readFileSync(file, 'utf8') };
+}
+const restoreFile = async (popup, file) => {
+  await popup.locator('#tab-settings').click();
+  await popup.evaluate(() => { document.getElementById('message').textContent = ''; });
+  await popup.locator('#restoreFileInput').setInputFiles(file);
+  await expect(popup.locator('#message')).toContainText('Restored');
+};
+const asFile = (session) => ({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ meta: { version: 2, sessionCount: 1 }, sessions: [session] })) });
+
+test('Not in the list: the content of a data: frame is not in the save folder, a backup or what is restored from one', async ({}, info) => {
+  test.setTimeout(120_000);
+  await useFolder();
+  const url = kit.serve('/data-folder', `<iframe style="width:500px;height:120px" src="${ADDRESSES[0].replaceAll('"', '&quot;')}"></iframe>`);
+  const { review, sessionId } = await kit.record('/before-folder', `<a href="${url}">Go on</a>`, async (page) => {
+    await page.getByRole('link').click();
+    await page.waitForURL(url);
+    await page.waitForTimeout(600);
+    await page.frameLocator('iframe').getByRole('button', { name: 'Ok' }).click();
+    await page.waitForTimeout(500);
+  });
+  await review.close();
+  const popup = await kit.popup('export');
+  popup.on('dialog', (d) => d.accept());
+  await expect.poll(async () => (await folder(popup))[sessionId]?.steps.at(-1)).toBe('Ok');
+  expect(await folderText(popup)).toContain('"url":"data:text/html"');
+  expect(await folderText(popup)).not.toMatch(LEAK);
+  const made = await backup(popup, info);
+  expect(made.text).toContain('data:text/html');
+  expect(made.text).not.toMatch(LEAK);
+  await restoreFile(popup, made.file);
+  expect(await folderText(popup)).not.toMatch(LEAK);
+
+  // A backup from before the fix, restored into the folder.
+  await restoreFile(popup, asFile(oldSession()));
+  expect((await folder(popup))[OLD_ID].steps).toHaveLength(5);
+  expect(await folderText(popup)).not.toMatch(LEAK);
+  await popup.close();
+  const again = await kit.review(OLD_ID);
+  for (const [format, text] of Object.entries(await kit.exportAll(again))) expect(text, format).not.toMatch(LEAK);
+  await again.close();
+});
+
+test('Not in the list: a session recorded before the fix loses the content of a data: frame when it is exported, backed up or moved to a folder', async ({}, info) => {
+  test.setTimeout(120_000);
+  const fresh = new JourneyKit(); // no save folder yet
+  await fresh.open();
+  try {
+    await fresh.context.addInitScript(() => {
+      if (location.protocol === 'chrome-extension:') window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('My recordings', { create: true });
+    });
+    let popup = await fresh.popup('settings');
+    popup.on('dialog', (d) => d.accept());
+    // Restored in Chrome's own storage.
+    await restoreFile(popup, asFile(oldSession()));
+    const urls = async () => (await fresh.steps(OLD_ID)).map((s) => s.url);
+    expect(await urls()).toEqual(URLS);
+    // And as the older version left it there.
+    await popup.evaluate(async ([id, { steps, assets, ...session }]) => {
+      const { testsnapper_sessions: list } = await chrome.storage.local.get('testsnapper_sessions');
+      await chrome.storage.local.set({ testsnapper_sessions: list.map((s) => (s.sessionId === id ? { ...s, ...session } : s)), [`testsnapper_steps_${id}`]: `PLAIN::${JSON.stringify(steps)}` });
+    }, [OLD_ID, oldSession()]);
+    await fresh.context.serviceWorkers()[0].evaluate(() => chrome.storage.local.get(null)).then((all) => expect(JSON.stringify(all), 'the content is there to begin with').toMatch(LEAK));
+    await popup.reload();
+    await expect(popup.locator('#versionFooter')).toContainText(/v\d/);
+    const review = await fresh.review(OLD_ID);
+    for (const [format, text] of Object.entries(await fresh.exportAll(review))) {
+      expect(text, format).not.toMatch(LEAK);
+      expect(text, format).toContain('127.0.0.1/x?page=2');
+    }
+    await review.close();
+    const made = await backup(popup, info);
+    expect(made.text).toContain('Before the fix');
+    expect(made.text).not.toMatch(LEAK);
+    await popup.locator('#setStorageFolderBtn').click();
+    await expect(popup.locator('#syncFolderName')).toHaveText('.TestSnapper (in My recordings)');
+    await expect.poll(async () => (await folder(popup))[OLD_ID]?.steps.length).toBe(5);
+    expect(await folderText(popup)).not.toMatch(LEAK);
+  } finally {
+    await fresh.close();
+  }
+});

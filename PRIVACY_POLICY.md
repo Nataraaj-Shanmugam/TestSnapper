@@ -12,7 +12,8 @@ Only while you are recording, and only in the tab you started recording in, Test
 
 - the actions you take — clicks and right-clicks, typing, selections, checkbox changes, form
   submits, Enter and Escape key presses, drag and drop, and page navigation;
-- the name of the field or button involved, the value you typed or chose, and the page URL. In a
+- the name of the field or button involved, the value you typed or chose, and the page URL (of a
+  `data:` address, which holds the page itself, only its kind). In a
   rich-text editor (the kind used for messages and documents) that is the part you typed, pasted
   or dropped, with the whole of any word you changed, not text that was already there
   or that the page or another person adds. A name you pick from a list the page shows is included;
