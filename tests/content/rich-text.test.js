@@ -776,6 +776,41 @@ describe('a text box under a label the page did not link to it', () => {
   });
 });
 
+describe('two events about the same words', () => {
+  const event = (inputType, data, clip) => ({
+    type: inputType === 'paste' ? 'paste' : 'beforeinput', ...(inputType === 'paste' ? {} : { inputType }), data,
+    ...(clip ? { clipboardData: { getData: (t) => (t === 'text/plain' ? clip : '') } } : {}),
+  });
+  const typed = () => sentSteps().filter((s) => s.action === 'type').map((s) => s.value);
+
+  it('a paste that the editor takes through a box of its own is recorded once', async () => {
+    document.body.innerHTML = EDITOR;
+    const ed = $('#ed');
+    type(ed, 'see ');
+    cs.handleBeforeInput(trusted(ed, event('paste', undefined, 'Order 7')));
+    ed.textContent = 'see %zq81BIN%';
+    cs.handleBeforeInput(trusted(ed, event('insertFromPaste', null, 'Order 7')));
+    ed.textContent = 'see Order 7';
+    cs.handleInput(trusted(ed, { type: 'input', inputType: 'insertFromPaste', data: null }));
+    await tick(1200);
+    expect(typed()).toEqual(['see Order 7']);
+  });
+
+  it('a composition that is given up leaves nothing, and the sentence whole', async () => {
+    document.body.innerHTML = EDITOR;
+    const ed = $('#ed');
+    type(ed, 'ok ');
+    for (const data of ['か', '']) {
+      cs.handleBeforeInput(trusted(ed, event('insertCompositionText', data)));
+      ed.textContent = `ok ${data}`;
+      cs.handleInput(trusted(ed, { type: 'input', inputType: 'insertCompositionText', data }));
+    }
+    type(ed, 'then');
+    await tick(1200);
+    expect(typed()).toEqual(['ok then']);
+  });
+});
+
 describe('choosing files', () => {
   const choose = async (files, attrs = '') => {
     document.body.innerHTML = `<label for="f">Photo</label><input type="file" id="f" ${attrs}>`;

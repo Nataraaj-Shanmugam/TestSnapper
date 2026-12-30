@@ -78,6 +78,31 @@ const SITUATIONS = [
   ['pasted', 'ZQ ', (e) => e.put('Order 7', { group: 'paste' }), ['Order 7']],
   ['pasted over almost the same', 'Order 1001 is late', (e) => e.over('Order 1001 is late').put('Order 1002 is late', { group: 'paste' }, 18), ['Order 1002 is late']],
   ['pasted, told by two events', '', (e) => { e.typing.expect({ text: 'Hi', group: 'paste' }); return e.put('Hi', { group: 'paste' }); }, ['Hi']],
+  ['pasted, with a box of the editor\'s own between the two events', 'ZQ', (e) => {
+    e.type(' see ').pause();
+    e.typing.expect({ text: 'Order 7', group: 'paste' });
+    e.page('ZQ see %zq81BIN%').see();
+    e.typing.expect({ text: 'Order 7', group: 'paste', again: true });
+    return e.page('ZQ see Order 7').see();
+  }, ['see', 'see Order 7']],
+  ['the same twice, pasted by the page as something else', '', (e) => {
+    e.typing.expect({ text: 'http://a.b', group: 'paste' });
+    e.page('[card]').see();
+    e.typing.expect({ text: 'http://a.b', group: 'paste' });
+    return e.page('[card][card]').see();
+  }, ['http://a.bhttp://a.b']],
+  ['pasted, shown by the page as something else, told by two events', '', (e) => {
+    e.typing.expect({ text: 'http://a.b', group: 'paste' });
+    e.page('[').see();
+    e.typing.expect({ text: 'http://a.b', group: 'paste', again: true });
+    return e.page('[card]').see();
+  }, ['http://a.b']],
+  ['pasted, shown by the page as something else, sent by a step in between', '', (e) => {
+    e.typing.expect({ text: 'Order 7', group: 'paste' });
+    e.page('[card]').pause().go().type(' ok').see();
+    e.typing.expect({ text: ' x', group: 'paste', again: true });
+    return e.page('[card] ok x').see();
+  }, ['Order 7', 'ok x']],
   ['pasted, shown as the HTML has it', '', (e) => { e.typing.expect({ text: '* a * b', other: 'ab', group: 'paste' }); return e.page('a\nb'); }, ['a\nb']],
   ['pasted, and cut short by the page', '', (e) => { e.typing.expect({ text: 'Hello world', group: 'paste' }); return e.page('Hello'); }, ['Hello']],
   ['pasted, and refused by the page', 'ZQ', (e) => { e.typing.expect({ text: 'Hello', group: 'paste' }); return e.page('ZQ'); }, []],
@@ -88,6 +113,9 @@ const SITUATIONS = [
     return e.go().put(' ').put('Friday', { group: 'paste' });
   }, ['Friday']],
   ['composed', 'ZQ ', (e) => e.put('வ', { group: 'compose' }).put('வண', { group: 'compose' }, 1).put('வணக்கம்', { group: 'compose' }, 2), ['வணக்கம்']],
+  ['a composition given up', '', (e) => e.type('ok ').put('க', { group: 'compose' }).put('', { group: 'compose', deletes: true }, 1).type('then'), ['ok then']],
+  ['a composition given up, then a right one', '', (e) => e.type('ok ').put('க', { group: 'compose' }).put('', { group: 'compose', deletes: true }, 1)
+    .put('வ', { group: 'compose' }).put('வண', { group: 'compose' }, 1), ['ok வண']],
   ['corrected by the browser', 'I ', (e) => e.type('recieve').over('recieve').put('receive', {}, 7), ['receive']],
   ['an emoji for an emoji', 'Mood 😀 ZQ', (e) => e.over('😀').put('😃', {}, 2), ['😃']],
   ['deleted in part', '', (e) => e.type('hello world').pause().back(6), ['hello world', 'hello']],

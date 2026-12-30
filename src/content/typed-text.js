@@ -116,6 +116,7 @@ class TypedText {
     this.history = false; // the user pressed Undo or Redo
     this.undone = []; // own characters that Undo took away, for Redo
     this.loose = ''; // typed, but never seen in the text as such
+    this.aside = -1; // where in it a paste begins that the next event may tell of again
   }
 
   // ── What the user does ─────────────────────────────────────────────────────
@@ -126,12 +127,15 @@ class TypedText {
    * @param {string} [act.text] - what goes in
    * @param {string} [act.other] - the same as a page may show it
    * @param {string} [act.group] - 'compose' or 'paste': a second event about the same piece replaces it
+   * @param {boolean} [act.again] - this may be the second event about a paste
    * @param {boolean} [act.deletes] - something goes out
    * @param {boolean} [act.oneBack] - only the character before the cursor
    * @param {boolean} [act.history] - Undo or Redo
    * @param {boolean} [act.unread] - read() was put off, so earlier acts still stand
    */
   expect(act) {
+    const aside = this.aside;
+    this.aside = -1;
     if (!act.unread) this.deletes = this.history = false;
     if (act.history) this.history = true;
     if (act.deletes) {
@@ -139,9 +143,12 @@ class TypedText {
       if (act.oneBack && this.loose) this.loose = dropLast(this.loose);
       this.deletes = true;
     }
-    if (!act.text) return;
     if (act.group && act.group === this.group) this.pending = this.pending.slice(0, this.groupAt);
-    else this.groupAt = this.pending.length;
+    else if (act.text) this.groupAt = this.pending.length;
+    if (!act.text) return;
+    // TinyMCE puts a box of its own in the text between the two events of a paste,
+    // so the first one could not be explained. It is told again now, so it counts once.
+    if (act.again && act.group === 'paste' && aside !== -1) this.loose = this.loose.slice(0, aside);
     this.group = act.group || '';
     this.pending += act.text;
     this.other = act.other || '';
@@ -222,6 +229,7 @@ class TypedText {
       return put(at, 0, wanted.length, true);
     }
     this._page(change);
+    if (this.group === 'paste') this.aside = this.loose.length + this.groupAt;
     this.loose += this.pending;
     this.pending = '';
     return undefined;
@@ -447,6 +455,7 @@ class TypedText {
       out.push({ value, text: value, edges: [0, value.length] });
     }
     this.loose = '';
+    this.aside = -1;
     return out.filter(Boolean);
   }
 }

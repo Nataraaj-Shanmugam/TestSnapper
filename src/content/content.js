@@ -900,7 +900,29 @@ function isSecretField(element) {
   }
   // The name the step will show can come from a label the page didn't link to
   // the field ("Password" above it), which the redactor doesn't see.
-  return redactor._namingIsSensitive((getEnhancedFieldName(el) || '').slice(0, 120));
+  if (redactor._namingIsSensitive((getEnhancedFieldName(el) || '').slice(0, 120))) return true;
+  return !!editor && wordsBeside(editor).some(function(words) { return redactor._namingIsSensitive((words || '').slice(0, 120)); });
+}
+
+/**
+ * CKEditor and TinyMCE give an editor that the page didn't name a name of
+ * their own, which hides that it has none. What stands next to it, or labels
+ * the field it took the place of, can still ask for a secret.
+ * @returns {string[]} empty for every other editor
+ */
+function wordsBeside(editor) {
+  try {
+    var name = editor.getAttribute('aria-label') || '';
+    var box = null;
+    if (/^(Rich Text Editor|Editor editing area)\b.*\bmain\b/i.test(name)) box = editor.closest('.ck-editor');
+    else if (editor.id === 'tinymce' && /^(Rich Text Area\b|$)/i.test(name) && window.frameElement) box = window.frameElement.closest('.tox-tinymce');
+    if (!box) return [];
+    var replaced = box.previousElementSibling;
+    var label = replaced && replaced.id && box.getRootNode().querySelector('label[for="' + CSS.escape(replaced.id) + '"]');
+    return [label ? label.textContent : '', fieldNameResolver._fromProximityText(box)];
+  } catch (e) {
+    return []; // a frame of another site
+  }
 }
 
 // ==================== What was typed in a rich-text editor ====================
@@ -1011,7 +1033,9 @@ function expectFrom(editor, st, event) {
   var type = event.inputType || event.type;
   var act = textPutIn(event);
   var range = selectionIn(editor);
-  act.deletes = /^(delete|cut)/.test(type) || (!!act.text && !!range && !range.collapsed);
+  // A composition left empty was given up: the letters it showed go out again.
+  act.deletes = /^(delete|cut)/.test(type) || (!!act.text && !!range && !range.collapsed) || (act.group === 'compose' && !act.text);
+  act.again = event.type === 'beforeinput';
   act.oneBack = type === 'deleteContentBackward';
   act.history = /^history/.test(type);
   act.unread = st.unread;

@@ -86,6 +86,15 @@ const SITUATIONS = [
   ['delete and type on', [OTHERS, ''], async (p) => { await type(p, 'helo'); await p.keyboard.press('Backspace'); await type(p, 'lo'); }, ['hello']],
   ['two lines', [''], async (p) => { await type(p, 'One'); await p.keyboard.press('Enter'); await type(p, 'Two'); }, ['One\nTwo']],
   ['paste', [OTHERS, ''], async (p) => { await p.keyboard.press('Control+V'); }, ['Order 7 is late']],
+  ['paste behind one\'s own words', [OTHERS, ''], async (p) => { await type(p, 'see '); await pause(p); await p.keyboard.press('Control+V'); }, ['see', 'see Order 7 is late']],
+  ['paste behind others\' words, then type', [OTHERS, 'Agenda '], async (p) => { await p.keyboard.press('Control+V'); await type(p, ' ok'); }, ['Order 7 is late ok']],
+  ['paste twice, on new lines', [OTHERS, 'Agenda'], async (p) => { for (let i = 0; i < 2; i++) { await p.keyboard.press('Enter'); await p.keyboard.press('Control+V'); } }, ['Order 7 is late\nOrder 7 is late']],
+  ['a composition given up', [OTHERS, ''], async (p) => {
+    await type(p, 'ok ');
+    const devtools = await p.context().newCDPSession(p);
+    for (const t of ['か', '']) { await devtools.send('Input.imeSetComposition', { text: t, selectionStart: t.length, selectionEnd: t.length }); await p.waitForTimeout(60); }
+    await type(p, 'then');
+  }, ['ok then']],
   ['undo, then type', [OTHERS, 'Agenda'], async (p) => { await type(p, ' wrong'); await pause(p); for (let i = 0; i < 6; i++) await p.keyboard.press('Control+Z'); await p.waitForTimeout(100); await p.keyboard.press('Control+End'); await type(p, ' right'); }, null],
   ['bold, others\' words and one\'s own', [OTHERS, 'Agenda'], async (p) => { await p.keyboard.press('Control+A'); await p.keyboard.press('Control+B'); await pause(p); await p.keyboard.press('Control+End'); await type(p, ' ok'); await p.keyboard.press('Control+B'); await type(p, ' now'); }, ['ok now']],
   ['a line shown below, then type on', [''], async (p) => { await type(p, 'Thanks'); await pause(p); await p.evaluate((t) => window.Editor.below(t), OTHERS); await type(p, ' Tom'); }, ['Thanks', 'Thanks Tom']],
@@ -125,8 +134,35 @@ for (const name of ['Quill 2', 'TinyMCE 8, in its frame', 'CKEditor 5', 'Lexical
   });
 }
 
+// CKEditor and TinyMCE name an editor themselves when the page doesn't.
+for (const [name, words, hidden] of [
+  ['CKEditor 5', '<p>What is your PIN?</p>', true],
+  ['CKEditor 5', '<label for="editor">Password</label>', true],
+  ['CKEditor 5', '<p>What is your view?</p>', false],
+  ['TinyMCE 8, in its frame', '<p>What is your PIN?</p>', true],
+  ['TinyMCE 8, in its frame', '<label for="editor">Password</label>', true],
+  ['TinyMCE 8, in its frame', '<p>What is your view?</p>', false],
+]) {
+  test(`Not in the list: in ${name} without a name, ${words} ${hidden ? 'hides' : 'does not hide'} the text`, async () => {
+    const [body, where] = EDITORS[name];
+    const at = `${name}${words}`.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const bare = body.replace(/^.*setAttribute\('aria-label', 'Body'.*$/m, '');
+    expect(bare).not.toBe(body);
+    const { review, sessionId } = await kit.record(`/bare-${at}`, words + bare, async (page) => {
+      await where(page).click();
+      await type(page, 'zq81-secret');
+      await pause(page);
+    }, { ready: (page) => page.waitForFunction(() => !!window.Editor) });
+    const steps = await kit.steps(sessionId);
+    expect(steps.filter((s) => s.action === 'type').map((s) => s.value)).toEqual([hidden ? '••••••••' : 'zq81-secret']);
+    if (!hidden) return;
+    const kept = { steps: JSON.stringify(steps), ...(await kit.exportAll(review)) };
+    for (const [place, text] of Object.entries(kept)) expect(text, place).not.toMatch(/zq81-|-secret/);
+  });
+}
+
 for (const [name, [body, where]] of Object.entries(EDITORS)) {
-  test(`Not in the list: typing in ${name}`, async () => {
+  test(`Not in the list: typing in in ${name}`, async () => {
     test.setTimeout(150_000);
     const at = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     const shown = {};
