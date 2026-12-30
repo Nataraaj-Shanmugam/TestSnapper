@@ -184,6 +184,7 @@ for (const [name, [body, where]] of Object.entries(EDITORS)) {
         await page.evaluate((l) => window.Editor.set(l), lines);
         await editor.click();
         await page.keyboard.press('Control+End');
+        await page.waitForTimeout(150); // CKEditor takes the new cursor place over a moment later
         await act(page);
         await pause(page);
         shown[what] = (await editor.innerText()).trim();
