@@ -1027,3 +1027,17 @@ for (const opened of [true, false]) {
     expect(await kit.exportAll(review).then((all) => all.docx)).toContain('Page: data:text/html');
   });
 }
+
+test('Not in the list: a recording can\'t start on a data: page, and leaves nothing of it behind', async () => {
+  const url = `data:text/html,${encodeURIComponent(DATA_PAGE)}`;
+  const target = await kit.context.newPage();
+  await target.goto(url);
+  const ctl = await kit.ext('src/ui/popup/popup.html');
+  const tabId = await kit.tabIdOf(ctl, target.url());
+  expect(tabId).not.toBeNull();
+  const reply = await kit.send(ctl, { action: 'startRecording', tabId, tabInfo: { url: target.url(), title: target.url(), width: 1280, height: 800, tabId } });
+  expect(reply.success).toBe(false);
+  const all = await ctl.evaluate(async () => JSON.stringify(await chrome.storage.local.get(null), (key, value) => (typeof value === 'string' && /^(data:image|COMPRESSED)/.test(value) ? '' : value)));
+  for (const word of DATA_WORDS) expect(all).not.toContain(word);
+  await ctl.close();
+});
