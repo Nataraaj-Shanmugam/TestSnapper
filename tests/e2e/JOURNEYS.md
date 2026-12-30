@@ -68,7 +68,7 @@ Test titles in the `journeys-*.spec.js` files begin with the IDs below.
 | AC15 | Following a link adds a Navigate step | – | journeys-recording: AC15 |
 | AC16 | A route change in a single-page app, and Back, add Navigate steps | – | journeys-recording: AC16 |
 | AC17 | Fields and buttons inside web components | release-1110: T-77 | same |
-| AC18 | Actions inside an iframe | locator-screens: review page | same |
+| AC18 | Actions inside an iframe | locator-screens: review page | same; also journeys-recording: "every kind of frame" |
 | AC19 | Naming a field at the prompt | defect-regressions: T-22 | same |
 | AC20 | "Name later" at the prompt keeps the step | defect-regressions: F-4 | same |
 | AC21 | Clicks and submits made by page scripts are not recorded | defect-regressions: T-25; release-1110: T-80 | same |
