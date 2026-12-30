@@ -428,7 +428,9 @@ const typed = (steps) => steps.filter((s) => s.action === 'type').map((s) => s.v
 /** The words are in no stored step, nowhere else in Chrome's storage, and in none of the five export formats. */
 async function expectNowhere(review, sessionId, words) {
   const steps = await kit.steps(sessionId);
-  const stored = await review.evaluate(async () => JSON.stringify(await chrome.storage.local.get(null)));
+  // Without the pictures of earlier tests: four letters turn up in their encoding by chance.
+  const stored = await review.evaluate(async () => JSON.stringify(await chrome.storage.local.get(null),
+    (key, value) => (typeof value === 'string' && value.startsWith('data:image/') ? 'picture' : value)));
   const places = { steps: JSON.stringify(steps), stored, ...(await kit.exportAll(review)) };
   expect(Object.keys(places)).toEqual(['steps', 'stored', 'docx', 'pdf', 'csv', 'markdown', 'json']);
   for (const word of words) {
@@ -669,9 +671,10 @@ test('Not in the list: words the page or a colleague puts next to the typing are
 
 test('Not in the list: text composed, dropped, pasted as HTML or picked with a key is recorded as it reads', async () => {
   const { sessionId } = await kit.record('/rich-ways', `
-    <div id="Composed" contenteditable="true" aria-label="Composed" ${BOX}>zq81 </div>
+    <div id="Composed" contenteditable="true" aria-label="Composed" ${BOX}>zq81&nbsp;</div>
     <p id="from">Dropped words</p><div id="Dropped" contenteditable="true" aria-label="Dropped" ${BOX}></div>
     <div id="Pasted" contenteditable="true" aria-label="Pasted" ${BOX}></div>
+    <div id="Mixed" contenteditable="true" aria-label="Mixed" ${BOX}><b>Draft one</b> of <a href="#x">the plan</a> for us zq81</div>
     <div id="Picked" contenteditable="true" aria-label="Picked" ${BOX}></div>
     <div id="Late" contenteditable="true" aria-label="Late" ${BOX}></div>
     <div id="Corrected" contenteditable="true" aria-label="Corrected" ${BOX}></div><script>
@@ -687,8 +690,18 @@ test('Not in the list: text composed, dropped, pasted as HTML or picked with a k
     for (const t of ['வ', 'வண', 'வணக்', 'வணக்கம்']) { await devtools.send('Input.imeSetComposition', { text: t, selectionStart: t.length, selectionEnd: t.length }); await page.waitForTimeout(60); }
     await devtools.send('Input.insertText', { text: 'வணக்கம்' });
     await page.waitForTimeout(1_100);
-    await page.locator('#from').click({ clickCount: 3 });
-    await page.locator('#from').dragTo(page.locator('#Dropped'));
+    await page.evaluate(() => getSelection().selectAllChildren(document.getElementById('from')));
+    const from = await page.locator('#from').boundingBox();
+    const to = await page.locator('#Dropped').boundingBox();
+    await page.mouse.move(from.x + 20, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 40, from.y + from.height, { steps: 4 });
+    await page.mouse.move(to.x + 60, to.y + 20, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(1_100);
+    expect((await page.locator('#Dropped').innerText()).trim()).toBe('Dropped words');
+    await page.evaluate(() => getSelection().setBaseAndExtent(document.querySelector('#Mixed b').firstChild, 0, document.querySelector('#Mixed').lastChild, 6));
+    await page.keyboard.type('Draft two of the', { delay: 12 });
     await page.waitForTimeout(1_100);
     await page.evaluate(() => navigator.clipboard.write([new ClipboardItem({
       'text/plain': new Blob(['* one\n* two'], { type: 'text/plain' }), 'text/html': new Blob(['<ul><li>one</li><li>two</li></ul>'], { type: 'text/html' }),
@@ -709,9 +722,9 @@ test('Not in the list: text composed, dropped, pasted as HTML or picked with a k
     await page.waitForTimeout(1_100);
   });
   const steps = (await kit.steps(sessionId)).filter((s) => s.action === 'type');
-  const said = Object.fromEntries(['Composed', 'Dropped', 'Pasted', 'Picked', 'Late', 'Corrected'].map((name) => [name, steps.filter((s) => s.fieldName === name).map((s) => s.value.replace(/\s+/g, ' '))]));
+  const said = Object.fromEntries(['Composed', 'Dropped', 'Mixed', 'Pasted', 'Picked', 'Late', 'Corrected'].map((name) => [name, steps.filter((s) => s.fieldName === name).map((s) => s.value.replace(/\s+/g, ' '))]));
   expect(said).toEqual({
-    Composed: ['வணக்கம்'], Dropped: ['Dropped words'], Pasted: ['one two'], Picked: ['Ask @Meena Nair today'], Late: ['Ask @Meena Nair today'], Corrected: ['the cat'],
+    Composed: ['வணக்கம்'], Dropped: ['Dropped words'], Mixed: ['Draft two of the'], Pasted: ['one two'], Picked: ['Ask @Meena Nair today'], Late: ['Ask @Meena Nair today'], Corrected: ['the cat'],
   });
 });
 

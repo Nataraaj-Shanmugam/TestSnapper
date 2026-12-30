@@ -966,15 +966,15 @@ function readEditor(editor, how) {
   if (!st) return null;
   var from = performance.now();
   if (!how.must && st.cost > 8 && from - st.at < 500) { st.unread = true; return st; }
-  var text = richText(editor);
-  st.at = performance.now();
-  st.cost = st.at - from;
-  st.unread = false;
-  st.typing.read(text, {
+  var ended = st.typing.read(richText(editor), {
     cursor: function() { return textBeforeCursor(editor); },
     picking: Date.now() - st.gesture < PICK_MS,
     instant: !!how.instant
-  }).forEach(function(typed) { commitInput(editor, { immediate: true, typed: typed }); });
+  });
+  st.at = performance.now();
+  st.cost = st.at - from;
+  st.unread = false;
+  ended.forEach(function(typed) { commitInput(editor, { immediate: true, typed: typed }); });
   // A pick from a list comes without an event of its own.
   if (!how.last && st.typing.fresh && !pendingInputs.has(editor)) recordWhenTypingStops(editor);
   return st;

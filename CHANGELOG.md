@@ -27,7 +27,8 @@
   now saved with the session when the page opens, on any session that has no author.
 - Typing in a rich-text editor (chat boxes, mail, document editors) wasn't recorded. It now is, as in
   a text box: each pause of about a second adds a step with what you have typed there so far, in
-  whole words. The rest of the text that was already in the editor is left out, and a message is
+  whole words. Text you didn't type, paste or drop is left out: what was there, what a button or
+  template adds, and what others write in a shared document. A message is
   kept when Enter or Send empties the box or a click-to-edit field closes. An editor without a name is recorded as "Unnamed field", to
   name on the review page.
 - With a save folder set, the test case ID, build, environment and ticket entered on the review page

@@ -81,6 +81,12 @@ const SITUATIONS = [
   ['pasted, shown as the HTML has it', '', (e) => { e.typing.expect({ text: '* a * b', other: 'ab', group: 'paste' }); return e.page('a\nb'); }, ['a\nb']],
   ['pasted, and cut short by the page', '', (e) => { e.typing.expect({ text: 'Hello world', group: 'paste' }); return e.page('Hello'); }, ['Hello']],
   ['pasted, and refused by the page', 'ZQ', (e) => { e.typing.expect({ text: 'Hello', group: 'paste' }); return e.page('ZQ'); }, []],
+  ['dragged to another place in the editor', 'zq leaves Friday not', (e) => {
+    e.typing.expect({ text: 'Friday', group: 'paste' }); // drop
+    e.typing.expect({ deletes: true }); // the old place
+    e.page('zq leaves not').see();
+    return e.go().put(' ').put('Friday', { group: 'paste' });
+  }, ['Friday']],
   ['composed', 'ZQ ', (e) => e.put('வ', { group: 'compose' }).put('வண', { group: 'compose' }, 1).put('வணக்கம்', { group: 'compose' }, 2), ['வணக்கம்']],
   ['corrected by the browser', 'I ', (e) => e.type('recieve').over('recieve').put('receive', {}, 7), ['receive']],
   ['an emoji for an emoji', 'Mood 😀 ZQ', (e) => e.over('😀').put('😃', {}, 2), ['😃']],

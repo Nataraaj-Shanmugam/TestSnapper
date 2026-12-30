@@ -54,7 +54,7 @@ const EDITORS = {
     q.root.setAttribute('aria-label', 'Body');
     window.Editor = {
       set: (lines) => q.setText(lines.join('\\n') + '\\n', 'api'),
-      below: (t) => q.insertText(q.getLength() - 1, '\\n' + t, 'api'),
+      below: (t) => { const at = q.getSelection(); q.insertText(q.getLength() - 1, '\\n' + t, 'api'); q.setSelection(at); },
       above: (t) => q.insertText(0, t + '\\n', 'api'),
     };</script>`, (page) => page.locator('.ql-editor')],
   'TinyMCE 8, in its frame': [TINY(false), (page) => page.frameLocator('iframe').locator('body')],
@@ -94,6 +94,31 @@ const SITUATIONS = [
   ['a list', [''], async (p) => { await type(p, '- milk'); }, null],
   ['quotes', [''], async (p) => { await type(p, 'say "hi" now'); }, null],
 ];
+
+for (const name of ['Quill 2', 'TinyMCE 8, in its frame', 'CKEditor 5', 'Lexical']) {
+  test(`Not in the list: a secret typed in ${name} is kept nowhere`, async () => {
+    const [body, where] = EDITORS[name];
+    await kit.settings({ captureLocators: true });
+    const { review, sessionId } = await kit.record(`/secret-${Object.keys(EDITORS).indexOf(name)}`, body.replaceAll("'Body'", "'Password'"), async (page) => {
+      await where(page).click();
+      await type(page, 'zq81-');
+      await pause(page);
+      await type(page, 'secret');
+      await page.keyboard.press('Control+A');
+      await page.keyboard.press('Control+B');
+      await pause(page);
+    }, { ready: async (page) => {
+      await page.waitForFunction(() => !!window.Editor);
+      if (name === 'Lexical') await page.evaluate(() => document.getElementById('editor').setAttribute('aria-label', 'Password'));
+    } });
+    const steps = await kit.steps(sessionId);
+    const typed = steps.filter((s) => s.action === 'type').map((s) => s.value);
+    expect(typed.length).toBeGreaterThan(0);
+    expect(new Set(typed)).toEqual(new Set(['••••••••']));
+    const kept = { steps: JSON.stringify(steps), ...(await kit.exportAll(review)) };
+    for (const [place, text] of Object.entries(kept)) expect(text, place).not.toMatch(/zq81-|-secret/);
+  });
+}
 
 for (const [name, [body, where]] of Object.entries(EDITORS)) {
   test(`Not in the list: typing in ${name}`, async () => {

@@ -14,8 +14,8 @@ Only while you are recording, and only in the tab you started recording in, Test
   submits, Enter and Escape key presses, drag and drop, and page navigation;
 - the name of the field or button involved, the value you typed or chose, and the page URL. In a
   rich-text editor (the kind used for messages and documents) that is the part you typed, pasted
-  or dropped, with the whole of any word you changed, not the rest of the text that was already
-  there;
+  or dropped, with the whole of any word you changed, not text that was already there
+  or that the page or another person adds. A name you pick from a list the page shows is included;
 - screenshots of the visible tab, when you take one or turn on automatic capture;
 - if you turn on **API Call Capture** (off by default): the HTTP method, URL and status code of
   XHR/fetch requests made by the recorded tab, with tokens removed from the URL and personal data

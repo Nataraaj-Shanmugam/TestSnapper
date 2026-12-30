@@ -13,6 +13,7 @@ src/content/                   Recorder, attached to pages only while recording 
   locator-checker.js           Capture locators (1.1.11): builds and live-checks step.locators
   field-name-resolver.js       Readable field names: ordered strategies (form fields by label,
                                buttons and links by their own text); form submits (resolveForm)
+  typed-text.js                What the user typed in a rich-text editor, from their own input events
   redactor.js                  Sensitive-field detection, value masks, screenshot covers
   content.js                   Event capture, floating panel, field-name prompt
 src/core/                      ES modules shared by the worker and the extension pages

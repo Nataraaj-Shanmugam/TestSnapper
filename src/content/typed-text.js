@@ -202,6 +202,8 @@ class TypedText {
     if (how.instant && length && length <= out + wanted.length && this._allOwn(start, out) && oneWord(change.text, now, start, length)) {
       return put(start, out, length);
     }
+    // Dragged from elsewhere in the editor, or typed over a selection: first the old text goes.
+    if (this.deletes && this._deleted(change)) return undefined;
     // The page changed something else as well: what the user put in ends at the cursor.
     const cursor = how.cursor ? how.cursor() : null;
     const at = cursor === null ? -1 : squash(cursor).length - wanted.length;
