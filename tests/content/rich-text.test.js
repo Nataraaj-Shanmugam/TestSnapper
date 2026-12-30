@@ -660,6 +660,27 @@ describe('formatting an editor\'s text', () => {
     expect(sentSteps()).toEqual([]);
   });
 
+  it('takes nothing from typing that was not read yet, in a document that is slow to read', async () => {
+    for (const byButton of [false, true]) {
+      mock.chrome.runtime.sendMessage.mockClear();
+      cs.state.lastInteraction = { element: null, action: null, timestamp: 0, value: null };
+      document.body.innerHTML = EDITOR;
+      const ed = $('#ed');
+      ed.textContent = OTHERS;
+      let clock = 0;
+      const slow = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 20));
+      try {
+        edit(ed, [OTHERS.length, OTHERS.length], 'insertText', ' Ok');
+        if (byButton) cs.handleInput(trusted(ed, { type: 'input', inputType: 'formatBold' }));
+        else edit(ed, [0, OTHERS.length], 'formatBold', OTHERS);
+      } finally {
+        slow.mockRestore();
+      }
+      await cs.flushPendingInputs();
+      expect(values(), byButton ? 'button' : 'keys').toEqual(['Ok']);
+    }
+  });
+
   it('or copying leaves no selection behind for what a toolbar button adds elsewhere', async () => {
     document.body.innerHTML = EDITOR;
     const ed = $('#ed');

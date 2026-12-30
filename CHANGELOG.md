@@ -43,8 +43,9 @@
   frame address with a token, signature, password or other secret in it. Backups still carry no
   locators.
 - A text box under a "Password" label that the page didn't link to it was saved and exported as
-  typed. Such a box is now masked, and covered in screenshots, like any password field. Words nearby
-  that only mention a secret, such as "Forgot your password?", don't hide a value.
+  typed. Such a box is now masked, and covered in screenshots, like any password field. A box with
+  no name of its own is masked as well when the words next to it have a secret in them, even if it
+  holds something else ("Token name").
 
 ## 1.1.10 — unreleased
 

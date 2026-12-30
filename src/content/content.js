@@ -900,10 +900,7 @@ function isSecretField(element) {
   }
   // The name the step will show can come from a label the page didn't link to
   // the field ("Password" above it), which the redactor doesn't see.
-  var name = (getEnhancedFieldName(el) || '').slice(0, 120);
-  if (!redactor._namingIsSensitive(name)) return false;
-  // Words that only happen to be near it must name a secret, not just mention one.
-  return !(fieldNameResolver && fieldNameResolver.isNearbyText(el)) || redactor.namesSecret(name);
+  return redactor._namingIsSensitive((getEnhancedFieldName(el) || '').slice(0, 120));
 }
 
 // ==================== What was typed in a rich-text editor ====================
@@ -927,6 +924,11 @@ function isSecretField(element) {
  */
 var editorTyping = new WeakMap();
 var USER_DELETES = /^(delete|cut)/;
+var FORMATS = /^(format|insert(Ordered|Unordered)List|insertHorizontalRule|insertLink)/;
+/** Changes that type nothing: formatting, and Undo, which can bring back others' text. */
+function typesNothing(by) {
+  return FORMATS.test(by) || /^history/.test(by);
+}
 
 /** The editor's text now; null when reading it is slow (a very long document) and was just done, unless `must`. */
 function readEditor(editor, st, must) {
@@ -1031,7 +1033,7 @@ function partOf(editor, st, text) {
   var part = changedPart(editor, st.text, text);
   var selected = st.selected;
   st.selected = null;
-  if (selected && st.by && !/^history/.test(st.by) && !USER_DELETES.test(st.by)) {
+  if (selected && st.by && !typesNothing(st.by) && !USER_DELETES.test(st.by)) {
     part.at = Math.min(part.at, selected.start);
     part.oldEnd = Math.max(part.oldEnd, selected.end);
     part.newEnd = part.oldEnd + text.length - st.text.length;
@@ -1097,11 +1099,10 @@ function applyChange(st, text, part) {
 }
 
 /**
- * Did the user, not the page, make this change? Undo can bring back others'
- * text, and a deletion adds none.
+ * Did the user, not the page, make this change by typing? A deletion adds no text.
  */
 function userMadeIt(st, part) {
-  if (!st.by || /^history/.test(st.by)) return false;
+  if (!st.by || typesNothing(st.by)) return false;
   return !USER_DELETES.test(st.by) || part.newEnd === part.at;
 }
 
@@ -1140,8 +1141,8 @@ function isListSign(st) {
 }
 
 /**
- * Before the user changes an editor: note its text and selection, and what
- * happened to it since the last change. `must`: read it however long that takes.
+ * Before the user changes an editor: note its text, and what happened to it
+ * since the last change. `must`: read it however long that takes.
  */
 function noteEditorBefore(editor, must) {
   var st = editorTyping.get(editor);
@@ -1157,7 +1158,7 @@ function noteEditorBefore(editor, must) {
   }
   if (!st) st = startTyping(editor, text);
   st.by = '';
-  st.selected = selectedPart(editor, text);
+  st.selected = null;
 }
 
 /** The cursor may go elsewhere: read a change that was put off first, or the two would be taken for one. */
@@ -1171,14 +1172,21 @@ function handleBeforeInput(event) {
   if (!isRecording || !selectorEngine || !redactor || isModalOpen || !event.isTrusted) return;
   var editor = richTextHost(deepTarget(event));
   if (!editor) return;
-  noteEditorBefore(editor);
-  editorTyping.get(editor).by = event.inputType || event.type;
+  noteEditorBefore(editor, FORMATS.test(event.inputType || ''));
+  var st = editorTyping.get(editor);
+  if (!st.by) st.selected = selectedPart(editor, st.text); // else an earlier change is still to be read
+  st.by = event.inputType || event.type;
   recordWhenTypingStops(editor);
 }
 
 /** After a change by the user. */
 function noteEditorInput(editor, event) {
   var st = editorTyping.get(editor);
+  if (st && FORMATS.test(event.inputType || '')) {
+    st.by = st.by || event.inputType; // typing not read yet stays typing
+    noteEditorLeft(editor);
+    return;
+  }
   var text = readEditor(editor, st);
   if (text === null) { st.by = event.inputType || 'input'; return; }
   if (!st) {
@@ -1193,8 +1201,9 @@ function noteEditorInput(editor, event) {
   }
   st.enter = false;
   st.by = event.inputType || 'input';
-  noteChange(editor, st, text);
+  if (text !== st.text) noteChange(editor, st, text);
   st.by = '';
+  st.selected = null;
 }
 
 /** Before a step is made: a change not read yet may be somewhere else in the text, and is then its own step. */

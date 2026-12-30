@@ -41,7 +41,7 @@ again in the extension's background process:
 - passwords (including one shown with a "show password" button), PINs, one-time and verification
   codes, security codes, and fields named or labelled as card numbers, IBANs, SSNs, tax IDs,
   passports, driver's licences, bank or routing numbers, private or access keys, or dates of birth —
-  including fields inside web components and fields whose label the page only shows next to them;
+  including fields inside web components and fields without a name of their own next to such words;
 - card numbers that pass a checksum, Social Security numbers, phone numbers, email addresses and dates
   written like `03/14/1985`, wherever they appear;
 - tokens, keys, signatures and codes in page URLs, under any spelling (for example `?token=`,

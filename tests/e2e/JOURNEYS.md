@@ -244,6 +244,8 @@ Not covered by fix 4:
 - A step says what was typed in an editor, not where, or what it replaced: `Type "Thursday" in Title`.
 - When everything typed is undone or deleted after its step was made, the step stays and no later one says that the text is gone. Undoing or deleting part of it adds a step with what is left.
 
+Masked on purpose, though not always a secret: a field without a name, id, label or placeholder takes its name from the words next to it, and any secret word in those hides its value ("Forgot your password?", "Token name", "Boarding pass holder"). A looser rule was tried and showed real secrets ("What is your PIN?"), found by the third review as a P1.
+
 A separate review of these fixes then found the following, each now with a test that failed before its fix (journeys-recording: "Not in the list"; unit: rich-text):
 
 | Priority | What happened | Fix |
@@ -255,7 +257,7 @@ A separate review of these fixes then found the following, each now with a test 
 | P2 | A text box under a "Password" label that isn't linked to it was saved in the clear (also in older versions) | The name the step shows is checked too, not only the field's own attributes and linked labels |
 | P1 | Replacing selected text recorded only the letters that differed: "raft 2" for "Draft 2" typed over "Draft 1", "75" for 175 over 150 (from the row above; found by the second review) | Typing over a selection counts as replacing all of it, and a step always starts and ends with a whole word, never inside an emoji |
 | P2 | Clicking the card around an editor named "Password" that already held a secret when the recording began saved the secret as the card's name (second review) | The names of the editors inside what was clicked are checked as well |
-| P3 | A text box without a name of its own was masked when words near it only mentioned a secret, such as "Forgot your password?" (second review) | Words that are no label must name the secret themselves (`namesSecret` in redactor.js). When that isn't clear, the value stays masked |
+| P1 | Making selected text bold, italic or underlined recorded it as typed (from the row on replaced text; found by the third review) | A change that only formats is never typing, and neither is one that leaves the text as it was |
 | P3 | Picking from a list with Enter recorded the text before the pick when the pick was shorter (":thumbsup" to an emoji) | Only text that the page took away counts as sent |
 
 Seen on the way, without a test: export image quality "Auto" looks only at the top left 200 by 200 pixels to tell text from photos, so a page of text with an empty corner is saved as JPEG (`detectContentType` in image-processor.js, P3).
