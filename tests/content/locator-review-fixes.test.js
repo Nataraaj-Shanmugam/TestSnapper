@@ -226,6 +226,55 @@ describe('review 2: ids React generates', () => {
   });
 });
 
+describe('random endings with a run of letters that could be a word', () => {
+  // As people write them: words around a number, also in other languages and in camelCase.
+  const READABLE = `step1button step2content tab3panel tab1link card1title card2image item1name item3price line1text line2amount
+    address1line address2street phone1number phone2label email2field option1label option3text question5answer answer2text row3column
+    row12cell col4header section2title section4body menu1link page2link page10button image3caption slide1image slide4text chapter3title
+    level2heading player1score player2name team1logo team2score passenger1name passenger2seat guest3email child1age room2type day3plan
+    day1weather week12total quarter4report month6chart year2024budget report2024summary budget2025plan plan3price tier2benefits
+    upload2progress video2player audio1track track4title group1member user1avatar account2balance card4number address2zip account1iban
+    coupon1code price2max filter1min date1start date2end time1from time2until flight1depart leg1airport stop2city country2code
+    oauth2login oauth2client oauth2token base64input base64encoder sha256hash utf8decoder http2toggle html5video web3wallet vue3component
+    bootstrap5modal ipv4address ipv6address layer2network level3support best5products first100users last30days next7days step2of3
+    page3of10 item4of12 section1row2 table1row4 panel2tab1 step3Button addressLine2Input oauth2ClientId html5VideoPlayer step2Of3
+    schritt2von3 adresse2zeile zeile3spalte etape2sur3 ligne2montant paso2de3 linea2importe passo2di3 indirizzo1via linha2valor
+    stap2van3 regel1bedrag krok1dalej wiersz2kwota adim2devam`.split(/\s+/);
+
+  it('readable ones stay stable', () => {
+    for (const id of READABLE) for (const whole of [id, `field-${id}`]) expect(checker._isGeneratedId(whole), whole).toBe(false);
+  });
+
+  it('those the review found are flagged', () => {
+    for (const id of ['field-areda9tv', 'field-one1txed', 'btn-pobenb8hlo', 'menu-tr8aoneplt', 'x-maunabu8qo']) expect(checker._isGeneratedId(id), id).toBe(true);
+  });
+
+  it('of 20,000 random endings, few that mix letters and digits get through', () => {
+    // A fixed series, so the numbers are the same every time (mulberry32).
+    let state = 7;
+    const next = () => {
+      state = (state + 0x6D2B79F5) | 0;
+      let t = Math.imul(state ^ (state >>> 15), 1 | state);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const LOWER = '0123456789abcdefghijklmnopqrstuvwxyz';
+    for (const [signs, length, all, mixed] of [[LOWER, 8, 17, 0.6], [LOWER, 10, 9.5, 1.2], [`${LOWER}ABCDEFGHIJKLMNOPQRSTUVWXYZ`, 10, 26, 0.5]]) {
+      let through = 0;
+      let mixedThrough = 0;
+      for (let i = 0; i < 20_000; i++) {
+        const tail = Array.from({ length }, () => signs[Math.floor(next() * signs.length)]).join('');
+        if (checker._isGeneratedId(`field-${tail}`)) continue;
+        through++;
+        // Letters only, or a word and a number, can't be told from a name (DEVELOPER_GUIDE.md).
+        if (!/^(?:[a-z]+\d*|\d+[a-z]+)$/i.test(tail)) mixedThrough++;
+      }
+      expect(through / 200, `${length} of ${signs.length} signs, in percent`).toBeLessThan(all);
+      expect(mixedThrough / 200, `mixed, ${length} of ${signs.length} signs, in percent`).toBeLessThan(mixed);
+    }
+  });
+});
+
 // ── 4: detached elements ────────────────────────────────────────────────────
 
 describe('review 4: an element no longer on the page', () => {

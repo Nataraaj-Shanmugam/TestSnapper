@@ -948,26 +948,17 @@ async function startRecording(tabId, tabInfo) {
     await BadgeManager.setRecording(tabId);
     await registerRecorderScripts(); // T-17: pages loaded from now on get the recorder
 
-    // Ping first to skip re-injection if content scripts are already loaded
-    let alreadyLoaded = false;
+    // Always, also when an earlier recording left the scripts in the page: a frame may
+    // have loaded a new page since, and running them twice in a document is safe.
     try {
-      await chrome.tabs.sendMessage(tabId, { action: 'ping' });
-      alreadyLoaded = true;
-    } catch (_) {
-      // Not loaded yet
-    }
-
-    if (!alreadyLoaded) {
-      try {
-        await chrome.scripting.executeScript({
-          // T-17: no static content script exists in iframes any more either.
-          target: { tabId, allFrames: true },
-          files: CONTENT_SCRIPT_FILES
-        });
-      } catch (injectErr) {
-        if (!injectErr.message?.includes('already')) {
-          throw injectErr;
-        }
+      await chrome.scripting.executeScript({
+        // T-17: no static content script exists in iframes any more either.
+        target: { tabId, allFrames: true },
+        files: CONTENT_SCRIPT_FILES
+      });
+    } catch (injectErr) {
+      if (!injectErr.message?.includes('already')) {
+        throw injectErr;
       }
     }
 

@@ -9,8 +9,8 @@ var TS_SLATE_900 = '#1E293B';
 var TS_SLATE_700 = '#334155';
 
 // Guard against duplicate initialization on re-injection.
-// Background.js pings before injecting so re-injection shouldn't happen,
-// but as a belt-and-suspenders measure we also guard here.
+// Every start injects the scripts again, for frames that loaded a new page since
+// the last recording, so they do run twice in the documents that had them.
 // 'var' declarations don't throw SyntaxError on re-injection, but their initializers
 // DO re-run, which would reset isRecording to false and orphan the old state.
 // Solution: skip all initializer assignments if already initialized.
@@ -26,7 +26,7 @@ var timerInterval;
 var recordingSeconds;
 var isPaused;
 var eventListenerController;
-var pageWatcher; // in a frame: notices that the page wrote its document anew
+var pageWatcher; // notices that the page wrote its document anew
 var isModalOpen;
 var modalTimeout;
 var navigationCheckInterval;
@@ -98,6 +98,9 @@ if (!window.__testSnapperInitialized) {
 // (background agent adds it to executeScript list) but SelectorEngine + Redactor
 // are mandatory — if either is absent, recording will fail immediately.
 function initModules() {
+  // A second injection keeps the modules, and with them the settings of a running recording.
+  if (selectorEngine && redactor) return true;
+
   var missing = [];
   if (!window.SelectorEngine) missing.push('SelectorEngine');
   if (!window.Redactor) missing.push('Redactor');
@@ -756,6 +759,7 @@ async function validateSession() {
 
 function createHighlight(element) {
   removeHighlight();
+  if (!document.documentElement) return; // the page is writing itself anew
 
   const rect = element.getBoundingClientRect();
   highlightOverlay = document.createElement('div');
@@ -2227,12 +2231,30 @@ function listenToPage() {
   document.addEventListener('dragstart', handleDragStart, { capture: true, signal: signal });
   document.addEventListener('drop', handleDrop, { capture: true, signal: signal });
 
-  // document.open() takes every listener off, and Chrome doesn't run the scripts
-  // again. Pages fill a frame without an address that way, also later on.
-  if (window === window.top) return;
   if (pageWatcher) pageWatcher.disconnect();
-  pageWatcher = new MutationObserver(function() { if (eventListenerController) listenToPage(); });
+  pageWatcher = new MutationObserver(handlePageRewritten);
   pageWatcher.observe(document, { childList: true });
+}
+
+/**
+ * document.open() takes every listener off and the panel away, and Chrome doesn't
+ * run the scripts again. Pages fill a frame without an address that way, and some
+ * replace themselves so. Carry on in the new document, paused if it was paused.
+ */
+function handlePageRewritten() {
+  if (!eventListenerController) return;
+  // Something else next to <html> changed: the panel is only gone when the page is.
+  if (floatingPanelContainer && floatingPanelContainer.isConnected) return;
+
+  listenToPage();
+  // A prompt that went with the old page can't be answered, and would hold up the recording.
+  const lost = function(state) { return state.shadowHost && !state.shadowHost.isConnected; };
+  if (Array.from(modalStates.values()).some(lost)) settleOpenPrompts();
+  if (window !== window.top || !document.documentElement) return; // opened, and nothing written yet
+
+  removeRecordingIndicator();
+  addRecordingIndicator(Date.now() - recordingSeconds * 1000);
+  if (isPaused) updateRecordingIndicator('PAUSED');
 }
 
 /**
@@ -2479,6 +2501,10 @@ function restorePanelPosition(container) {
 }
 
 function addRecordingIndicator(startTime = Date.now()) {
+  if (!document.documentElement) { // handlePageRewritten adds the panel once the page is written
+    recordingSeconds = Math.max(0, Math.floor((Date.now() - startTime) / 1000));
+    return;
+  }
   if (document.getElementById('testsnapper-control-panel-container')) {
     // Just update the timer if it exists? No, easier to rely on existing one unless we want to force resync.
     // But for navigation, the container is gone, so this runs fresh.

@@ -53,6 +53,16 @@ describe('background — recording lifecycle', () => {
     expect(steps[1].value).not.toContain('4242 4242');
   });
 
+  it('puts the scripts in every frame at each Start, also when the page still has them', async () => {
+    const injected = () => mock.chrome.scripting.executeScript.mock.calls.map(([o]) => o).filter((o) => o.files);
+    for (const n of [1, 2]) { // the page answers every message, as one does after an earlier recording
+      await start();
+      expect(injected()).toHaveLength(n);
+      expect(injected().at(-1)).toMatchObject({ target: { tabId: TAB, allFrames: true }, files: expect.arrayContaining(['src/content/content.js']) });
+      await send({ action: 'stopRecording' });
+    }
+  });
+
   it('T-02: strips tokens from the session start URL', async () => {
     const sessionId = await start('https://app.test/callback?code=SECRET&page=2');
     const { session } = await send({ action: 'getSession', sessionId });

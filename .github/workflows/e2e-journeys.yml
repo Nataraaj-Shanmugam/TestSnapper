@@ -7,7 +7,7 @@ name: End-to-end journeys
 
 on:
   push:
-    branches: ['test/e2e-journeys-*', 'fix/journey-bugs-*']
+    branches: ['test/e2e-journeys-*', 'fix/journey-bugs-*', 'fix/recording-gaps-*']
   workflow_dispatch:
 
 permissions:

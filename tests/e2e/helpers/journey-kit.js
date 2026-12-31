@@ -155,6 +155,12 @@ class JourneyKit {
     const target = await this.context.newPage();
     await target.goto(url);
     if (ready) await ready(target);
+    return this.startOn(target, title);
+  }
+
+  /** Start recording a page that is open, as it stands. */
+  async startOn(target, title) {
+    const url = target.url();
     const ctl = await this.ext(POPUP);
     const tabId = await this.tabIdOf(ctl, url);
     expect(tabId, 'the page to record is open').not.toBeNull();

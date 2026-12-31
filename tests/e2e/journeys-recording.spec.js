@@ -949,6 +949,177 @@ for (const [when, opened] of [['opened while recording', true], ['already open a
   });
 }
 
+/** End a recording and close its review page, but leave the recorded page open. */
+async function endAndStay(rec) {
+  const stopped = await kit.send(rec.ctl, { action: 'stopRecording' });
+  expect(stopped?.success).toBe(true);
+  await (await kit.reviewFor(rec.sessionId)).close();
+  await rec.ctl.close();
+  await expect(rec.target.locator(PANEL)).toHaveCount(0);
+  await rec.target.bringToFront();
+}
+
+test('Not in the list: a second recording on the same page also records frames that loaded a new page in between', async () => {
+  const city = (n) => `<label>City ${n} <input id="t"></label> <button type="button">Press ${n}</button>`;
+  for (const n of [0, 1, 2]) kit.serve(`/gap-frame-${n}`, inFrame(n));
+  kit.serve('/gap-frame-new', city(1));
+  const rec = await kit.start('/gap-frames', `<div id="all">${[0, 1, 2].map((n) => `<iframe id="f${n}" src="/gap-frame-${n}" style="width:420px;height:60px"></iframe>`).join('')}</div>${button('On the page')}`);
+  await rec.target.frameLocator('#f1').getByRole('button').click();
+  await rec.target.waitForTimeout(300);
+  await endAndStay(rec);
+
+  // Frame 0 stays as it is, 1 goes to another page, 2 becomes a page without an address, 3 is new.
+  await rec.target.evaluate((html) => {
+    f1.src = '/gap-frame-new';
+    f2.srcdoc = html[0];
+    const f = document.createElement('iframe'); f.id = 'f3'; f.style = 'width:420px;height:60px'; f.srcdoc = html[1]; all.append(f);
+  }, [city(2), city(3)]);
+  await expect(rec.target.frameLocator('#f1').getByLabel('City 1')).toBeVisible();
+  await rec.target.waitForTimeout(500);
+  await kit.settings({ maskPersonalData: true, captureLocators: true });
+
+  const again = await kit.startOn(rec.target);
+  await expect(rec.target.locator(PANEL)).toHaveCount(1);
+  for (const n of [0, 1, 2, 3]) {
+    const frame = rec.target.frameLocator(`#f${n}`);
+    await frame.locator('#t').click();
+    await rec.target.keyboard.type(`zqv${n}town`, { delay: 12 });
+    await frame.getByRole('button').click();
+    await rec.target.waitForTimeout(150);
+  }
+  await rec.target.getByRole('button', { name: 'On the page' }).click();
+  await rec.target.waitForTimeout(400);
+  const review = await kit.stop(again);
+  const steps = await kit.steps(again.sessionId);
+  expect(steps.map((s) => [s.action, s.fieldName])).toEqual([['navigate', 'Page Navigation'],
+    ['type', 'Note 0'], ['click', 'Press 0'], ['type', 'City 1'], ['click', 'Press 1'], ['type', 'City 2'], ['click', 'Press 2'],
+    ['type', 'City 3'], ['click', 'Press 3'], ['click', 'On the page']]);
+  // The settings of this recording hold in every frame.
+  expect(steps.slice(1).every((s) => s.locators?.items.length > 0), 'locators').toBe(true);
+  await expectNowhere(review, again.sessionId, ['zqv1', 'zqv2', 'zqv3']);
+});
+
+test('Not in the list: a frame that goes from empty to a page of the same site keeps names and addresses masked', async () => {
+  await kit.settings({ maskPersonalData: true });
+  kit.serve('/late-frame', '<label>City <input id="t"></label>');
+  const page2 = kit.serve('/late', `<iframe id="f0" style="width:420px;height:60px"></iframe><script>setTimeout(() => { f0.src = '/late-frame'; }, 900);</script>`);
+  const { review, sessionId } = await kit.record('/before-late', `<a href="${page2}">Go on</a>`, async (page) => {
+    await page.getByRole('link').click();
+    await page.waitForURL(page2);
+    await page.frameLocator('#f0').locator('#t').click();
+    await page.waitForTimeout(400);
+    await page.keyboard.type('zqvtown', { delay: 12 });
+    await page.waitForTimeout(1_100);
+  });
+  expect(actions(await kit.steps(sessionId))).toEqual(['navigate', 'click', 'navigate', 'type']);
+  await expectNowhere(review, sessionId, ['zqvtown']);
+});
+
+// ── Pages that write themselves anew ─────────────────────────────────────────
+
+const REWRITTEN = `<body style="padding-top:140px;background:#fff"><label>New note <input id="n"></label>${button('New button')}</body>`;
+/** [how, the page's own code; `html` is what it writes] */
+const REWRITES = [
+  ['at once', 'document.open(); document.write(html); document.close();'],
+  ['without open', 'document.write(html); document.close();'],
+  ['opened now, written later', 'document.open(); setTimeout(() => { document.write(html); document.close(); }, 500);'],
+  ['twice', 'document.open(); document.write("<p>Wait</p>"); document.close(); setTimeout(() => { document.open(); document.write(html); document.close(); }, 500);'],
+  ['in pieces', 'document.open(); document.write("<!doctype html><html><head><title>New</title></head>"); setTimeout(() => { document.write(html); document.close(); }, 500);'],
+  ['by a new root element', 'const root = document.createElement("html"); root.innerHTML = html; document.replaceChild(root, document.documentElement);'],
+];
+const rewriting = (how) => `<label>Old note <input id="o"></label>${button('Rewrite')}<script>
+  const html = ${JSON.stringify(REWRITTEN).replace(/</g, '\\u003c')};
+  document.querySelector('button').addEventListener('click', () => { ${how} });</script>`;
+
+for (const [how, code] of REWRITES) {
+  test(`Not in the list: a page that writes itself anew (${how}) goes on being recorded, with the panel`, async () => {
+    const rec = await kit.start('/rewrite', rewriting(code));
+    const page = rec.target;
+    const panel = page.locator(PANEL);
+    await page.locator('#o').click();
+    await page.keyboard.type('first', { delay: 12 });
+    await page.getByRole('button', { name: 'Rewrite' }).click();
+    await expect(page.getByRole('button', { name: 'New button' })).toBeVisible();
+    await expect(panel).toHaveCount(1);
+    await page.getByRole('button', { name: 'New button' }).click();
+    // Clicks on the panel are still its own, and its buttons still work.
+    await panel.locator('#btn-pause').click();
+    await expect(panel.locator('#btn-resume')).toBeVisible();
+    await page.getByRole('button', { name: 'New button' }).click();
+    await panel.locator('#btn-resume').click();
+    await expect(panel.locator('#btn-pause')).toBeVisible();
+    await kit.type(page, '#n', 'second');
+    await panel.locator('#btn-stop').click();
+    const review = await kit.reviewFor(rec.sessionId);
+    expect(await kit.sentences(review)).toEqual([kit.opens('/rewrite'), 'Type "first" in Old note', 'Click "Rewrite"',
+      'Click "New button"', 'Type "second" in New note']);
+    await expect(panel).toHaveCount(0);
+  });
+}
+
+test('Not in the list: a page that writes itself anew stays paused when paused, and left alone after Stop', async () => {
+  const rec = await kit.start('/rewrite-paused', rewriting('document.open(); document.write(html); document.close();'));
+  const page = rec.target;
+  const panel = page.locator(PANEL);
+  await page.waitForTimeout(3_200);
+  await panel.locator('#btn-pause').click();
+  await page.getByRole('button', { name: 'Rewrite' }).click();
+  await expect(panel.locator('#btn-resume')).toBeVisible();
+  await expect(panel.locator('#btn-pause')).toBeHidden();
+  expect(await panel.locator('#time-display').innerText(), 'the clock goes on from where it was').toMatch(/^00:0[3-9]$/);
+  await page.getByRole('button', { name: 'New button' }).click();
+  await panel.locator('#btn-resume').click();
+  await page.getByRole('button', { name: 'New button' }).click();
+  await page.waitForTimeout(300);
+  await endAndStay(rec);
+  expect((await kit.steps(rec.sessionId)).map((s) => s.fieldName)).toEqual(['Page Navigation', 'New button']);
+  await page.evaluate(() => { document.open(); document.write('<p>Third</p>'); document.close(); });
+  await page.waitForTimeout(500);
+  await expect(panel).toHaveCount(0);
+});
+
+test('Not in the list: a page that writes itself anew while a name is asked for keeps that step and the next ones', async () => {
+  const rec = await kit.start('/rewrite-prompt', rewriting('document.open(); document.write(html); document.close();')
+    .replace('>Rewrite<', ' style="width:80px;height:40px"><'));
+  await rec.target.locator('button').click();
+  await rec.target.getByRole('button', { name: 'New button' }).click();
+  await rec.target.waitForTimeout(400);
+  const review = await kit.stop(rec);
+  expect((await kit.steps(rec.sessionId)).map((s) => [s.action, s.fieldName])).toEqual([
+    ['navigate', 'Page Navigation'], ['click', 'Unnamed field'], ['click', 'New button']]);
+  await review.close();
+});
+
+test('Not in the list: a page opened while recording that writes itself anew after loading is recorded', async () => {
+  const page2 = kit.serve('/rewrite-late', `<p>Loading</p><script>addEventListener('load', () => {
+    for (const wait of [0, 300]) setTimeout(() => { document.open(); document.write(${JSON.stringify(REWRITTEN).replace(/</g, '\\u003c')}); document.close(); }, wait); });</script>`);
+  const rec = await kit.start('/before-rewrite', `<a href="${page2}">Go on</a>`);
+  await rec.target.getByRole('link').click();
+  await rec.target.waitForURL(page2);
+  await rec.target.waitForTimeout(800);
+  await expect(rec.target.locator(PANEL)).toHaveCount(1);
+  await rec.target.getByRole('button', { name: 'New button' }).click();
+  await rec.target.waitForTimeout(400);
+  const review = await kit.stop(rec);
+  expect(await kit.sentences(review)).toEqual([kit.opens('/before-rewrite'), 'Click "Go on"', kit.opens('/rewrite-late'), 'Click "New button"']);
+});
+
+test('Not in the list: an ID with a random ending is never Verified, one made of words and a number is', async () => {
+  await kit.settings({ captureLocators: true });
+  const RANDOM = ['field-areda9tv', 'field-one1txed', 'btn-pobenb8hlo', 'menu-tr8aoneplt', 'x-maunabu8qo'];
+  const READABLE = ['oauth2client', 'go-step2of3', 'pay-card1button', 'line-address2zip', 'schritt2von3'];
+  const ids = [...RANDOM, ...READABLE];
+  const { sessionId } = await kit.record('/random-ids', ids.map((id, n) => `<p><button type="button" id="${id}">Button ${'abcdefghij'[n]}</button></p>`).join(''), async (page) => {
+    for (const id of ids) { await page.locator(`#${id}`).click(); await page.waitForTimeout(120); }
+  });
+  const steps = (await kit.steps(sessionId)).slice(1);
+  expect(steps).toHaveLength(ids.length);
+  const idOf = (step) => step.locators.items.find((i) => i.type === 'ID');
+  expect(Object.fromEntries(ids.map((id, n) => [id, idOf(steps[n])?.status || 'none']))).toEqual(
+    Object.fromEntries(ids.map((id) => [id, RANDOM.includes(id) ? expect.stringMatching(/^(?:weak|none)$/) : 'verified'])));
+  for (const [n, id] of RANDOM.entries()) expect(steps[n].locators.items[0].value, id).not.toContain(id);
+});
+
 test('Not in the list: secrets in frames without an address are stored and exported nowhere, and covered in screenshots', async () => {
   test.skip(chromeVersion() < 119, 'nothing in these frames is recorded before Chrome 119');
   await kit.settings({ captureLocators: true });

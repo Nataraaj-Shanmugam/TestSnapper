@@ -27,6 +27,22 @@ var TEST_ID_ATTRS = ['data-testid', 'data-test-id', 'data-test', 'data-qa', 'dat
 var STATE_CLASS_RE = /^(?:ng-|is-|has-|Mui-)|(?:^|--)(?:is-|has-)?(?:active|selected|focus|focused|focus-visible|focus-within|hover|hovered|disabled|open|show|visible|hidden|value)$/i;
 // A step in a frame whose own path is unknown can't run as saved: below Verified.
 var FRAME_PATH_MISSING_MAX = 50;
+// What tells the words of an id (step2of3) from random letters (areda9tv). The
+// letters that often follow each letter in English and in the common words of
+// forms in nine other European languages, and short words and abbreviations.
+var ID_LETTER_PAIRS = {};
+('a:abcdeghijklmnoprstuvwxy b:aeijlmorstuy c:acehiklorstuy d:adefgilmorstu e:abcdefghiklmnopqrstuvwxy f:aefilorstu ' +
+ 'g:aeghilnorstu h:aeilnort i:abcdefgklmnoprstvxz j:aeou k:aeilnorstu l:abdeilostuwy m:abegilmnopsu n:acdefghiklmnopstuvw ' +
+ 'o:abcdefgiklmnoprstuvwx p:adefhiloprstuy q:tu r:abcdefgiklmnoprstuvyz s:acehiklmopstuvwyz t:acdefhilmnoprstuwxyz ' +
+ 'u:abcdefgiklmnprstu v:aegio w:aehinors x:aceimpt y:ceklmopst z:aeiouyz').split(' ').forEach(function (group) { ID_LETTER_PAIRS[group[0]] = group.slice(2); });
+var ID_SHORT_WORDS = new Set(('of to in on by no id up at px em pt ok my us me we is it as an or do go if vs ui db ip os js ts tv pc mp kb mb gb ms ' +
+  'cm mm km kg am pm st nd rd th lo hi le be xs sm md lg xl fn hr pw de di da du la el av en et es nr na ve ft gt lt row col ' +
+  'tab btn img txt num qty min max top box nav svg pdf csv xml url app web key tag css sql php jwt api utf asn ipv crc ' +
+  'sha aes des rsa rgb hsl usd eur gbp inr lbl fld chk ddl hdr ftr msg pwd src ref idx str int len val var obj arr ptr ' +
+  'buf cfg ctx err evt sec hrs xxl zip pin otp sso faq tls ssl von van sur und bit hex dec char html json rgba xlsx docx pptx ' +
+  'http https tcp udp dns gps sms usb vat gst cvv ssn iban addr args prev').split(' '));
+// A vowel, a consonant and a vowel, or two consonants that words begin with.
+var ID_WORD_START_RE = /^(?:[aeiouy]|[^aeiouy][aeiouy]|b[lr]|c[hlrz]|d[rwz]|f[lr]|g[hlnr]|k[lnr]|p[hlrs]|qu|r[hz]|s[chjklmnpqtwz]|t[hrsw]|v[lr]|w[hr]|zw)/;
 var TEXT_TAGS = ['a', 'button', 'label', 'span', 'li', 'td', 'th', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div', 'summary', 'option'];
 
 // Base confidence by kind, before penalties.
@@ -829,8 +845,30 @@ class LocatorChecker {
     var words = tail.split(/\d+/).filter(Boolean);
     var numbers = tail.match(/\d+/g) || [];
     if (!/^[a-z]/i.test(tail) || words.some(function (w) { return w.length < 2; })) return false;
-    if (numbers.length <= 2 && words.some(function (w) { return w.length >= 4 && /[aeiouy]/i.test(w) && !/[^aeiouy]{5}/i.test(w); })) return true;
+    if (numbers.length <= 2 && words.some(function (w) { return w.length >= 4 && /[aeiouy]/i.test(w) && !/[^aeiouy]{5}/i.test(w); }) &&
+        this._readsAsWords(words)) return true;
     return numbers.length === 1 && words[0].length >= 3 && /^(?:16|32|64|128|256|384|512|1024|2048)$/.test(numbers[0]);
+  }
+
+  /**
+   * Whether the letters between an id's numbers are words. Every pair of
+   * letters that words use counts for it, every other pair, an unknown
+   * two-letter piece and a start no word has count against it.
+   */
+  _readsAsWords(parts) {
+    var score = 0;
+    parts.forEach(function (part) {
+      // ClientId is two words, IPv and HTML are one.
+      var words = ID_SHORT_WORDS.has(part.toLowerCase()) ? [part]
+        : part.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z])([A-Z][a-z])/g, '$1 $2').split(' ');
+      words.forEach(function (word) {
+        var w = word.toLowerCase();
+        if (ID_SHORT_WORDS.has(w)) { score += w.length > 2 ? 3 : 0; return; }
+        if (w.length < 3 || !ID_WORD_START_RE.test(w) || !/[aeiouy]/.test(w)) score -= 3;
+        for (var i = 1; w.length > 2 && i < w.length; i++) score += (ID_LETTER_PAIRS[w[i - 1]].indexOf(w[i]) === -1 ? -2 : 1);
+      });
+    });
+    return score >= 3;
   }
 
   _isGeneratedClass(cls) {
