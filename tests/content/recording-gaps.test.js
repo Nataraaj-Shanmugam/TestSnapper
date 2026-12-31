@@ -12,7 +12,7 @@ const PANEL = 'testsnapper-control-panel-container';
 const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
 let mock;
 
-const inject = () => { for (const f of FILES) (0, eval)(readFileSync(new URL(`../../src/content/${f}`, import.meta.url), 'utf8')); };
+const inject = () => { for (const f of FILES) (0, eval)(readFileSync(`src/content/${f}`, 'utf8')); };
 /** A message from the background; every listener hears it, as in Chrome. */
 const tell = (message) => mock.listeners.onMessage.forEach((fn) => fn(message, { id: mock.chrome.runtime.id }, () => {}));
 const startIt = (settings = {}, id = 'session-1') => tell({ action: 'startRecording', sessionId: id, session: { sessionId: id, createdAt: new Date().toISOString() }, settings });

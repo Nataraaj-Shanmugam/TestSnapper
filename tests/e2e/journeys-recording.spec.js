@@ -1081,7 +1081,7 @@ test('Not in the list: a page that writes itself anew stays paused when paused, 
 test('Not in the list: a page that writes itself anew while a name is asked for keeps that step and the next ones', async () => {
   const rec = await kit.start('/rewrite-prompt', rewriting('document.open(); document.write(html); document.close();')
     .replace('>Rewrite<', ' style="width:80px;height:40px"><'));
-  await rec.target.locator('button').click();
+  await rec.target.locator('button[style]').click();
   await rec.target.getByRole('button', { name: 'New button' }).click();
   await rec.target.waitForTimeout(400);
   const review = await kit.stop(rec);
